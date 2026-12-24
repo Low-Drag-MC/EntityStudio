@@ -48,13 +48,17 @@ final class GraphProgram implements ShaderProgram.Generated {
 
     private final ShaderProgram program;
 
-    /** What each built program reads besides the parameters, worked out once per program. Render thread. */
+    /** What each built program reads besides the parameters, worked out as it is built. Render thread. */
     private final Map<ShaderInstance, Bindings> bindings = new WeakHashMap<>();
 
     @Nullable
     private volatile Component error;
 
-    private record Bindings(Map<String, GlslType> managed, List<KGSamplerGl.Binding> samplers) {}
+    private record Bindings(
+            Map<String, GlslType> managed,
+            List<KGSamplerGl.Binding> samplers,
+            boolean sceneColor,
+            boolean sceneDepth) {}
 
     GraphProgram(GraphShader shader) {
         this.shader = shader;
@@ -95,8 +99,8 @@ final class GraphProgram implements ShaderProgram.Generated {
 
     @Nullable
     @Override
-    public ShaderInstance build(ShaderPrograms.Variant variant) {
-        CompiledShaderGraph compiled = shader.compiled();
+    public ShaderInstance build(ShaderPrograms.Purpose purpose, ShaderPrograms.Variant variant) {
+        CompiledShaderGraph compiled = compiled(purpose);
         if (compiled == null || shader.error() != null) {
             return null;
         }
@@ -140,6 +144,7 @@ final class GraphProgram implements ShaderProgram.Generated {
             // what no material sets — a gradient, a curve, a texture node — goes up once: the program is this graph's
             // alone, so nothing else changes it
             new KGMaterialValues(compiled).apply(instance);
+            bindings.put(instance, bindingsOf(compiled, instance));
             return instance;
         } catch (Throwable e) {
             error = Component.translatable(
@@ -178,9 +183,22 @@ final class GraphProgram implements ShaderProgram.Generated {
         return shader.uniformOf(parameter);
     }
 
+    @Nullable
+    private CompiledShaderGraph compiled(ShaderPrograms.Purpose purpose) {
+        return switch (purpose) {
+            case SURFACE -> shader.compiled();
+            case REFRACTION -> shader.refraction();
+        };
+    }
+
     @Override
-    public boolean samplesScene() {
-        return shader.samplesScene();
+    public boolean samplesScene(ShaderPrograms.Purpose purpose) {
+        return GraphShader.samplesScene(compiled(purpose));
+    }
+
+    @Override
+    public boolean refracts() {
+        return shader.refraction() != null && shader.error() == null;
     }
 
     @Override
@@ -194,21 +212,20 @@ final class GraphProgram implements ShaderProgram.Generated {
      */
     @Override
     public void bind(ShaderInstance instance) {
-        CompiledShaderGraph compiled = shader.compiled();
-        if (compiled == null) {
+        Bindings bound = bindings.get(instance);
+        if (bound == null) {
             return;
         }
-        Bindings bound = bindings.computeIfAbsent(instance, built -> bindingsOf(compiled, built));
         if (!bound.managed().isEmpty()) {
             KGBuiltinUniforms.bind(instance, bound.managed());
         }
         if (!bound.samplers().isEmpty()) {
             KGSamplerBinder.stage(instance, bound.samplers());
         }
-        if (compiled.usesSceneColor()) {
+        if (bound.sceneColor()) {
             instance.setSampler(ESShaderCompiler.SCENE_COLOR, SceneTextures.color());
         }
-        if (compiled.usesSceneDepth()) {
+        if (bound.sceneDepth()) {
             instance.setSampler(ESShaderCompiler.SCENE_DEPTH, SceneTextures.depth());
         }
     }
@@ -225,6 +242,6 @@ final class GraphProgram implements ShaderProgram.Generated {
                 ? KGSamplerGl.resolveBindings(
                         ld.getShaderInstanceAccessor().getSamplerNames(), compiled.samplerDefaults())
                 : List.of();
-        return new Bindings(managed, samplers);
+        return new Bindings(managed, samplers, compiled.usesSceneColor(), compiled.usesSceneDepth());
     }
 }

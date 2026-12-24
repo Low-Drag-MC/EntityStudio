@@ -7347,6 +7347,7 @@
   "es.material.graph_param.tip": "7ffb919f5a39/dce866709415",
   "es.shader_graph.error.compile": "c6f2dd74efe3/a8351aea1cb8",
   "es.shader_graph.error.stage": "f1418c32b73c/93a2cf63c5a9",
+  "es.shader_graph.error.node": "ae1e73ba2c7a/f9aa517de531",
   "es.shader_graph.stage.vertex": "6b4776be4e7c/56e2188864f4",
   "es.shader_graph.stage.fragment": "5172cf7b97e1/1067c7841ea8",
   "es.shader_graph.error.glsl": "58356118a7fc/582667f38550",

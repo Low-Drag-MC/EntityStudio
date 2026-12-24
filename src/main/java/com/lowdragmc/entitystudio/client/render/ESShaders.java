@@ -40,6 +40,7 @@ public final class ESShaders {
         // built again now, with this reload's resources, so a broken GPU path is reported at load
         ShaderPrograms.rebuild(event.getResourceProvider());
         ShaderGraphs.reload();
+        LatePass.reloadShaders();
         physicsBody = null;
         try {
             ShaderInstance body = new ShaderInstance(

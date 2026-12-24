@@ -51,9 +51,20 @@ import org.lwjgl.opengl.GL20;
  * <p>Built on first use and kept until the resources reload, or until the shader's GLSL is
  * registered again. A program that does not compile or does not link is remembered as missing — a log
  * line for each way it was asked to draw — and the drawer then draws that material with {@code es:lit}
- * rather than not at all.
+ * rather than not at all; but for a {@link Purpose#REFRACTION}, which only that program can draw.
  */
 public final class ShaderPrograms {
+
+    /** What a program draws of a surface: another fragment stage over the same vertices, so one program each. */
+    public enum Purpose {
+        /** The surface itself. */
+        SURFACE,
+        /**
+         * How far what is seen through it is moved, for the picture to be bent by once it is finished ({@code
+         * Refraction}). Only a {@linkplain ShaderProgram#refracts() refracting} shader has one.
+         */
+        REFRACTION
+    }
 
     /** Where a vertex comes from, and whether the draw is one subject or a crowd — one program each. */
     public enum Variant {
@@ -132,7 +143,16 @@ public final class ShaderPrograms {
 
     private static final Object FAILED = new Object();
 
-    private record Built(@Nullable ShaderProgram from, Object[] slots) {}
+    /** @param slots one for each purpose and variant ({@link #slot}) */
+    private record Built(@Nullable ShaderProgram from, Object[] slots) {
+
+        private static final int VARIANTS = Variant.values().length;
+        private static final int SLOTS = Purpose.values().length * VARIANTS;
+
+        static int slot(Purpose purpose, Variant variant) {
+            return purpose.ordinal() * VARIANTS + variant.ordinal();
+        }
+    }
 
     /** The uniforms every variant may declare, with vanilla's JSON type, count and default. */
     private static final Map<String, UniformSpec> BASE_UNIFORMS = new LinkedHashMap<>();
@@ -281,14 +301,25 @@ public final class ShaderPrograms {
      */
     @Nullable
     public static ShaderInstance get(ShaderDescription shader, Variant variant) {
+        return get(shader, Purpose.SURFACE, variant);
+    }
+
+    /** {@link #get(ShaderDescription, Variant)} of the program for {@code purpose}; null too when it has none. */
+    @Nullable
+    public static ShaderInstance get(ShaderDescription shader, Purpose purpose, Variant variant) {
         RenderSystem.assertOnRenderThread();
         Built built = built(shader);
-        Object slot = built.slots()[variant.ordinal()];
+        int at = Built.slot(purpose, variant);
+        Object slot = built.slots()[at];
         if (slot == null) {
-            ShaderInstance made =
-                    build(shader, built.from(), variant, Minecraft.getInstance().getResourceManager());
+            ShaderInstance made = build(
+                    shader,
+                    built.from(),
+                    purpose,
+                    variant,
+                    Minecraft.getInstance().getResourceManager());
             slot = made == null ? FAILED : made;
-            built.slots()[variant.ordinal()] = slot;
+            built.slots()[at] = slot;
         }
         return slot == FAILED ? null : (ShaderInstance) slot;
     }
@@ -314,7 +345,7 @@ public final class ShaderPrograms {
                 close(built);
                 forgetMemo(frame);
             }
-            built = new Built(current, new Object[Variant.values().length]);
+            built = new Built(current, new Object[Built.SLOTS]);
             BUILT.put(shader.id(), built);
         }
         memoShaders[memoNext] = shader;
@@ -359,10 +390,10 @@ public final class ShaderPrograms {
         BUILT.clear();
         epoch++;
         ShaderDescription lit = BuiltinShaders.LIT;
-        Object[] slots = new Object[Variant.values().length];
+        Object[] slots = new Object[Built.SLOTS];
         for (Variant variant : Variant.values()) {
-            ShaderInstance made = build(lit, PROGRAMS.get(lit.id()), variant, provider);
-            slots[variant.ordinal()] = made == null ? FAILED : made;
+            ShaderInstance made = build(lit, PROGRAMS.get(lit.id()), Purpose.SURFACE, variant, provider);
+            slots[Built.slot(Purpose.SURFACE, variant)] = made == null ? FAILED : made;
         }
         BUILT.put(lit.id(), new Built(PROGRAMS.get(lit.id()), slots));
     }
@@ -386,15 +417,19 @@ public final class ShaderPrograms {
 
     @Nullable
     private static ShaderInstance build(
-            ShaderDescription shader, @Nullable ShaderProgram program, Variant variant, ResourceProvider resources) {
+            ShaderDescription shader,
+            @Nullable ShaderProgram program,
+            Purpose purpose,
+            Variant variant,
+            ResourceProvider resources) {
         if (variant.needsCompute && !GlCaps.canDeformOnGpu()) {
             return null;
         }
-        if (program == null) {
+        if (program == null || purpose == Purpose.REFRACTION && !program.refracts()) {
             return null;
         }
         if (program.generated() != null) {
-            return linked(shader, variant, program.generated().build(variant));
+            return linked(shader, purpose, variant, program.generated().build(purpose, variant));
         }
         // Everything inside the try, the names included: a shader id an add-on registered with a
         // capital letter makes no ResourceLocation, and that has to be "not available", not a crash
@@ -428,7 +463,7 @@ public final class ShaderPrograms {
                                 () -> new ByteArrayInputStream(bytes)))
                         : resources.getResource(location);
             };
-            return linked(shader, variant, new ShaderInstance(withDescription, id, variant.format));
+            return linked(shader, purpose, variant, new ShaderInstance(withDescription, id, variant.format));
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("[studio] shader '{}' ({}) unavailable", shader.id(), variant, e);
             return null;
@@ -530,22 +565,24 @@ public final class ShaderPrograms {
      * LINK, and every draw with it then fails silently with GL_INVALID_OPERATION — so ask.
      */
     @Nullable
-    private static ShaderInstance linked(ShaderDescription shader, Variant variant, @Nullable ShaderInstance instance) {
+    private static ShaderInstance linked(
+            ShaderDescription shader, Purpose purpose, Variant variant, @Nullable ShaderInstance instance) {
         if (instance == null) {
             return null;
         }
+        String way = purpose == Purpose.SURFACE ? variant.name() : variant + " " + purpose;
         if (GL20.glGetProgrami(instance.getId(), GL20.GL_LINK_STATUS) != GL11.GL_TRUE) {
             EntityStudio.LOGGER.warn(
                     "[studio] shader '{}' ({}) did not link: {}",
                     shader.id(),
-                    variant,
+                    way,
                     GL20.glGetProgramInfoLog(instance.getId()));
             instance.close();
             return null;
         }
         // the level light's samplers are none of the description's, so vanilla never points them anywhere (doc 82)
         LevelLightVolume.pointSamplers(instance.getId());
-        EntityStudio.LOGGER.info("[studio] shader '{}' ({}) ready", shader.id(), variant);
+        EntityStudio.LOGGER.info("[studio] shader '{}' ({}) ready", shader.id(), way);
         return instance;
     }
 

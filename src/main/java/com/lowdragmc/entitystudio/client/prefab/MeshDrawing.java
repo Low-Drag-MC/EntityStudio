@@ -484,8 +484,8 @@ public final class MeshDrawing {
                     return null;
                 }
                 for (int p = 0; p < passes.size(); p++) {
-                    // drawn late in the level, whatever else holds
-                    if (passes.get(p).samplesScene()) {
+                    // drawn late in the level, whatever else holds, or once more there
+                    if (passes.get(p).samplesScene() || passes.get(p).refracts()) {
                         return null;
                     }
                     kept.readsCustomData |= passes.get(p).customDataTexels() > 0;
@@ -721,6 +721,9 @@ public final class MeshDrawing {
         // own stream is not shared (doc 35 Q3 is about removing it): every path below takes it, but it never joins
         // an instanced draw or a pack's batch.
         boolean onTheGpu = gpuMesh != null && !cpuOnly;
+        if (onTheGpu && !shadowPass) {
+            queueRefractions(passes, gpuMesh, section, sectionPalette, sectionSlot, pose, light, instanced, customData);
+        }
         if (onTheGpu
                 && !shadowPass
                 && (LatePass.takes(passes.get(0))
@@ -1102,6 +1105,44 @@ public final class MeshDrawing {
                 customData);
         LatePass.queue(body, passes);
         StudioProfiler.endSubmit();
+    }
+
+    /** What those of a section's passes that refract bend, whichever way the section itself is drawn. */
+    private static void queueRefractions(
+            List<DrawMaterial> passes,
+            MeshRenderData gpuMesh,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            int light,
+            boolean instanced,
+            @Nullable float[] customData) {
+        LatePass.Body body = null;
+        for (int p = 0; p < passes.size(); p++) {
+            DrawMaterial pass = passes.get(p);
+            if (!pass.refracts() || body == null && !LatePass.takesRefraction()) {
+                continue;
+            }
+            if (body == null) {
+                if (slot != null) {
+                    DeformScheduler.runQueuedWork();
+                }
+                body = new LatePass.Body(
+                        pass,
+                        gpuMesh,
+                        section,
+                        palette,
+                        slot,
+                        pose,
+                        light,
+                        MeshDrawCall.defaultOverlay(),
+                        -1, // in any order of its triangles
+                        instanced,
+                        customData);
+            }
+            LatePass.queueRefraction(body, pass, passes.get(passes.size() - 1).order());
+        }
     }
 
     private static boolean anyOwnUnderPack(List<DrawMaterial> passes) {

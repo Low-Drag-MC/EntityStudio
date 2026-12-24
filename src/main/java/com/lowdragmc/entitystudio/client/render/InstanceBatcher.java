@@ -593,10 +593,12 @@ public final class InstanceBatcher {
 
     /**
      * Whether a pass may be drawn before or after any other of its phase and the picture is the same: it neither
-     * blends nor reads what is under it, and the depth buffer decides which surface wins.
+     * blends nor reads what is under it, and the depth buffer decides which surface wins. Or it is a refraction, whose
+     * offsets come out the same in any order.
      */
     public static boolean orderFree(DrawMaterial pass) {
-        return !pass.blends() && pass.depthWrite() && pass.depthTest() == ShaderDescription.DepthTest.LEQUAL;
+        return pass.purpose() == ShaderPrograms.Purpose.REFRACTION
+                || !pass.blends() && pass.depthWrite() && pass.depthTest() == ShaderDescription.DepthTest.LEQUAL;
     }
 
     /**
@@ -830,8 +832,8 @@ public final class InstanceBatcher {
             Group group = key.group;
             ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(key.binding(), true);
             DrawMaterial material = group.material;
-            ShaderInstance shader = ShaderPrograms.get(material.shader(), variant);
-            if (shader == null) {
+            ShaderInstance shader = ShaderPrograms.get(material.shader(), material.purpose(), variant);
+            if (shader == null && material.purpose() == ShaderPrograms.Purpose.SURFACE) {
                 material = material.asLit(MaterialDrawContext.NONE);
                 shader = ShaderPrograms.get(material.shader(), variant);
             }

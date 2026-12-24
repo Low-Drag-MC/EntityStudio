@@ -7347,6 +7347,7 @@
   "es.material.graph_param.tip": "着色器图公开的值，对应图的黑板上同名的变量。默认值就是图里这个变量的值。",
   "es.shader_graph.error.compile": "着色器图编译失败，材质按「受光照」绘制：%s",
   "es.shader_graph.error.stage": "着色器图有错误，材质按「受光照」绘制：「%s」节点只能用在%s阶段。",
+  "es.shader_graph.error.node": "着色器图的「%s」节点有错误，材质按「受光照」绘制：%s",
   "es.shader_graph.stage.vertex": "顶点",
   "es.shader_graph.stage.fragment": "片元",
   "es.shader_graph.error.glsl": "着色器图生成的着色器编译失败，材质按「受光照」绘制：%s",

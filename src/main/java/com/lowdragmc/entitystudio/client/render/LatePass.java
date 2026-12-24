@@ -54,7 +54,9 @@ import org.lwjgl.opengl.GL30;
  * <p>Queued while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or a
  * vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An editor's viewport opens
  * a window of its own around its prefab ({@link #openViewport}), where only the passes that read the scene wait, for
- * what the viewport holds once the rest of the prefab is drawn, its particles between them as in the level. A pack
+ * what the viewport holds once the rest of the prefab is drawn, its particles between them as in the level. A pass that
+ * {@linkplain DrawMaterial#refracts refracts} is drawn wherever it would be, and queued here once more besides, for the
+ * offsets the finished picture is bent by ({@link Refraction}). A pack
  * draws the first-person hands within the level's window, and their passes wait with its own; without one Minecraft
  * draws them after it. Those hands, an inventory doll and a camera's preview draw such a pass at once: with the scene
  * black, and a doll under a pack into the pack's own buffers. Render thread.
@@ -181,6 +183,10 @@ public final class LatePass {
     private static final List<QueuedDraw> QUEUE = new ArrayList<>();
     /** The part of the queue {@link #flushBeforeTranslucent} draws, taken out of it. */
     private static final List<QueuedDraw> BEFORE_TRANSLUCENT = new ArrayList<>();
+    /** What is drawn into the offsets of {@link Refraction}, once the queue has been drawn. */
+    private static final List<QueuedDraw> REFRACTIONS = new ArrayList<>();
+    /** Whether the surface of one of those writes its own depth. */
+    private static boolean refractionInDepth;
 
     private static final SceneCopy SCENE_COLOR = new SceneCopy(false);
     private static final SceneCopy SCENE_DEPTH = new SceneCopy(true);
@@ -212,6 +218,9 @@ public final class LatePass {
     public static void openLevel() {
         QUEUE.clear();
         BEFORE_TRANSLUCENT.clear();
+        REFRACTIONS.clear();
+        refractionInDepth = false;
+        Refraction.forgetWaiting();
         levelOpen = true;
     }
 
@@ -248,6 +257,14 @@ public final class LatePass {
         return levelOpen && IrisCompat.isUsingShaderPack() && (IrisCompat.drawsLevel() || IrisCompat.drawsHands());
     }
 
+    /**
+     * Whether what is seen through a pass that {@linkplain DrawMaterial#refracts refracts} is bent where it is being
+     * drawn: in the level or a viewport, not in the hands, a doll or a preview, with no picture behind them to bend.
+     */
+    public static boolean takesRefraction() {
+        return viewportOpen || levelOpen && (!IrisCompat.isUsingShaderPack() || IrisCompat.drawsLevel());
+    }
+
     /** Queues a section to be drawn late whole, in all its {@code passes}. */
     public static void queue(Body body, List<DrawMaterial> passes) {
         boolean overBlended = false;
@@ -264,12 +281,29 @@ public final class LatePass {
      *                    one, which would be drawn over it
      */
     public static void queue(Body body, DrawMaterial material, Lift lift, boolean overBlended) {
-        PoseStack.Pose pose = body.pose();
         int phase = lift.any() ? OVER_PACK : material.depthWrite() && !overBlended ? WRITE_DEPTH : BLEND;
+        QUEUE.add(queued(body, material, lift, phase));
+    }
+
+    /**
+     * Queues what a pass bends of what is seen through it ({@link Refraction}), whoever draws the pass itself. Pulled
+     * towards the camera even where that is a program of ours, whose depth it might not meet exactly.
+     *
+     * @param last the order of the last pass of its section
+     */
+    public static void queueRefraction(Body body, DrawMaterial pass, int last) {
+        boolean overPack = takesOurs();
+        refractionInDepth |= overPack || pass.depthWrite();
+        Lift lift = overPack ? Lift.over(last, pass.order()) : new Lift(0, OWN_STEP);
+        REFRACTIONS.add(queued(body, pass.refraction(), lift, OVER_PACK));
+    }
+
+    private static QueuedDraw queued(Body body, DrawMaterial material, Lift lift, int phase) {
+        PoseStack.Pose pose = body.pose();
         float[] customData = body.customData();
         // the flush draws with the level's matrices, which are not the hands'
         KeptPlace inHands = IrisCompat.drawsHands() ? KeptPlace.of(pose) : null;
-        QUEUE.add(new QueuedDraw(
+        return new QueuedDraw(
                 body.data(),
                 body.section(),
                 body.palette(),
@@ -291,7 +325,7 @@ public final class LatePass {
                         pose.pose().m30(),
                         pose.pose().m31(),
                         pose.pose().m32()),
-                inHands));
+                inHands);
     }
 
     /**
@@ -354,10 +388,87 @@ public final class LatePass {
     /** Draws what was queued: from the level's {@code AFTER_PARTICLES} stage, with its camera. */
     public static void flush(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
         levelOpen = false;
-        if (QUEUE.isEmpty()) {
-            return;
+        if (!QUEUE.isEmpty()) {
+            drawLevel(QUEUE, IrisCompat.isUsingShaderPack(), modelViewMatrix, projectionMatrix);
         }
-        drawLevel(QUEUE, IrisCompat.isUsingShaderPack(), modelViewMatrix, projectionMatrix);
+        if (!REFRACTIONS.isEmpty()) {
+            refractLevel(IrisCompat.isUsingShaderPack(), modelViewMatrix, projectionMatrix);
+        }
+    }
+
+    /**
+     * Draws the offsets of what refracts in the level, and bends the frame by them: now without a pack, which leaves
+     * unbent what vanilla draws after this, its clouds, its weather and the hands; under one when the pack has finished
+     * the frame ({@link #finishAfterPack}).
+     */
+    private static void refractLevel(boolean pack, Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
+        int savedFbo = GlStateManager.getBoundFramebuffer();
+        int[] savedViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
+        Matrix4f savedProjection = RenderSystem.getProjectionMatrix();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        // a pack's depth is the main target's too, the level in the corner of it that the pack draws into
+        int[] size = pack
+                ? IrisLateTarget.drawSize(main.width, main.height)
+                : new int[] {main.width, main.height, main.width, main.height};
+        useMatrices(modelViewMatrix, projectionMatrix);
+        boolean drawn;
+        try {
+            drawn = drawRefractions(
+                    main.frameBufferId, main.getDepthTextureId(), size[0], size[1], 0, 0, size[2], size[3]);
+        } finally {
+            doneWithMatrices(savedProjection);
+            restoreFramebuffer(savedFbo, savedViewport);
+        }
+        if (drawn && pack) {
+            Refraction.waitForPack();
+        } else if (drawn) {
+            Refraction.bend(Refraction.Picture.of(main, main.getDepthTextureId()));
+        }
+    }
+
+    /**
+     * Draws what refracts into the offsets, with the projection now set, and empties its queue. Leaves another
+     * framebuffer bound.
+     *
+     * @param sceneFramebuffer has {@code depth} attached, of size {@code width} and {@code height}
+     * @param x                the corner and the size of the part of it the scene is drawn into
+     * @return whether there is something to bend by
+     */
+    private static boolean drawRefractions(
+            int sceneFramebuffer, int depth, int width, int height, int x, int y, int drawnWidth, int drawnHeight) {
+        boolean ownDepths = refractionInDepth;
+        refractionInDepth = false;
+        boolean samples = false;
+        for (QueuedDraw draw : REFRACTIONS) {
+            samples |= draw.material().samplesScene();
+        }
+        int sceneDepth = samples ? SCENE_DEPTH.copy(sceneFramebuffer, depth) : 0;
+        framebuffer = Refraction.begin(width, height, depth, x, y, drawnWidth, drawnHeight, ownDepths);
+        if (framebuffer == 0) {
+            REFRACTIONS.clear();
+            return false;
+        }
+        try {
+            drawQueued(REFRACTIONS, 0, sceneDepth);
+        } finally {
+            Refraction.end();
+        }
+        return true;
+    }
+
+    /** At the end of the level, under a pack: keeps of it what {@link #finishAfterPack} needs. */
+    public static void afterLevel() {
+        Refraction.keepLevelDepth();
+    }
+
+    /**
+     * Finishes a frame its pack is done with, before the HUD: lays over it the layer that waits for that ({@link
+     * IrisLateTarget}), then bends it, that layer with it, by what refracts.
+     */
+    public static void finishAfterPack() {
+        IrisLateTarget.flushAfterPack();
+        Refraction.bendWaiting();
     }
 
     /** Draws {@code queued} into the level's frame, or under a pack into the late target over it, and empties it. */
@@ -443,11 +554,51 @@ public final class LatePass {
         }
     }
 
-    /** Closes the viewport's window and draws what is left of what it queued, over its particles. */
+    /** Closes the viewport's window and draws what is left of what it queued, over its particles, then bends it all. */
     public static void flushViewport() {
         if (viewportOpen) {
             viewportOpen = false;
             drawViewport(QUEUE);
+            refractViewport();
+        }
+    }
+
+    /**
+     * Bends what is within the viewport's rectangle, and nothing outside it, by what refracts in it. Only in a target
+     * whose depth is a texture and that is the size of the window, as for what reads the scene ({@link #drawViewport}).
+     */
+    private static void refractViewport() {
+        if (REFRACTIONS.isEmpty()) {
+            return;
+        }
+        int savedFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int color = savedFbo == 0 ? 0 : attachedTexture(GL30.GL_COLOR_ATTACHMENT0);
+        int depth = savedFbo == 0 ? 0 : attachedTexture(GL30.GL_DEPTH_ATTACHMENT);
+        if (color == 0 || depth == 0 || !windowSized(color)) {
+            REFRACTIONS.clear();
+            refractionInDepth = false;
+            return;
+        }
+        int[] viewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        var window = Minecraft.getInstance().getWindow();
+        boolean drawn;
+        try {
+            drawn = drawRefractions(
+                    savedFbo,
+                    depth,
+                    window.getWidth(),
+                    window.getHeight(),
+                    viewport[0],
+                    viewport[1],
+                    viewport[2],
+                    viewport[3]);
+        } finally {
+            restoreFramebuffer(savedFbo, viewport);
+        }
+        if (drawn) {
+            Refraction.bend(
+                    new Refraction.Picture(savedFbo, color, depth, viewport[0], viewport[1], viewport[2], viewport[3]));
         }
     }
 
@@ -618,6 +769,13 @@ public final class LatePass {
         draws = 0;
         batches = 0;
         IrisLateTarget.endFrame();
+        Refraction.endFrame();
+    }
+
+    /** The resources were read again, and with them the shaders of ours drawn over a whole frame. */
+    static void reloadShaders() {
+        IrisLateTarget.reloadShader();
+        Refraction.reloadShader();
     }
 
     /** Passes drawn here last frame, but for the depths drawn for them ({@link DrawMaterial#depthFor}). */
@@ -634,6 +792,8 @@ public final class LatePass {
     public static void releaseAll() {
         QUEUE.clear();
         BEFORE_TRANSLUCENT.clear();
+        REFRACTIONS.clear();
+        refractionInDepth = false;
         levelOpen = false;
         viewportOpen = false;
         flushing = false;
@@ -641,6 +801,7 @@ public final class LatePass {
         SCENE_COLOR.release();
         SCENE_DEPTH.release();
         IrisLateTarget.release();
+        Refraction.release();
         draws = 0;
         drawsLastFrame = 0;
         batches = 0;

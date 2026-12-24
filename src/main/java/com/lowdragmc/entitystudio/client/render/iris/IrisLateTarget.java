@@ -1,26 +1,17 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
-import com.lowdragmc.entitystudio.client.render.LatePass;
+import com.lowdragmc.entitystudio.client.render.ScreenPass;
 import com.lowdragmc.photon.client.compat.iris.IrisCompositeMode;
 import com.lowdragmc.photon.client.compat.iris.IrisFrameTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
 
@@ -52,10 +43,7 @@ public final class IrisLateTarget {
     private static float pendingUvScaleX = 1f;
     private static float pendingUvScaleY = 1f;
 
-    @Nullable
-    private static ShaderInstance compositeShader;
-
-    private static boolean compositeAttempted;
+    private static final ScreenPass COMPOSITE = new ScreenPass("es_iris_composite");
 
     private static int composites;
     private static int compositesLastFrame;
@@ -76,8 +64,11 @@ public final class IrisLateTarget {
     public static int[] drawSize(IrisFrameTarget target) {
         boolean afterPack = target.compositeMode() == IrisCompositeMode.AFTER_PACK;
         var main = Minecraft.getInstance().getMainRenderTarget();
-        int width = afterPack ? main.width : target.width();
-        int height = afterPack ? main.height : target.height();
+        return drawSize(afterPack ? main.width : target.width(), afterPack ? main.height : target.height());
+    }
+
+    /** {@code width} and {@code height}, then how much of that the pack draws the level into, from the lower left. */
+    public static int[] drawSize(int width, int height) {
         float scale = com.lowdragmc.photon.client.compat.iris.IrisCompat.gbufferRenderScale();
         return new int[] {width, height, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))
         };
@@ -154,76 +145,28 @@ public final class IrisLateTarget {
 
     private static void compositeInto(
             int dstFbo, int dstW, int dstH, float uvScaleX, float uvScaleY, boolean writeAlpha) {
-        ShaderInstance shader = compositeShader();
+        ShaderInstance shader = COMPOSITE.shader();
         if (shader == null) {
             return;
         }
-        int savedFbo = GlStateManager.getBoundFramebuffer();
-        int[] savedViewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
-
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, dstFbo);
-        RenderSystem.viewport(0, 0, dstW, dstH);
-
         shader.setSampler("DiffuseSampler", colorTexture);
         var uvScale = shader.getUniform("UvScale");
         if (uvScale != null) {
             uvScale.set(uvScaleX, uvScaleY);
         }
-        shader.apply();
-        try {
-            // after apply: a pack locks the depth and colour masks as any program not its own is applied, and with
-            // unknown shaders allowed binds its own framebuffer instead (doc 77 §1 #10)
-            IrisCompat.unlockDepthColorIfLocked();
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, dstFbo);
-            RenderSystem.viewport(0, 0, dstW, dstH);
+        ScreenPass.draw(shader, dstFbo, 0, 0, dstW, dstH, () -> {
             GlStateManager._colorMask(true, true, true, writeAlpha);
-            GlStateManager._disableDepthTest();
-            GlStateManager._depthMask(false);
-            GlStateManager._disableCull();
             GlStateManager._enableBlend();
             GlStateManager._blendEquation(GL14.GL_FUNC_ADD);
             GlStateManager._blendFuncSeparate(
                     GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-
-            BufferBuilder buf =
-                    Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
-            buf.addVertex(-1f, -1f, 0f);
-            buf.addVertex(3f, -1f, 0f);
-            buf.addVertex(-1f, 3f, 0f);
-            BufferUploader.draw(buf.buildOrThrow());
-            composites++;
-        } finally {
-            shader.clear();
-            GlStateManager._colorMask(true, true, true, true);
-            RenderSystem.defaultBlendFunc();
-            GlStateManager._disableBlend();
-            GlStateManager._enableCull();
-            GlStateManager._depthMask(true);
-            GlStateManager._enableDepthTest();
-            RenderSystem.activeTexture(GL13.GL_TEXTURE0);
-            LatePass.restoreFramebuffer(savedFbo, savedViewport);
-        }
+        });
+        composites++;
     }
 
-    @Nullable
-    private static ShaderInstance compositeShader() {
-        if (compositeShader != null) {
-            return compositeShader;
-        }
-        if (compositeAttempted) {
-            return null;
-        }
-        compositeAttempted = true;
-        try {
-            compositeShader = new ShaderInstance(
-                    Minecraft.getInstance().getResourceManager(),
-                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "es_iris_composite"),
-                    DefaultVertexFormat.POSITION);
-        } catch (IOException e) {
-            EntityStudio.LOGGER.warn("[Iris compat] failed to load es_iris_composite shader", e);
-        }
-        return compositeShader;
+    /** The resources were read again: its shader is too, when next drawn with. */
+    public static void reloadShader() {
+        COMPOSITE.release();
     }
 
     private static boolean ensureFramebuffer(
@@ -301,11 +244,7 @@ public final class IrisLateTarget {
 
     public static void release() {
         releaseFramebuffer();
-        if (compositeShader != null) {
-            compositeShader.close();
-            compositeShader = null;
-        }
-        compositeAttempted = false;
+        COMPOSITE.release();
         composites = 0;
         compositesLastFrame = 0;
     }

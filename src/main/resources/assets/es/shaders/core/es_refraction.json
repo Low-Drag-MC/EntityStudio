@@ -1,0 +1,16 @@
+{
+  "vertex": "es:es_iris_composite",
+  "fragment": "es:es_refraction",
+  "samplers": [
+    { "name": "Picture" },
+    { "name": "Offsets" },
+    { "name": "Depth" }
+  ],
+  "uniforms": [
+    { "name": "InverseProjection", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+    { "name": "Region", "type": "float", "count": 4, "values": [0.0, 0.0, 1.0, 1.0] },
+    { "name": "Drawn", "type": "float", "count": 4, "values": [0.0, 0.0, 1.0, 1.0] },
+    { "name": "SurfacesInDepth", "type": "int", "count": 1, "values": [0] },
+    { "name": "Spread", "type": "int", "count": 1, "values": [0] }
+  ]
+}

@@ -34,6 +34,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL20;
 
 /**
  * What one pass of a material means to one draw: the shader's program, every texture parameter resolved for this
@@ -189,6 +190,12 @@ public final class DrawMaterial {
     @Nullable
     private DrawMaterial onDepth;
 
+    private final boolean refracts;
+    private final boolean refractionPass;
+
+    @Nullable
+    private DrawMaterial refraction;
+
     /** The group this pass last joined in a batch, kept so a pass kept between frames does not make its key again. */
     @Nullable
     InstanceBatcher.GroupKey groupKey;
@@ -268,6 +275,8 @@ public final class DrawMaterial {
         this.depthWrite =
                 shader.depthWrite() && (!blends() || blends(shader.defaults().blend()));
         this.depthTest = shader.depthTest();
+        this.refracts = blends() && program.refracts();
+        this.refractionPass = false;
         this.batchKey = new BatchKey(this);
     }
 
@@ -313,6 +322,8 @@ public final class DrawMaterial {
         this.depthOnly = false;
         this.withoutGlow = false;
         this.depthTest = base.depthTest;
+        this.refracts = false;
+        this.refractionPass = false;
         this.batchKey = new BatchKey(this);
     }
 
@@ -353,6 +364,48 @@ public final class DrawMaterial {
         this.depthOnly = depthOnly;
         this.withoutGlow = withoutGlow;
         this.depthTest = depthOnly ? ShaderDescription.DepthTest.LEQUAL : ShaderDescription.DepthTest.EQUAL;
+        this.refracts = false;
+        this.refractionPass = false;
+        this.batchKey = new BatchKey(this);
+    }
+
+    /** How {@code base} moves what is seen through it ({@link #refraction()}). */
+    private DrawMaterial(DrawMaterial base) {
+        this.material = base.material;
+        this.shader = base.shader;
+        this.program = base.program;
+        this.layout = base.layout;
+        this.textures = base.textures;
+        this.packTexture = base.packTexture;
+        this.packNormal = null;
+        this.packSpecular = null;
+        this.r = base.r;
+        this.g = base.g;
+        this.b = base.b;
+        this.a = base.a;
+        this.blend = base.blend;
+        this.twoSided = base.twoSided;
+        this.cutoff = base.cutoff;
+        this.backThenFront = false;
+        this.overlay = true;
+        this.packItem = base.packItem;
+        this.order = base.order;
+        this.fixed = base.fixed;
+        this.packKind = ShaderProgram.PackProgram.OWN;
+        this.samplesScene = program.samplesScene(ShaderPrograms.Purpose.REFRACTION);
+        this.depthWrite = false;
+        this.glowPass = false;
+        this.glowOverWhole = false;
+        this.glowMasked = false;
+        this.baseBlends = true;
+        this.depthOnly = false;
+        this.withoutGlow = false;
+        // never equal: another program than the surface's need not put it at exactly the same depth
+        this.depthTest = base.depthTest == ShaderDescription.DepthTest.ALWAYS
+                ? ShaderDescription.DepthTest.ALWAYS
+                : ShaderDescription.DepthTest.LEQUAL;
+        this.refracts = false;
+        this.refractionPass = true;
         this.batchKey = new BatchKey(this);
     }
 
@@ -675,6 +728,30 @@ public final class DrawMaterial {
         return depthOnly;
     }
 
+    /**
+     * Whether this pass bends what is seen through it: its shader has a program for that, and it blends. One that does
+     * not blend hides what is behind it.
+     */
+    public boolean refracts() {
+        return refracts;
+    }
+
+    /** What this pass, which {@linkplain #refracts refracts}, draws into the offsets the picture is bent by. */
+    public DrawMaterial refraction() {
+        if (refraction == null) {
+            refraction = new DrawMaterial(this);
+        }
+        return refraction;
+    }
+
+    /**
+     * Which of its shader's programs draws this pass. {@link #asLit} cannot stand in for a {@link
+     * ShaderPrograms.Purpose#REFRACTION}: its colours would be read as offsets.
+     */
+    public ShaderPrograms.Purpose purpose() {
+        return refractionPass ? ShaderPrograms.Purpose.REFRACTION : ShaderPrograms.Purpose.SURFACE;
+    }
+
     /** Whether this pass leaves a depth of its own under a shader pack, where one that blends does ({@link #depthWrite()}). */
     public boolean writesDepthUnderPack() {
         return !glowPass && shader.depthWrite() && shader.depthTest() != ShaderDescription.DepthTest.EQUAL;
@@ -967,6 +1044,17 @@ public final class DrawMaterial {
         } else {
             RenderSystem.enableCull();
         }
+        if (refractionPass) {
+            // offsets add up and the nearest depth is kept (Refraction), whatever the order they are drawn in
+            RenderSystem.enableBlend();
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+            GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_MIN);
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(depthTest == ShaderDescription.DepthTest.ALWAYS ? GL11.GL_ALWAYS : GL11.GL_LEQUAL);
+            RenderSystem.depthMask(false);
+            program.setup();
+            return;
+        }
         switch (blend) {
             case TRANSLUCENT -> {
                 RenderSystem.enableBlend();
@@ -1053,6 +1141,9 @@ public final class DrawMaterial {
         }
         if (depthOnly) {
             RenderSystem.colorMask(true, true, true, true);
+        }
+        if (refractionPass) {
+            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
         }
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(true);
@@ -1146,6 +1237,7 @@ public final class DrawMaterial {
             h = 31 * h + Boolean.hashCode(of.baseBlends);
             h = 31 * h + Boolean.hashCode(of.depthOnly);
             h = 31 * h + Boolean.hashCode(of.withoutGlow);
+            h = 31 * h + Boolean.hashCode(of.refractionPass);
             h = 31 * h + of.depthTest.ordinal();
             this.hash = h;
         }
@@ -1173,6 +1265,7 @@ public final class DrawMaterial {
                     && x.baseBlends == y.baseBlends
                     && x.depthOnly == y.depthOnly
                     && x.withoutGlow == y.withoutGlow
+                    && x.refractionPass == y.refractionPass
                     && x.depthTest == y.depthTest
                     && sameValuesButTint(x, y);
         }

@@ -7,20 +7,27 @@ import org.lwjgl.opengl.GL30;
 
 /**
  * A copy of a framebuffer's colour or depth as it was before the passes that sample it (design doc 77 §3.4): what a
- * shader graph's Scene Color and Scene Depth read, so a pass never samples the target it is drawn into — reading and
- * writing one texture in a draw is undefined. The copy keeps the source's own size and format, so the depth a pack
- * wrote with its stencil is copied as it is. Render thread.
+ * shader graph's Scene Color and Scene Depth read, and what {@link Refraction} bends, so a pass never samples the
+ * target it is drawn into — reading and writing one texture in a draw is undefined. The copy keeps the source's own
+ * size and format, so the depth a pack wrote with its stencil is copied as it is. Render thread.
  */
 final class SceneCopy {
 
     private final boolean depth;
+    private final int filter;
     private int texture;
     private int width;
     private int height;
     private int format;
 
     SceneCopy(boolean depth) {
+        this(depth, GL11.GL_NEAREST);
+    }
+
+    /** @param filter how it is sampled between its pixels, {@code GL_NEAREST} or {@code GL_LINEAR} */
+    SceneCopy(boolean depth, int filter) {
         this.depth = depth;
+        this.filter = filter;
     }
 
     /**
@@ -45,8 +52,8 @@ final class SceneCopy {
         }
         GlStateManager._bindTexture(texture);
         if (width != this.width || height != this.height || format != this.format) {
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filter);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
             GL11.glCopyTexImage2D(GL11.GL_TEXTURE_2D, 0, format, 0, 0, width, height, 0);

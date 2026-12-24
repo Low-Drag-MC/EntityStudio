@@ -101,8 +101,12 @@ public final class ClientPreloads {
             for (MeshRenderData.Binding binding :
                     new MeshRenderData.Binding[] {MeshRenderData.Binding.RIGID, MeshRenderData.Binding.SKINNED}) {
                 for (boolean instanced : new boolean[] {false, true}) {
-                    context.onGameThread(
-                            () -> ShaderPrograms.get(data.shader(), ShaderPrograms.Variant.of(binding, instanced)));
+                    ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(binding, instanced);
+                    context.onGameThread(() -> ShaderPrograms.get(data.shader(), variant));
+                    if (DrawMaterial.blends(data.blend())) {
+                        context.onGameThread(
+                                () -> ShaderPrograms.get(data.shader(), ShaderPrograms.Purpose.REFRACTION, variant));
+                    }
                 }
             }
             // a graph under a shader pack is drawn by the pack's programs with it in them: started here, and built over

@@ -30,15 +30,18 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
+import com.lowdragmc.kilagraph.rendertype.compiler.FragmentOutputs;
 import com.lowdragmc.kilagraph.rendertype.nodes.channel.SplitNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentRefractionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.TangentNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.RenderEnvironmentSwitchNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneDepthNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.ScreenPositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelNormalBlock;
@@ -61,6 +64,7 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
 
 /**
  * A shader graph as a shader (design doc 77 §3.1): what a material on it may set, the state it draws with, and the
@@ -409,6 +413,106 @@ public final class ShaderGraphGameTest {
                 translucent.compiled().layout().samplers().contains(ESShaderCompiler.SCENE_COLOR)
                         && !translucent.compiled().fragmentSource().contains("KG_SceneColor"));
         helper.succeed();
+    }
+
+    /**
+     * A Refraction block is a program of its own: a variable it alone reads is a parameter of the material as any other,
+     * read through one uniform by both; and what the surface's program is made of is not its.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatARefractionReadsIsOnTheMaterialToo(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        VariableDeclarationModelBase opacity = exposed(graph, "Opacity", TypeHandles.FLOAT, 0.4f);
+        VariableDeclarationModelBase bend = exposed(graph, "Bend", RenderTypeGraphTypes.VEC2, new Vector2f(0.1f, 0f));
+        wire(graph, addBlock(graph, fragment(graph), FragmentAlphaBlock.class), "alpha", read(graph, opacity));
+        String surface =
+                GraphShader.compile("es_test:plain_glass", graph).compiled().fragmentSource();
+        assertTrue(
+                helper,
+                "without the block there is none",
+                GraphShader.compile("es_test:plain_glass", graph).refraction() == null);
+
+        wire(graph, addBlock(graph, fragment(graph), FragmentRefractionBlock.class), "offset", read(graph, bend));
+        GraphShader shader = GraphShader.compile("es_test:bent_glass", graph);
+        assertTrue(helper, "it compiles", shader.error() == null && shader.refraction() != null);
+        assertEq(
+                helper,
+                "what either reads is a parameter, in the blackboard's order",
+                List.of("Opacity", "Bend"),
+                shader.description().params().stream().map(MaterialParam::name).toList());
+        assertEq(
+                helper,
+                "at the graph's value",
+                0.1f,
+                shader.description().param("Bend").defaultValue().floats()[0],
+                1e-6f);
+        assertTrue(
+                helper,
+                "the refraction reads it by the name the material sets",
+                shader.refraction().fragmentSource().contains(shader.uniformOf("Bend")));
+        assertEq(
+                helper,
+                "the surface is drawn as without it",
+                surface,
+                shader.compiled().fragmentSource());
+        helper.succeed();
+    }
+
+    /**
+     * A refraction may read the depth of what is behind it, which asks for no copy of the picture for the surface; and
+     * the object's space, which is then written for the draw. It may not read the picture it is to bend: that says so at
+     * the node.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRefractionReadsAnythingButThePicture(GameTestHelper helper) {
+        ESShaderGraph byDepth = emptyGraph();
+        refractBy(byDepth, out(addNode(byDepth, SceneDepthNode.class), "out"));
+        GraphShader depth = GraphShader.compile("es_test:bent_by_depth", byDepth);
+        assertTrue(helper, "by the scene's depth it compiles", depth.error() == null);
+        assertTrue(
+                helper,
+                "which it reads",
+                depth.refraction() != null && depth.refraction().usesSceneDepth());
+        assertTrue(helper, "and the surface does not", !depth.samplesScene());
+
+        ESShaderGraph byObject = emptyGraph();
+        NodeModel normal = addNode(byObject, NormalNode.class);
+        option(normal, "space", "object");
+        refractBy(byObject, first(byObject, out(normal, "out")));
+        GraphShader object = GraphShader.compile("es_test:bent_by_object", byObject);
+        assertTrue(helper, "by the object's normal it compiles", object.error() == null);
+        assertTrue(helper, "and has the object's space written", object.readsObjectSpace());
+
+        ESShaderGraph byPicture = emptyGraph();
+        refractBy(byPicture, first(byPicture, out(addNode(byPicture, SceneColorNode.class), "out")));
+        GraphShader picture = GraphShader.compile("es_test:bent_by_picture", byPicture);
+        assertTrue(
+                helper,
+                "by the picture it does not, and says why at the node",
+                picture.error() != null
+                        && picture.error().getContents() instanceof TranslatableContents contents
+                        && contents.getKey().equals("es.shader_graph.error.node")
+                        && contents.getArgs().length == 2
+                        && contents.getArgs()[0] instanceof String name
+                        && !name.isEmpty()
+                        && contents.getArgs()[1] instanceof Component reason
+                        && reason.getContents() instanceof TranslatableContents reasonKey
+                        && reasonKey.getKey().equals("rendertypegraph.error.refraction_scene_color"));
+        helper.succeed();
+    }
+
+    private static void refractBy(ESShaderGraph graph, PortModel ior) {
+        NodeModel refraction = addBlock(graph, fragment(graph), FragmentRefractionBlock.class);
+        option(refraction, "mode", FragmentOutputs.REFRACTION_IOR);
+        wire(graph, refraction, "ior", ior);
+    }
+
+    private static PortModel first(ESShaderGraph graph, PortModel vector) {
+        NodeModel channels = addNode(graph, SplitNode.class);
+        wire(graph, channels, "in", vector);
+        return out(channels, "r");
     }
 
     /** A node in a stage it cannot run in names the node and the stage it can, as the editor shows it. */

@@ -55,23 +55,33 @@ public final class GraphShader {
     private final boolean readsObjectSpace;
 
     @Nullable
+    private final CompiledShaderGraph refraction;
+
+    @Nullable
     private final CompiledSurface surface;
 
     private GraphShader(
             ShaderDescription description,
             @Nullable CompiledShaderGraph compiled,
+            @Nullable CompiledShaderGraph refraction,
             @Nullable CompiledSurface surface,
             @Nullable Component error,
             Map<String, String> uniforms) {
         this.description = description;
         this.compiled = compiled;
+        this.refraction = refraction;
         this.surface = surface;
         this.error = error;
         this.uniforms = Map.copyOf(uniforms);
-        this.readsObjectSpace = compiled != null
-                        && ESShaderCompiler.readsObjectSpace(compiled.vertexSource(), compiled.fragmentSource())
+        this.readsObjectSpace = readsObjectSpace(compiled)
+                || readsObjectSpace(refraction)
                 || surface != null
                         && ESShaderCompiler.readsObjectSpace(surface.vertexSource(), surface.fragmentSource());
+    }
+
+    private static boolean readsObjectSpace(@Nullable CompiledShaderGraph compiled) {
+        return compiled != null
+                && ESShaderCompiler.readsObjectSpace(compiled.vertexSource(), compiled.fragmentSource());
     }
 
     /**
@@ -81,22 +91,17 @@ public final class GraphShader {
     public static GraphShader compile(String id, ESShaderGraph graph) {
         ShaderGraphCompiler compiler = graph.createCompiler();
         CompiledShaderGraph compiled;
+        CompiledShaderGraph refraction;
         try {
             compiled = compiler.compile();
+            refraction = graph.createCompiler().compileRefraction();
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.warn("[studio] shader graph '{}' did not compile", id, e);
             return failed(id, graph.getSettings(), Component.translatable("es.shader_graph.error.compile", message(e)));
         }
-        Component error = null;
-        if (compiled.hasStageErrors()) {
-            StageError stage = compiled.stageErrors().get(0);
-            error = Component.translatable(
-                    "es.shader_graph.error.stage",
-                    stage.nodeName(),
-                    Component.translatable(
-                            stage.affinity() == StageAffinity.VERTEX_ONLY
-                                    ? "es.shader_graph.stage.vertex"
-                                    : "es.shader_graph.stage.fragment"));
+        Component error = stageError(compiled);
+        if (error == null && refraction != null) {
+            error = stageError(refraction);
         }
         // Scene Color and Scene Depth on an opaque graph are no error, where Unreal refuses Scene Depth on one: a pass
         // that reads the scene is drawn late over a copy of the frame whatever its blend (LatePass; one that does not
@@ -106,13 +111,20 @@ public final class GraphShader {
             // with no Iris too where the packs' side may read variables of its own: what a material can set must not
             // depend on what is installed
             CompiledSurface surface = forPacks || compiler.dependsOnEnvironment() ? compileSurface(id, graph) : null;
-            List<Reads> reads =
-                    surface == null ? List.of(Reads.of(compiled)) : List.of(Reads.of(compiled), Reads.of(surface));
+            List<Reads> reads = new ArrayList<>();
+            reads.add(Reads.of(compiled));
+            if (refraction != null) {
+                reads.add(Reads.of(refraction));
+            }
+            if (surface != null) {
+                reads.add(Reads.of(surface));
+            }
             Map<String, String> uniforms = new HashMap<>();
             List<MaterialParam> params = params(graph, reads, uniforms);
             return new GraphShader(
                     describe(id, params, compiled.settings()),
                     compiled,
+                    refraction,
                     forPacks && surface != null && packsDraw(surface) ? surface : null,
                     error,
                     uniforms);
@@ -123,9 +135,28 @@ public final class GraphShader {
         }
     }
 
+    /** The first rule of a shader's stages the graph breaks, or null when it breaks none. */
+    @Nullable
+    private static Component stageError(CompiledShaderGraph compiled) {
+        if (!compiled.hasStageErrors()) {
+            return null;
+        }
+        StageError stage = compiled.stageErrors().get(0);
+        if (stage.reason() != null) {
+            return Component.translatable("es.shader_graph.error.node", stage.nodeName(), stage.reason());
+        }
+        return Component.translatable(
+                "es.shader_graph.error.stage",
+                stage.nodeName(),
+                Component.translatable(
+                        stage.affinity() == StageAffinity.VERTEX_ONLY
+                                ? "es.shader_graph.stage.vertex"
+                                : "es.shader_graph.stage.fragment"));
+    }
+
     /** A graph that could not be read or compiled at all: a shader with nothing to set, drawn as {@code es:lit}. */
     public static GraphShader failed(String id, RenderTypeGraph.Settings settings, Component error) {
-        return new GraphShader(describe(id, List.of(), settings), null, null, error, Map.of());
+        return new GraphShader(describe(id, List.of(), settings), null, null, null, error, Map.of());
     }
 
     /**
@@ -335,6 +366,12 @@ public final class GraphShader {
         return compiled;
     }
 
+    /** The program that bends what is seen through it, compiled; null for a graph with no Refraction block. */
+    @Nullable
+    public CompiledShaderGraph refraction() {
+        return refraction;
+    }
+
     /** The graph as a shader pack's programs draw it; null when none does ({@link #packsDraw}), or without Iris. */
     @Nullable
     public CompiledSurface surface() {
@@ -355,8 +392,13 @@ public final class GraphShader {
         return uniforms.getOrDefault(parameter, parameter);
     }
 
-    /** Whether it reads what is behind it: Scene Color or Scene Depth. */
+    /** Whether the surface reads what is behind it: Scene Color or Scene Depth. */
     public boolean samplesScene() {
+        return samplesScene(compiled);
+    }
+
+    /** Whether a program compiled from it does; {@link #refraction()} may where the surface does not. */
+    static boolean samplesScene(@Nullable CompiledShaderGraph compiled) {
         return compiled != null && (compiled.usesSceneColor() || compiled.usesSceneDepth());
     }
 

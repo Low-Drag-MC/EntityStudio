@@ -7363,6 +7363,7 @@
   "es.material.graph_param.tip": "A value the shader graph exposes: the variable of the same name on the graph's blackboard. Its default is that variable's value in the graph.",
   "es.shader_graph.error.compile": "The shader graph did not compile, so the material draws as Lit: %s",
   "es.shader_graph.error.stage": "The shader graph has an error, so the material draws as Lit: the %s node can only be used in the %s stage.",
+  "es.shader_graph.error.node": "The shader graph has an error at the %s node, so the material draws as Lit: %s",
   "es.shader_graph.stage.vertex": "vertex",
   "es.shader_graph.stage.fragment": "fragment",
   "es.shader_graph.error.glsl": "The shader the graph makes did not compile, so the material draws as Lit: %s",

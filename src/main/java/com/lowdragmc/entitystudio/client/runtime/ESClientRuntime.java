@@ -32,7 +32,6 @@ import com.lowdragmc.entitystudio.client.render.*;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
-import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
@@ -177,13 +176,10 @@ public final class ESClientRuntime {
             PhysicsProxy.beforeTheEntitiesTick(minecraft.level);
         }
 
-        /**
-         * Lays the late pass over the finished frame under a pack that composites after particles: once the pack's
-         * own passes are done, before the HUD (doc 77 §3.4).
-         */
+        /** What a pack's finished frame still waits for: once the pack's own passes are done, before the HUD. */
         @SubscribeEvent(priority = EventPriority.HIGHEST)
         public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
-            IrisLateTarget.flushAfterPack();
+            LatePass.finishAfterPack();
         }
     }
 
@@ -337,6 +333,7 @@ public final class ESClientRuntime {
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL
                 && event.getCamera() == Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            LatePass.afterLevel();
             // The Control Rigs the debugger is looking at: their controls, and what their nodes asked to have
             // drawn (doc 70). Over the whole world and not with the outlines below: a body's meshes are drawn
             // after the entities' stage, and a rig is inside its body.

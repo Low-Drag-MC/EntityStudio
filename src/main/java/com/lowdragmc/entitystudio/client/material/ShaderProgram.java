@@ -128,7 +128,17 @@ public final class ShaderProgram {
      * everything it may sample (doc 77 §3.4).
      */
     public boolean samplesScene() {
-        return generated != null && generated.samplesScene();
+        return samplesScene(ShaderPrograms.Purpose.SURFACE);
+    }
+
+    /** {@link #samplesScene()} of the program for {@code purpose}. */
+    public boolean samplesScene(ShaderPrograms.Purpose purpose) {
+        return generated != null && generated.samplesScene(purpose);
+    }
+
+    /** Whether it has a program that bends what is seen through the surface ({@link ShaderPrograms.Purpose#REFRACTION}). */
+    public boolean refracts() {
+        return generated != null && generated.refracts();
     }
 
     /**
@@ -274,16 +284,19 @@ public final class ShaderProgram {
 
         /** The program for one way of drawing, built now; null when it does not compile or link. Render thread. */
         @Nullable
-        ShaderInstance build(ShaderPrograms.Variant variant);
+        ShaderInstance build(ShaderPrograms.Purpose purpose, ShaderPrograms.Variant variant);
 
-        /** The uniform or sampler the GLSL reads a parameter through. */
+        /** The uniform or sampler the GLSL reads a parameter through: the same one in the programs of every purpose. */
         String uniformOf(String parameter);
 
         /** Per draw, after the parameter values went up: what else the program reads — its clock, the scene. */
         void bind(ShaderInstance program);
 
         /** See {@link ShaderProgram#samplesScene()}. */
-        boolean samplesScene();
+        boolean samplesScene(ShaderPrograms.Purpose purpose);
+
+        /** See {@link ShaderProgram#refracts()}. */
+        boolean refracts();
 
         /** See {@link ShaderProgram#readsObjectSpace()}. */
         boolean readsObjectSpace();
