@@ -18,6 +18,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
@@ -237,6 +238,15 @@ public final class SequenceEye {
         }
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.player != null && Sequences.places(minecraft.player);
+    }
+
+    /**
+     * Whether {@code body} is this client's to move though a shot has the view off it: Minecraft takes a player's keys
+     * and tells the server where the player is only while it looks through them, which a shot must not stop. Not one
+     * the sequence puts somewhere, which is where the server says.
+     */
+    public static boolean leftToMove(LocalPlayer body) {
+        return isHeld() && before == body && !Sequences.places(body);
     }
 
     /** If {@code by} holds the view, restores what was looked through before, with its camera type. */

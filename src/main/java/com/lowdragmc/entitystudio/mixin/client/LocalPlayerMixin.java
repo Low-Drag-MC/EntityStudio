@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
+import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -40,6 +41,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *       provide, not with vanilla's.</li>
  * </ul>
  *
+ * <p>The other way round for a body vanilla moves while a sequence's shot has the view: it goes on being this client's
+ * ({@link SequenceEye#leftToMove}), though the camera is not on it. Its montages still carry it, and keys held down as
+ * the shot began would otherwise go on walking it.
+ *
  * <p>The rotation still reaches the server, in the {@code MoveIntent}, which is where it has to be: the request and
  * the look direction it was made relative to must arrive together, or the server reconstructs a different world-space
  * push than the client did.
@@ -51,6 +56,8 @@ public abstract class LocalPlayerMixin {
     private void entitystudio$moverDrivesTheBody(CallbackInfoReturnable<Boolean> callback) {
         if (ESClientInput.isDrivingLocalPlayer()) {
             callback.setReturnValue(false);
+        } else if (SequenceEye.leftToMove((LocalPlayer) (Object) this)) {
+            callback.setReturnValue(true);
         }
     }
 

@@ -52,6 +52,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -295,11 +296,14 @@ public class SequenceScenario implements UIScenario {
                                                 .distanceTo(ctx.mc().player.position())
                                         > 1.0));
         s.screenshot("10_sequence_camera_before_the_blow");
-        // movement keys do nothing while a shot has the view
-        s.step("the player holds the key that walks", ctx -> {
-            ctx.put(STOOD_AT, ctx.mc().player.position());
-            ctx.put(TICKS_BEFORE, ctx.mc().player.tickCount);
+        // movement keys do nothing while a shot has the view, those held down as it began neither
+        s.step("the player holds the key that walks, and was walking and jumping as the shot began", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            ctx.put(STOOD_AT, player.position());
+            ctx.put(TICKS_BEFORE, player.tickCount);
             ctx.mc().options.keyUp.setDown(true);
+            player.zza = 1f;
+            player.setJumping(true);
         });
         s.timeoutMs(20_000)
                 .waitUntil("for a while", ctx -> ctx.mc().player.tickCount >= ctx.<Integer>get(TICKS_BEFORE) + 10);
@@ -314,6 +318,15 @@ public class SequenceScenario implements UIScenario {
                             && ctx.mc().player.position().distanceTo(stood) < 1e-3;
                 }));
         s.step("and lets go of it", ctx -> ctx.mc().options.keyUp.setDown(false));
+        // what carries the body meanwhile (a montage, a push) is this client's to run and the server's to hear of
+        s.step("something pushes the viewer's body", ctx -> ctx.mc().player.setDeltaMovement(0.0, 0.0, 0.5));
+        s.timeoutMs(5_000).waitUntil("⭐ the server has it where this client moved it", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            var server = ctx.mc().getSingleplayerServer();
+            var there = server.getPlayerList().getPlayer(player.getUUID());
+            double moved = player.position().distanceTo(ctx.<Vec3>get(STOOD_AT));
+            return SequenceEye.isHeld() && moved > 0.5 && there.position().distanceTo(player.position()) < 1e-3;
+        });
         s.step("remember the camera and the victim, to see what becomes of them", ctx -> {
             ctx.put(CAMERA_TREE, cameraTree(ctx));
             Villager victim = villager(ctx);
