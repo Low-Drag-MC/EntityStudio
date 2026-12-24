@@ -19,7 +19,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>The authority writes a record per instance it can name; a copy matches each to the instance a record of it
  * played here, by the authority's instance id (Unreal's {@code PlayInstanceId}). A record for an unknown instance plays
- * it at the authority's position; a stopped record stops; a paused one pauses, a copy short of the authority's frame in
+ * it at the authority's position, firing what lies between the start of the section and there (Unreal plays it from
+ * that start and brings it forward through the same notifies once it is {@link #POSITION_ERROR} off; ours is in step
+ * from its first frame); a stopped record stops; a paused one pauses, a copy short of the authority's frame in
  * the same section going on to it, and resumes with it (ours: Unreal does not replicate a pause); a different section
  * jumps to that section's start; the same
  * section more than {@link #POSITION_ERROR} away is corrected, through the notifies in between when the correction
@@ -249,6 +251,8 @@ public final class MontageReplication {
                     missing.accept(record.ref());
                     continue;
                 }
+                // a play this copy made itself before it gave up the controls has fired its own already
+                boolean heard = player.instanceByPredictionKey(record.predictionKey(), record.ref()) != null;
                 // PlayMontageSimulated: stops the group, as the authority's play did
                 int id = player.play(montage, record.ref(), record.playRate(), record.position(), true);
                 if (id < 0) {
@@ -258,6 +262,11 @@ public final class MontageReplication {
                 applyLinks(player, player.instance(id), record);
                 if (record.paused()) {
                     player.setPausedOf(id, true);
+                }
+                int section = record.section();
+                if (!heard && section >= 0 && section < montage.sectionCount()) {
+                    player.crossSince(
+                            id, record.playRate() < 0f ? montage.sectionEnd(section) : montage.sectionStart(section));
                 }
                 continue;
             }
@@ -330,11 +339,13 @@ public final class MontageReplication {
                 // pulled back would cross that frame again on the resume.
                 player.setPositionOf(id, record.position(), true);
             } else if (Math.abs(record.position() - local.position()) > POSITION_ERROR) {
-                // Only a correction that moves forward walks the notifies. Going back over ground
+                // Only a correction that moves onward walks the notifies. Going back over ground
                 // this copy has already covered would fire everything in the overlap a second time —
                 // a backwards step does cross notifies, so that is a damage window that opens twice.
-                // Unreal's OnRep_ReplicatedAnimMontage skips it too ("we've already triggered them").
-                player.setPositionOf(id, record.position(), record.position() > local.position());
+                // Unreal's OnRep_ReplicatedAnimMontage skips it too ("we've already triggered them"). Onward is the
+                // way the montage plays: down, for one playing backwards.
+                boolean onward = (record.position() > local.position()) == (record.playRate() >= 0f);
+                player.setPositionOf(id, record.position(), onward);
             }
         }
         if (anyAhead) {

@@ -361,6 +361,100 @@ class MontageReplicationTest {
         assertTrue(copy.notifyQueue().isEmpty(), "and nothing fired on the way back");
     }
 
+    /** Onward is the way the montage plays: down, for one playing backwards. */
+    @Test
+    void aCorrectionOfAMontagePlayingBackwardsFiresWhatLiesOnItsWayDown() {
+        authority.play(montage, REF, -1f, 0.48f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        copy.advance(0.2f); // at 0.28, ahead, past the notify at 0.3
+        assertEquals(List.of("Hit"), queued(copy));
+        copy.notifyQueue().reset();
+        replicate();
+        assertEquals(0.48f, local.position(), 1e-3f, "pulled back up to the authority");
+        assertTrue(queued(copy).isEmpty(), "and nothing fired on the way back");
+        authority.advance(0.2f);
+        replicate();
+        assertEquals(0.28f, local.position(), 1e-3f);
+        assertEquals(List.of("Hit"), queued(copy));
+    }
+
+    private static List<String> queued(MontagePlayer player) {
+        return player.notifyQueue().refs().stream()
+                .map(ref -> ref.event().label())
+                .toList();
+    }
+
+    /** A blow with a notify at its very start, one a tick in, and some later ones. */
+    private final Montage swing = simple(
+            clip,
+            List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
+            TestNotifies.point(0f, "Swing"),
+            TestNotifies.point(0.02f, "Burst"),
+            TestNotifies.point(0.3f, "Hit"),
+            TestNotifies.point(0.5f, "Again"),
+            TestNotifies.point(0.6f, "Land"));
+
+    /**
+     * A record is written at the end of the authority's tick, so a watcher never hears of a play at its start. What
+     * the authority crossed before that fires with the play, once: a swing's sound sits at 0.
+     */
+    @Test
+    void aPlayFirstHeardOfUnderwayFiresWhatTheAuthorityHasCrossed() {
+        authority.play(swing, BLOW_REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
+        authority.advance(0.05f);
+        replicateWith(swing, false);
+        MontageInstance local = copy.instances().get(0);
+        assertEquals(0.05f, local.position(), 1e-3f, "in step from its first frame");
+        assertEquals(List.of("Swing", "Burst"), queued(copy));
+        copy.notifyQueue().reset();
+        copy.advance(0.05f);
+        assertTrue(queued(copy).isEmpty(), "and not a second time");
+        authority.advance(0.05f);
+        replicateWith(swing, false);
+        assertTrue(queued(copy).isEmpty(), "nor for the next record");
+        copy.advance(0.25f);
+        assertEquals(List.of("Hit"), queued(copy));
+    }
+
+    /** One that sits exactly where the record finds the play was crossed by the authority, and is crossed once here. */
+    @Test
+    void aNotifyExactlyWhereAPlayIsFirstHeardOfFiresOnce() {
+        authority.play(swing, BLOW_REF, 1f, 0f, true);
+        authority.advance(0.3f);
+        replicateWith(swing, false);
+        assertEquals(List.of("Swing", "Burst", "Hit"), queued(copy));
+        copy.notifyQueue().reset();
+        copy.advance(0.05f);
+        assertTrue(queued(copy).isEmpty());
+    }
+
+    /** From the start of the section the authority is in: the time before it may never have been played. */
+    @Test
+    void aPlayFirstHeardOfInALaterSectionFiresFromThatSectionsStart() {
+        authority.play(swing, BLOW_REF, 1f, 0f, true);
+        authority.jumpToSection("B", swing);
+        authority.advance(0.15f);
+        replicateWith(swing, false);
+        assertEquals(0.65f, copy.instances().get(0).position(), 1e-3f);
+        assertEquals(List.of("Again", "Land"), queued(copy));
+    }
+
+    /** The copy that gave the controls up fired its own play's notifies as it played it. */
+    @Test
+    void aPlayThisCopyMadeItselfFiresNothingAgainWhenItsRecordTakesOver() {
+        int key = MontagePlayer.nextPredictionKey();
+        copy.play(swing, BLOW_REF, 1f, 0f, true, key);
+        authority.play(swing, BLOW_REF, 1f, 0f, true, key);
+        copy.advance(0.05f);
+        authority.advance(0.05f);
+        assertEquals(List.of("Swing", "Burst"), queued(copy));
+        copy.notifyQueue().reset();
+        replicateWith(swing, false);
+        assertEquals(1, mapping.size(), "the record's play has taken over");
+        assertTrue(queued(copy).isEmpty());
+    }
+
     /**
      * The rate branch of {@code apply} — {@code if (record.playRate() != local.playRate())} — is reached by nothing
      * else here: every other test plays at 1 on both sides, where the comparison is false and deleting the branch

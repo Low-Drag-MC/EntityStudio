@@ -329,6 +329,17 @@ public final class MontagePlayer {
         return true;
     }
 
+    /**
+     * Fires, for an instance just played at a record's position, what the authority's crossed on its way there from
+     * {@code from} ({@link MontageInstance#crossSince}). The playhead, and any travel anchored at it, stays put.
+     */
+    void crossSince(int instanceId, float from) {
+        MontageInstance instance = instance(instanceId);
+        if (instance != null && instance.isValid()) {
+            instance.crossSince(from);
+        }
+    }
+
     public boolean setPlayRateOf(int instanceId, float playRate) {
         MontageInstance instance = instance(instanceId);
         if (instance == null || !instance.isValid()) {

@@ -236,10 +236,23 @@ public final class MontageInstance {
             return;
         }
         float from = position;
-        handleEvents(from, target, -1);
+        handleEvents(from, target, -1, takePlaced());
         if (!terminated) {
             position = target;
         }
+    }
+
+    /**
+     * Fires what lies between {@code from} and the position this was just played at, both included: what a copy does
+     * with a play it first hears of underway. A record is never written at the very start of a play, so without it a
+     * watcher heard no notify of the first tick or two — a swing's sound, the burst a dash sets off with.
+     *
+     * <p>Filtered at full weight: this copy's own blend only begins now.
+     */
+    void crossSince(float from) {
+        notifyWeight = 1f;
+        takePlaced(); // what sits at this very position is crossed here
+        handleEvents(from, position, -1, true);
     }
 
     public Montage montage() {
