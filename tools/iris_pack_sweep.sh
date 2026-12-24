@@ -69,17 +69,18 @@ EOF
 
     # A pack's own options, for what a pack draws over the frame by itself and a scenario's before / after pixels
     # would read as ours. iterationT writes its name across the middle of the screen for its first twenty seconds or
-    # so and fades it out on its own clock (TITLE), which lands between two frames es_iris compares; iterationRP
-    # draws its name the same way (INFO_1). Derivative, Revoxelation and photon ignore what a material says of its own
-    # metal, smoothness and glow until told to read it (SPECULAR_MAP and EMISSION_MODE, 0 = the blocks it knows only;
-    # RP_SUPPORT; SPECULAR_MAPPING), a graph's as any other's. Read by Iris from <pack>.txt beside the pack; written
-    # only when the user has none, and taken away after the run.
+    # so and fades it out on its own clock (TITLE), which lands between two frames es_iris compares, and its sun rays
+    # under water wander over what es_iris_see_through measures there (UNDERWATER_VFOG); iterationRP draws its name the
+    # same way (INFO_1). Derivative, Revoxelation and photon ignore what a material says of its own metal, smoothness
+    # and glow until told to read it (SPECULAR_MAP and EMISSION_MODE, 0 = the blocks it knows only; RP_SUPPORT;
+    # SPECULAR_MAPPING), a graph's as any other's. Read by Iris from <pack>.txt beside the pack; written only when the
+    # user has none, and taken away after the run.
     options=""
     case "$name" in
         Derivative*) options=$'SPECULAR_MAP=true\nEMISSION_MODE=1' ;;
         Revoxelation*) options="RP_SUPPORT=true" ;;
         photon*) options="SPECULAR_MAPPING=true" ;;
-        iterationT*) options="TITLE=false" ;;
+        iterationT*) options=$'TITLE=false\nUNDERWATER_VFOG=false' ;;
         iterationRP*) options="INFO_1=1" ;;
     esac
     options_file="$PACKS_DIR/$name.txt"

@@ -63,7 +63,12 @@ public class IrisGraphBlendScenario implements UIScenario {
     private static final String ALL = "es.iris_blend.all";
     private static final float RADIUS = 0.6f;
 
-    /** How far the ball behind it moves the mean colour of what is seen through at the least; a solid one, by nothing. */
+    // no colour of the sky's or a cloud's, which the balls are told from
+    private static final MaterialValue ORANGE = MaterialValue.color(0.9f, 0.35f, 0.1f, 1f);
+    /** As light as {@link #ORANGE}: a pack exposes both alike. */
+    private static final MaterialValue GREEN = MaterialValue.color(0.1f, 0.55f, 0.35f, 1f);
+
+    /** How far the colour of the ball behind it moves that of what is seen through at the least. */
     private static final float SHINES_THROUGH = 4f;
 
     @Override
@@ -100,18 +105,20 @@ public class IrisGraphBlendScenario implements UIScenario {
             ShaderGraphs.register(VEIL, graph(BlendMode.TRANSLUCENT, 0.5f));
             ShaderGraphs.register(GLOW, graph(BlendMode.ADDITIVE, 0.5f));
             ShaderGraphs.register(SOLID, graph(BlendMode.TRANSLUCENT, 3f));
-            place(ctx, true, false);
+            place(ctx, ORANGE, false);
         });
+        // the balls in another colour rather than gone: a pack may fog what is laid over it by the depth behind that
         PackScenes.waitUntilStill(s, "the balls")
                 .step("photograph them", ctx -> ctx.put(BALLS, EsUiTest.screenSnapshot()))
-                .step("the see-through ones before them", ctx -> place(ctx, true, true));
+                .step("the see-through ones before them", ctx -> place(ctx, ORANGE, true));
         waitUntilLate(s);
         PackScenes.waitUntilStill(s, "all of them")
                 .step("photograph all", ctx -> ctx.put(ALL, EsUiTest.screenSnapshot()))
                 .screenshot("10_over_the_balls")
-                .step("the balls taken away", ctx -> place(ctx, false, true));
+                .step("the balls in another colour", ctx -> place(ctx, GREEN, true));
         waitUntilLate(s);
-        PackScenes.waitUntilStill(s, "the see-through ones alone")
+        PackScenes.waitUntilStill(s, "over the other balls")
+                .screenshot("20_over_the_other_balls")
                 .check("each blends with what the pack drew behind it", IrisGraphBlendScenario::blends);
     }
 
@@ -123,14 +130,14 @@ public class IrisGraphBlendScenario implements UIScenario {
     private static boolean blends(TestContext ctx) {
         int[] balls = ctx.get(BALLS);
         int[] all = ctx.get(ALL);
-        int[] alone = EsUiTest.screenSnapshot();
+        int[] overGreen = EsUiTest.screenSnapshot();
         boolean[] veil = overBall(ctx, 0);
         double before = PackScenes.luminance(balls, veil);
         double veiled = PackScenes.luminance(all, veil);
         Vector3f through = mean(all, veil);
         Vector3f ball = mean(balls, veil);
         double bluer = blueShare(through) - blueShare(ball);
-        Vector3f behind = mean(alone, veil).sub(through).absolute();
+        Vector3f behind = mean(overGreen, veil).sub(through).absolute();
 
         boolean[] glow = overBall(ctx, 1);
         double beforeGlow = PackScenes.luminance(balls, glow);
@@ -138,11 +145,11 @@ public class IrisGraphBlendScenario implements UIScenario {
 
         // an alpha past one not held to it takes away what is behind that many times over
         boolean[] solid = overBall(ctx, 2);
-        Vector3f behindSolid = mean(alone, solid).sub(mean(all, solid)).absolute();
+        Vector3f behindSolid = mean(overGreen, solid).sub(mean(all, solid)).absolute();
 
         ctx.log(String.format(
-                "blended by alpha: brightness %.1f -> %.1f, the share of blue %+.3f, the ball behind it makes %.1f %.1f %.1f;"
-                        + " added on: brightness %.1f -> %.1f; alpha past one: the ball behind it makes %.1f %.1f %.1f",
+                "blended by alpha: brightness %.1f -> %.1f, the share of blue %+.3f, the ball's colour makes %.1f %.1f %.1f;"
+                        + " added on: brightness %.1f -> %.1f; alpha past one: the ball's colour makes %.1f %.1f %.1f",
                 before,
                 veiled,
                 bluer,
@@ -209,7 +216,7 @@ public class IrisGraphBlendScenario implements UIScenario {
         return front(column).add(0f, 0.9f, 1.5f);
     }
 
-    private static void place(TestContext ctx, boolean backs, boolean fronts) {
+    private static void place(TestContext ctx, MaterialValue balls, boolean fronts) {
         LocalPrefabs.destroy(ctx.get(PLACED));
         IrisGraphSurfaceScenario.registerTextures();
         String mesh = IrisGraphSurfaceScenario.mesh(
@@ -217,12 +224,8 @@ public class IrisGraphBlendScenario implements UIScenario {
         ESObject root = new ESObject("PackBlend");
         List<String> graphs = List.of(VEIL, GLOW, SOLID);
         for (int i = 0; i < graphs.size(); i++) {
-            if (backs) {
-                // no colour of the sky's or a cloud's, which it is told from
-                MaterialData ball = IrisGraphSurfaceScenario.lit("")
-                        .withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.35f, 0.1f, 1f));
-                sphere(ctx, root, mesh, "Ball" + i, back(i), ball);
-            }
+            MaterialData ball = IrisGraphSurfaceScenario.lit("").withParam(BuiltinShaders.TINT, balls);
+            sphere(ctx, root, mesh, "Ball" + i, back(i), ball);
             if (fronts) {
                 MaterialData look = MaterialData.defaultMaterial("")
                         .withShader(graphs.get(i))
