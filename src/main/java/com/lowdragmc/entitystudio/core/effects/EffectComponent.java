@@ -261,9 +261,12 @@ public interface EffectComponent {
          *
          * @param amount how much, always positive
          * @param spec   what is doing it — for the attacker, which a damage source needs
+         * @return false when the body refused it — invulnerable, a teammate's, cancelled by a parry — and the effect's
+         *         damage did not land. One that took it and lost no health to it (golden hearts) answers true.
          */
-        default void damage(float amount, EffectSpec spec) {
+        default boolean damage(float amount, EffectSpec spec) {
             moveHealth(-amount);
+            return true;
         }
 
         /** The same, upwards. @param amount how much, always positive */

@@ -45,6 +45,8 @@ final class Body implements EffectComponent.EffectTarget {
     float nextRandom = 0f;
     /** Whether this copy decides — false for a client predicting, which may not take an effect off. */
     boolean authority = true;
+    /** Whether it refuses every hit, as an invulnerable body does. */
+    boolean refusesDamage;
     /** What the applier holds now, as a world would say — null for no world to look it up in. */
     GameplayTagContainer instigatorTagsNow;
     /** How many listen to a tag — what a leaked subscription shows up in. */
@@ -165,6 +167,11 @@ final class Body implements EffectComponent.EffectTarget {
             cancelled.add(tag.name());
         }
         return wanted.size();
+    }
+
+    @Override
+    public boolean damage(float amount, EffectSpec spec) {
+        return !refusesDamage && EffectComponent.EffectTarget.super.damage(amount, spec);
     }
 
     @Override

@@ -8051,26 +8051,34 @@ public class AbilitySystemComponent extends ESComponent
      * teammate's hits neither.
      */
     @Override
-    public void damage(float amount, EffectSpec spec) {
+    public boolean damage(float amount, EffectSpec spec) {
         Entity host = hostEntity();
         if (!(host instanceof LivingEntity living) || living.level() == null) {
             DamageSource source = host == null || host.level() == null ? null : EsDamage.effectSource(host, spec, null);
             float dealt = unlivingDamage(host, source, amount);
+            if (Float.isNaN(dealt)) {
+                return false;
+            }
             EffectComponent.EffectTarget.super.damage(dealt, spec);
             if (source != null && dealt > 0f) {
                 // VanillaDamageBridge.onDamaged's, which a body with no hurt() never reaches
                 DamageEvents.publishDamaged(DamageEvents.Info.of(host, source, dealt));
             }
-            return;
+            return true;
         }
         // the formula's raw number: Minecraft's armour, resistance and enchantments reduce it inside hurt(), once, as
         // they reduce every hit (VanillaDamageBridge). The source carries the effect, its origin and the hit on this
         // body that applied it, if any. Past the hurt cooldown, which is left as it was (dealPastCooldown)
-        EsDamage.dealPastCooldown(living, amount, EsDamage.effectSource(living, spec, null));
+        EsDamageSource source = EsDamage.effectSource(living, spec, null);
+        EsDamage.dealPastCooldown(living, amount, source);
         mirrorVanillaHealth(living);
+        return source.accepted();
     }
 
-    /** What an effect's {@code amount} comes to on a body with no {@code hurt()} — see {@link #damage}. */
+    /**
+     * What an effect's {@code amount} comes to on a body with no {@code hurt()} — see {@link #damage}; NaN when it was
+     * refused.
+     */
     private float unlivingDamage(@Nullable Entity host, @Nullable DamageSource source, float amount) {
         if (!(amount > 0f)) {
             return amount;
@@ -8078,18 +8086,18 @@ public class AbilitySystemComponent extends ESComponent
         // the refusals in the living order: the entity's own, as hurt() asks first, then the team's
         // (TeamDamageGate), then state.invulnerable (onIncomingDamageInvulnerable)
         if (source != null && (host.isInvulnerableTo(source) || TeamDamageGate.refuses(source, host))) {
-            return 0f;
+            return Float.NaN;
         }
         boolean pastItsSay = VanillaDamageBridge.pastTheBodysSay(source);
         if (hasTag(EsGameplayTags.STATE_INVULNERABLE) && !pastItsSay) {
-            return 0f;
+            return Float.NaN;
         }
         float dealt = amount;
         if (source != null) {
             // what its graphs make of it, before the armour works on it (VanillaDamageBridge.onIncomingDamageEvents)
             var incoming = new DamageEvents.Incoming(DamageEvents.Info.of(host, source, dealt));
             if (DamageEvents.publishIncoming(incoming)) {
-                return 0f;
+                return Float.NaN;
             }
             dealt = incoming.amount();
             if (!(dealt > 0f)) {
@@ -8510,8 +8518,9 @@ public class AbilitySystemComponent extends ESComponent
         float[] result = {0f};
         effects.applyInto(spec, attacker == null ? 0 : attacker.getId(), new ActiveEffects.MetaSink() {
             @Override
-            public void damage(float amount, EffectSpec ignored) {
+            public boolean damage(float amount, EffectSpec ignored) {
                 result[0] += damage ? amount : -amount;
+                return true;
             }
 
             @Override

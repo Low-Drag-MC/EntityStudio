@@ -891,8 +891,9 @@ class ExecutionsTest {
 
         body.effects.applyInto(spec, 0, new ActiveEffects.MetaSink() {
             @Override
-            public void damage(float amount, EffectSpec dealt) {
+            public boolean damage(float amount, EffectSpec dealt) {
                 seen.add(dealt.allAssetTags().hasTag(CRITICAL));
+                return true;
             }
 
             @Override
@@ -1184,13 +1185,14 @@ class ExecutionsTest {
 
         body.effects.applyInto(spec, 0, new ActiveEffects.MetaSink() {
             @Override
-            public void damage(float amount, EffectSpec dealt) {
+            public boolean damage(float amount, EffectSpec dealt) {
                 boolean outer = seen.isEmpty();
                 seen.add((outer ? "outer=" : "inner=") + dealt.allAssetTags().hasTag(CRITICAL));
                 if (outer) {
                     body.effects.applyInto(spec, 0, this);
                     seen.add("outer after=" + dealt.allAssetTags().hasTag(CRITICAL));
                 }
+                return true;
             }
 
             @Override

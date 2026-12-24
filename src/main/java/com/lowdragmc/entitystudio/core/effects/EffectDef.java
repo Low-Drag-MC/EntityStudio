@@ -62,7 +62,8 @@ import org.jetbrains.annotations.Nullable;
  *                          on, while it is on, each time it executes and as it comes off ({@link GameplayCueEvent})
  * @param requireModifierSuccessToTriggerCues whether an execution plays its cues only when something it does
  *                          landed — Unreal's {@code bRequireModifierSuccessToTriggerCues}, on by default there and
- *                          here: a hit on a body with no health to take plays no blood
+ *                          here: a hit on a body with no health to take plays no blood, nor does one it refused
+ *                          (invulnerable, parried — {@link EffectComponent.EffectTarget#damage})
  * @param suppressStackingCues whether a second application onto this one plays its cues again — Unreal's
  *                          {@code bSuppressStackingCues}; off, so a stack lands with a flash
  */

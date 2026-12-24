@@ -3123,7 +3123,7 @@
   "es.effect.cue_at_hit": "在命中点播放",
   "es.effect.cue_at_hit.tips": "效果是由一次命中施加的时，把命中点和该处表面的法线作为位置告诉提示，这样火花会在刀碰到身体的地方播放，而不是在身体上。关闭时，只有命中被挡住（比如被盾牌挡住）时才在命中点播放。效果持续期间一直开着的提示会停在那个点，不跟着身体走。",
   "es.effect.require_modifier_success_to_trigger_cues": "修饰器成功才触发提示",
-  "es.effect.require_modifier_success_to_trigger_cues.tips": "开（默认）：执行只有在确实改到了东西时才播放 Gameplay 提示——打在没有这个属性的身体上什么也不播。没有任何东西可执行的效果总是播放。",
+  "es.effect.require_modifier_success_to_trigger_cues.tips": "开（默认）：执行只有在确实改到了东西时才播放 Gameplay 提示——目标没有收下的伤害（无敌、被弹反）、目标没有的属性，什么也不播。没有任何东西可执行的效果总是播放。",
   "es.effect.suppress_stacking_cues": "堆叠时不重播提示",
   "es.effect.suppress_stacking_cues.tips": "关：第二次应用堆叠到这个效果上时，再播放一次 Gameplay 提示（On Active 和 While Active）。开：只有第一次应用播放。",
   "es.effect.duration": "持续时间",

@@ -473,12 +473,14 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * the kill credit and the aggro all come from there.
      */
     @Override
-    public void damage(float amount, EffectSpec spec) {
+    public boolean damage(float amount, EffectSpec spec) {
         if (body.level() == null) {
-            return;
+            return false;
         }
-        EsDamage.dealPastCooldown(body, amount, EsDamage.effectSource(body, spec, attacker));
+        EsDamageSource source = EsDamage.effectSource(body, spec, attacker);
+        EsDamage.dealPastCooldown(body, amount, source);
         seed(AttributeSets.HEALTH, body.getHealth());
+        return source.accepted();
     }
 
     @Override

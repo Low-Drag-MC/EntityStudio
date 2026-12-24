@@ -560,6 +560,8 @@ public final class EsDamage {
         source.resetDealt();
         Entity body = Body.ownerOf(target);
         boolean took = partStruck(target, source).hurt(source, amount);
+        // an entity that answers false and lost health all the same (a mod's) took it
+        source.recordAccepted(took || source.dealt() > 0f);
         if (body instanceof LivingEntity) {
             return source.dealt();
         }

@@ -3135,7 +3135,7 @@
   "es.effect.cue_at_hit": "Play at the Hit",
   "es.effect.cue_at_hit.tips": "When the effect landed by a hit, the cue is told the hit's point and the surface's normal there as its location, so a spark plays where the blade met the body instead of on the body. Off, it plays at the hit only when the hit was stopped, by a shield say. A cue that stays on while the effect lasts stays at that point, and does not follow the body.",
   "es.effect.require_modifier_success_to_trigger_cues": "Require Modifier Success To Trigger Cues",
-  "es.effect.require_modifier_success_to_trigger_cues.tips": "On (the default): an execution plays its cues only when something it did landed - a hit on a body without the attribute plays nothing. An effect with nothing to execute always plays them.",
+  "es.effect.require_modifier_success_to_trigger_cues.tips": "On (the default): an execution plays its cues only when something it did landed - damage the target refused (invulnerable, parried), or a modifier for an attribute it has not got, plays nothing. An effect with nothing to execute always plays them.",
   "es.effect.suppress_stacking_cues": "Suppress Stacking Cues",
   "es.effect.suppress_stacking_cues.tips": "Off: a second application stacking onto this one plays its cues again (On Active and While Active). On: only the first application plays them.",
   "es.effect.duration": "Duration",

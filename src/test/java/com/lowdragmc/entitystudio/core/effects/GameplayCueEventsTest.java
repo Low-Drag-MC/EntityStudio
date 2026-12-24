@@ -116,6 +116,71 @@ class GameplayCueEventsTest {
         assertEquals(List.of("EXECUTED sent"), log.lines);
     }
 
+    /**
+     * Damage the body refused did not land: its cue does not play, and what else the effect did still does — told
+     * without the damage. An effect that does not ask for success plays all the same.
+     */
+    @Test
+    void damageTheBodyRefusedPlaysNoCue() {
+        Log log = new Log();
+        Body body = body(log);
+        body.with(AttributeSets.HEALTH, 20f);
+        EffectModifier three = EffectModifier.of(AttributeSets.DAMAGE, ModOp.ADD_BASE, 3f);
+        EffectDef blow = glowing("es:blow").modifier(three).build();
+
+        body.effects.apply(EffectSpec.of(blow), 0);
+        assertEquals(List.of("EXECUTED sent"), log.lines, "taken: seen");
+        assertEquals(17f, body.health(), 1e-4f);
+
+        log.lines.clear();
+        body.refusesDamage = true;
+        body.effects.apply(EffectSpec.of(blow), 0);
+        assertEquals(List.of(), log.lines, "refused: nothing to see");
+        assertEquals(17f, body.health(), 1e-4f);
+
+        body.effects.apply(
+                EffectSpec.of(glowing("es:blow_and_sunder")
+                        .modifier(three)
+                        .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 2f))
+                        .build()),
+                0);
+        assertEquals(List.of("EXECUTED sent"), log.lines, "the armour changed, and is seen");
+        assertEquals(Map.of(AttributeSets.ARMOR, 2f), log.lastModified, "the refused damage is not in what it did");
+
+        log.lines.clear();
+        body.effects.apply(
+                EffectSpec.of(glowing("es:blow_anyway")
+                        .modifier(three)
+                        .requireModifierSuccessToTriggerCues(false)
+                        .build()),
+                0);
+        assertEquals(List.of("EXECUTED sent"), log.lines, "unless the effect does not ask for success");
+    }
+
+    /** Each tick of a poison is asked for itself: quiet while the body refuses it, seen again once it does not. */
+    @Test
+    void aTickTheBodyRefusedPlaysNoCue() {
+        Log log = new Log();
+        Body body = body(log);
+        body.with(AttributeSets.HEALTH, 20f);
+        body.effects.apply(
+                EffectSpec.of(glowing("es:poison")
+                        .lasting(10f)
+                        .every(1f, false)
+                        .modifier(EffectModifier.of(AttributeSets.DAMAGE, ModOp.ADD_BASE, 1f))
+                        .build()),
+                0);
+        log.lines.clear();
+
+        body.refusesDamage = true;
+        body.effects.tick(1f);
+        assertEquals(List.of(), log.lines);
+        body.refusesDamage = false;
+        body.effects.tick(1f);
+        assertEquals(List.of("EXECUTED sent"), log.lines);
+        assertEquals(19f, body.health(), 1e-4f);
+    }
+
     @Test
     void aCalculationThatPlayedTheCuesItselfStopsTheEngineFromPlayingThem() {
         Executions.register("estest:cue_handled", (context, output) -> {

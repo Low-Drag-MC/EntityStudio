@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.combat.UnlivingTarget;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -65,6 +66,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -612,6 +614,80 @@ public class DamagePipelineGameTest {
         }
         if (!wrong.isEmpty()) {
             helper.fail(wrong.size() + " of " + read + " readings wrong:\n" + String.join("\n", wrong));
+        }
+        helper.succeed();
+    }
+
+    // ---- whether it was taken ----
+
+    /**
+     * What a body answers an effect's damage with — what the effect's cues are played by: false when it was refused,
+     * true when it was taken, for however little.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aBodySaysWhetherItTookAnEffectsDamage(GameTestHelper helper) {
+        buildFloor(helper);
+        Bench bench = new Bench(ascBody(helper, new BlockPos(6, 2, 5), false), prop(helper, new BlockPos(4, 2, 5), 0f));
+        Consumer<Target> golden = t -> {
+            if (t.entity() instanceof LivingEntity living) {
+                living.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(40d);
+                living.setAbsorptionAmount(40f);
+            }
+        };
+        Consumer<Target> teammate = t -> {
+            Teams.setTeam(bench.swordsman().pig(), SIDE);
+            Teams.setTeam(t.entity(), SIDE);
+        };
+        record Asked(String under, Consumer<Target> setup, boolean taken) {}
+        List<Asked> table = List.of(
+                new Asked("nothing", NOTHING, true),
+                new Asked("golden hearts", golden, true),
+                new Asked("Set Damage 0", t -> Body.of(t.entity()).onDamageIncoming(in -> in.setAmount(0f)), true),
+                new Asked(
+                        "On Damage Incoming's Cancel",
+                        t -> Body.of(t.entity()).onDamageIncoming(DamageEvents.Incoming::cancel),
+                        false),
+                new Asked("Invulnerable", t -> t.entity().setInvulnerable(true), false),
+                new Asked("es:invulnerable", wearing(standard(StandardEffects.INVULNERABLE)), false),
+                new Asked("a teammate's", teammate, false));
+
+        List<String> wrong = new ArrayList<>();
+        for (Asked row : table) {
+            for (Column column : Column.values()) {
+                Target target = column.make(helper);
+                try {
+                    row.setup().accept(target);
+                    EffectSpec spec = new EffectSpec(
+                            BLOW,
+                            1,
+                            EffectContext.from(
+                                    bench.swordsman().pig(), bench.swordsman().pig()),
+                            null);
+                    boolean taken = target.system() != null
+                            ? target.system().damage(10f, spec)
+                            : PlainBodyTarget.of(living(target), null).damage(10f, spec);
+                    if (taken != row.taken()) {
+                        wrong.add(row.under() + " on " + column + " answered " + taken);
+                    }
+                } finally {
+                    Teams.setTeam(bench.swordsman().pig(), null);
+                    target.entity().discard();
+                }
+            }
+        }
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(1, 2, 1));
+        EffectSpec blow = EffectSpec.of(BLOW);
+        if (!UnlivingTarget.of(boat, null).damage(1f, blow)) {
+            wrong.add("a boat refused a blow");
+        }
+        boat.setInvulnerable(true);
+        if (UnlivingTarget.of(boat, null).damage(1f, blow)) {
+            wrong.add("an invulnerable boat took one");
+        }
+        boat.discard();
+        if (!wrong.isEmpty()) {
+            helper.fail(String.join("\n", wrong));
         }
         helper.succeed();
     }

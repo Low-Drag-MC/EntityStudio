@@ -88,29 +88,30 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public void damage(float amount, EffectSpec spec) {
+    public boolean damage(float amount, EffectSpec spec) {
         if (!(amount > 0f)) {
-            return;
+            return false;
         }
         EsDamageSource source = EsDamage.effectSource(body, spec, attacker);
         if (source.getEntity() instanceof Player player && !playerMayAttack(player)) {
-            return;
+            return false;
         }
         if (body.isInvulnerableTo(source) || TeamDamageGate.refuses(source, body)) {
-            return;
+            return false;
         }
         var incoming = new DamageEvents.Incoming(DamageEvents.Info.of(body, source, amount));
         if (DamageEvents.publishIncoming(incoming)) {
-            return;
+            return false;
         }
         float arriving = incoming.amount();
         if (!(arriving > 0f)) {
-            return;
+            return true; // taken for nothing: as a living body answers a blow a graph set to 0
         }
         float dealt = EsDamage.deal(body, arriving, source);
         if (dealt > 0f) {
             DamageEvents.publishDamaged(DamageEvents.Info.of(body, source, dealt));
         }
+        return source.accepted();
     }
 
     /**

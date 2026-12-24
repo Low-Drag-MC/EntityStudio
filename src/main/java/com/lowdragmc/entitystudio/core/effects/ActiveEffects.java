@@ -100,7 +100,8 @@ public final class ActiveEffects {
 
     /** Where a meta attribute goes instead of into the body — see {@link #applyInto}. */
     public interface MetaSink {
-        void damage(float amount, EffectSpec spec);
+        /** @return as {@link EffectComponent.EffectTarget#damage}: false when it was refused */
+        boolean damage(float amount, EffectSpec spec);
 
         void heal(float amount, EffectSpec spec);
     }
@@ -643,7 +644,7 @@ public final class ActiveEffects {
             return;
         }
         boolean hasWork = !def.modifiers().isEmpty() || !def.executions().isEmpty();
-        if (!hasWork || !def.requireModifierSuccessToTriggerCues() || done.landed) {
+        if (!hasWork || !def.requireModifierSuccessToTriggerCues() || done.landed()) {
             cue(spec, handle, GameplayCueEvent.EXECUTED, done.modified, true);
         }
     }
@@ -653,13 +654,23 @@ public final class ActiveEffects {
      * {@code GameplayCuesWereManuallyHandled} and the spec's {@code ModifiedAttributes} for that execution.
      */
     private static final class Executed {
-        boolean landed;
         boolean cuesHandledManually;
         final Map<String, Float> modified = new HashMap<>(2);
 
         void wrote(String attribute, float magnitude) {
-            landed = true;
             modified.merge(attribute, magnitude, Float::sum);
+        }
+
+        /**
+         * The body refused what was written — Unreal's {@code PreGameplayEffectExecute} answering false, which here is
+         * known only once Minecraft has been asked: that attribute was not modified after all.
+         */
+        void refused(String attribute) {
+            modified.remove(attribute);
+        }
+
+        boolean landed() {
+            return !modified.isEmpty();
         }
     }
 
@@ -2041,10 +2052,8 @@ public final class ActiveEffects {
         AttributeSets.consumeMeta(
                 attributes,
                 amount -> {
-                    if (sink == null) {
-                        target.damage(amount, spec);
-                    } else {
-                        sink.damage(amount, spec);
+                    if (!(sink == null ? target.damage(amount, spec) : sink.damage(amount, spec))) {
+                        done.refused(AttributeSets.DAMAGE);
                     }
                 },
                 amount -> {

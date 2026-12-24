@@ -54,8 +54,8 @@ import org.joml.Vector2f;
  * <p>An effect's own cue plays at the hit its spec's context carries only when that hit blocked (a shield, a crate), as
  * Unreal's {@code FindSpawnTransform} does, unless the effect's cue row is set to play at the hit
  * ({@code EffectCue.atHit}). The Cues row here is for what belongs to the blow rather than to an effect — a spark, a
- * clang — and plays whether or not anything was applied. It is the server's, as every action here is: the attacker's
- * own screen sees it a round trip after the swing.
+ * clang — and plays whether or not anything was applied: what only a blow that was taken shows is its damage effect's
+ * cue. It is the server's, as every action here is: the attacker's own screen sees it a round trip after the swing.
  */
 public final class AttackActions implements IConfigurable {
 

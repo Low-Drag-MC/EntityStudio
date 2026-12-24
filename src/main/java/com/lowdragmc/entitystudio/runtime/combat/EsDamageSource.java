@@ -63,6 +63,9 @@ public class EsDamageSource extends DamageSource {
     /** What got through the last time this was dealt — {@link EsDamage#deal} reads it back. */
     private float dealt;
 
+    /** See {@link #accepted}. */
+    private boolean accepted;
+
     private EsDamageSource(Builder builder) {
         super(builder.type, builder.causer, builder.instigator, builder.position);
         this.origin = builder.origin;
@@ -135,8 +138,21 @@ public class EsDamageSource extends DamageSource {
         return dealt;
     }
 
+    /**
+     * Whether the body took it the last time this was dealt: what its {@code hurt()} answered. Not how much got
+     * through — golden hearts take a blow that costs no health.
+     */
+    public boolean accepted() {
+        return accepted;
+    }
+
+    void recordAccepted(boolean took) {
+        accepted = took;
+    }
+
     void resetDealt() {
         dealt = 0f;
+        accepted = false;
     }
 
     /** Called when Minecraft has finished with it: what reached the health bar. */
