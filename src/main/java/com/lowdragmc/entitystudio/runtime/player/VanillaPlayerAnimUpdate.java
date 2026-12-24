@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothConfig;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
@@ -251,6 +252,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final float CLIMB_UP_SPEED = 2.35f;
 
     private static final float CLIMB_DOWN_SPEED = 3f;
+    /** Slower than this, blocks a second, a climbing body holds on. */
+    private static final float CLIMBING_SPEED = 0.3f;
     /** Seconds for an arm or the upper body to take a pose or let it go. */
     private static final float LAYER_FADE = 0.12f;
     /**
@@ -482,7 +485,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             vz = own.z;
         }
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
-        BaseState state = baseState(body, dt, vy, horizontal);
+        boolean climbs = mover != null && mover.hasGameplayTag(MoverTags.IS_CLIMBING, true);
+        BaseState state = baseState(body, dt, vy, horizontal, climbs);
         float pt = FrameTime.partialTicks();
         // as drawn, between ticks: the head, which turns with the camera, is measured from it
         float bodyRot = facing(instance, body, state, dt, pt);
@@ -507,7 +511,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, base, legs.ordinal());
         put(instance, speed, horizontal);
         put(instance, direction, lastDirection);
-        put(instance, rate, rate(state, horizontal, vy));
+        // hand over hand along a wall its mover climbs, as fast as it goes there
+        float climb = climbs && Math.abs(vy) < horizontal ? horizontal : vy;
+        put(instance, rate, rate(state, horizontal, climb));
         put(instance, leftHanded, body.getMainArm() == HumanoidArm.LEFT ? 1f : 0f);
 
         hands(instance, body, dt, pt);
@@ -641,7 +647,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         return body.onGround() || body.getGravity() == 0.0;
     }
 
-    private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal) {
+    /**
+     * @param climbs whether its mover's mode climbs ({@link MoverTags#IS_CLIMBING}): whatever that mode climbs, which
+     *               vanilla knows nothing of, and sideways too
+     */
+    private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal, boolean climbs) {
         // in every state, so the one after a landing, a ladder, a boat or water knows whether the body is still
         stillTime = horizontal >= STILL_SPEED ? 0f : stillTime + dt;
         boolean grounded = grounded(body);
@@ -681,7 +691,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (body.isFallFlying()) {
             return BaseState.GLIDE;
         }
-        if (body instanceof Player player && flying(player, grounded, vy, dt)) {
+        if (!climbs && body instanceof Player player && flying(player, grounded, vy, dt)) {
             return BaseState.FLY;
         }
         if (body.isVisuallySwimming()) {
@@ -690,11 +700,14 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (body.isInWater() && !grounded) {
             return BaseState.SWIM_IDLE;
         }
-        if (body.onClimbable() && !grounded) {
-            if (vy > 0.3f) {
+        if ((climbs || body.onClimbable()) && !grounded) {
+            // held, not falling: off it onto the ground, the body stands rather than lands
+            airTime = climbs ? 0f : airTime;
+            boolean along = climbs && horizontal > CLIMBING_SPEED && Math.abs(vy) < horizontal;
+            if (along || vy > CLIMBING_SPEED) {
                 return BaseState.CLIMB_UP;
             }
-            return vy < -0.3f ? BaseState.CLIMB_DOWN : BaseState.CLIMB_IDLE;
+            return vy < -CLIMBING_SPEED ? BaseState.CLIMB_DOWN : BaseState.CLIMB_IDLE;
         }
         if (!grounded && (jumpTimer > 0f || airTime > FALL_DELAY)) {
             return jumpTimer > 0f ? BaseState.JUMP_START : BaseState.JUMP_AIR;

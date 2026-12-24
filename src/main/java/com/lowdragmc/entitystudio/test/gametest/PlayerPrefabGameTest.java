@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
@@ -23,6 +24,8 @@ import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.gui.editor.player.PlayerBlueprintAsset;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -53,9 +56,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -1093,6 +1098,42 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
+    /**
+     * Its mover climbing something that is no block of the level, as a mod's climbing mode would: it climbs up, sideways
+     * and down and holds on as on a ladder, and stands once down, with no landing. On a mob: a mock player cannot wear
+     * the mover's mount.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void whereItsMoverClimbsTheBodyClimbs(GameTestHelper helper) {
+        Zombie body = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 3, 1));
+        CharacterMovementComponent mover = MoverPrefabs.give(body);
+        mover.addGameplayTag(MoverTags.IS_CLIMBING); // as a climbing mode's own would be
+        PrefabInstance tree = PrefabInstance.forEntity(body, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            assertTrue(helper, "the mover drives the body", DrivenEntities.drivingMover(body) == mover);
+            AnimGraphInstance instance = updateOnly(tree);
+            body.setOnGround(false);
+            move(body, instance, 0.0, 0.1, 0.0);
+            assertEq(helper, "going up, it climbs up", CLIMB_UP, lastBase(instance));
+            move(body, instance, 0.1, 0.0, 0.0);
+            assertEq(helper, "going along, it climbs too", CLIMB_UP, lastBase(instance));
+            for (int i = 0; i < 20; i++) {
+                move(body, instance, 0.0, 0.0, 0.0);
+            }
+            assertEq(helper, "still, it holds on", CLIMB_IDLE, lastBase(instance));
+            move(body, instance, 0.0, -0.1, 0.0);
+            assertEq(helper, "going down, it climbs down", CLIMB_DOWN, lastBase(instance));
+            body.setOnGround(true);
+            move(body, instance, 0.0, 0.0, 0.0);
+            assertTrue(helper, "down, it does not land as from a fall", lastBase(instance) != JUMP_LAND);
+        } finally {
+            tree.destroy();
+            body.discard();
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aJumpStartsThenHangsThenLands(GameTestHelper helper) {
@@ -1654,7 +1695,7 @@ public final class PlayerPrefabGameTest {
         move(player, instance, dx, 0.0, dz);
     }
 
-    private static void move(ServerPlayer player, AnimGraphInstance instance, double dx, double dy, double dz) {
+    private static void move(LivingEntity player, AnimGraphInstance instance, double dx, double dy, double dz) {
         player.xo = player.getX();
         player.yo = player.getY();
         player.zo = player.getZ();
