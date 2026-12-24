@@ -37,8 +37,10 @@ import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.common.util.TriState;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -522,6 +524,16 @@ public final class SequenceEye {
     public static void onRenderScreenEffect(RenderBlockScreenEffectEvent event) {
         if (elsewhere()) {
             event.setCanceled(true);
+        }
+    }
+
+    /** Their own name is never over a player's head for themselves, though vanilla only asks whose eyes are looked through. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderNameTag(RenderNameTagEvent event) {
+        if (elsewhere()
+                && event.getEntity() == Minecraft.getInstance().player
+                && event.canRender().isDefault()) {
+            event.setCanRender(TriState.FALSE);
         }
     }
 

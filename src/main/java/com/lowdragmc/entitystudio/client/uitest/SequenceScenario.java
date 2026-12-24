@@ -46,6 +46,7 @@ import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -56,6 +57,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -70,7 +72,9 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.TriState;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -281,6 +285,8 @@ public class SequenceScenario implements UIScenario {
                     return light.isDrawn() && Math.abs(light.intensity - 6f) < 0.01f && light.color == 0xFFFFD9A0;
                 })
                 .check("with the HUD taken away", ctx -> ViewScreen.isHudHidden())
+                .check("⭐ and the names over bodies", ctx -> nameShown(ctx, villager(ctx))
+                        .isFalse())
                 .check("and nothing laid over it yet", ctx -> ViewOverlays.last()
                         .isNothing())
                 .check("with the lens the property track keys: pushed in, as far as it is keyed by now", ctx -> {
@@ -396,6 +402,7 @@ public class SequenceScenario implements UIScenario {
                 .check("the bars are gone", ctx -> ViewScreen.pictureHeight() >= 1f)
                 .check("the picture is sharp again", ctx -> DepthOfField.drawnScale() == 0f)
                 .check("the HUD is back", ctx -> !ViewScreen.isHudHidden())
+                .check("and the names", ctx -> nameShown(ctx, ctx.mc().player).isDefault())
                 .check("looked through the player", ctx -> ctx.mc().getCameraEntity() == ctx.mc().player)
                 .check(
                         "the way they were looking before",
@@ -1059,6 +1066,20 @@ public class SequenceScenario implements UIScenario {
                             && Math.abs(playing.time() - at) < 1e-3f;
                 })
                 .settleMs(400);
+    }
+
+    /** What is made of a body's name tag now, asked for as its renderer asks. */
+    private static TriState nameShown(TestContext ctx, Entity body) {
+        RenderNameTagEvent asked = new RenderNameTagEvent(
+                body,
+                body.getDisplayName(),
+                ctx.mc().getEntityRenderDispatcher().getRenderer(body),
+                new PoseStack(),
+                ctx.mc().renderBuffers().bufferSource(),
+                LightTexture.FULL_BRIGHT,
+                1f);
+        NeoForge.EVENT_BUS.post(asked);
+        return asked.canRender();
     }
 
     /** The view is on the line from the player's eyes to the sequence's camera, at neither end. */

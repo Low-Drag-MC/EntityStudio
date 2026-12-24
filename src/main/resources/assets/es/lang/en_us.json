@@ -5871,7 +5871,7 @@
   "es.sequence.field.sound_pitch": "Pitch",
   "es.sequence.tip.sound.pitch": "How high it sounds, and how fast it plays: 1 as it was made.",
   "es.sequence.field.hide_hud": "Hide HUD",
-  "es.sequence.tip.camera_cut.hide_hud": "Whether the HUD is taken away while a shot has the view.",
+  "es.sequence.tip.camera_cut.hide_hud": "Whether the HUD is taken away while a shot has the view, and with it the names, bars and numbers over bodies.",
   "es.sequence.field.camera": "Camera",
   "es.sequence.tip.camera_cut.camera": "What this shot looks through: one of the sequence's cameras - or a body, which is looked through by the camera component it wears, or from its own eyes when it wears none.",
   "es.sequence.tip.camera_cut.blend_in": "Seconds, from the shot's start, over which the view comes to it: from the shot before it, or from the game's own camera. 0 is a cut.",

@@ -14,10 +14,13 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import net.neoforged.neoforge.common.util.TriState;
 
 /**
  * What a view puts on the screen besides the level: the black bars of a picture held to a film's shape
- * ({@code CameraComponent.constrainAspectRatio}), a fade to a colour, and the HUD hidden for a cutscene.
+ * ({@code CameraComponent.constrainAspectRatio}), a fade to a colour, and the HUD hidden for a cutscene, the names over
+ * bodies with it.
  *
  * <p>The bars are laid over a level drawn across the whole window, and the field of view is widened to match
  * ({@code CameraView.windowFov}), so what shows between them is what the film frames. Whoever places the camera sets
@@ -115,6 +118,17 @@ public final class ViewScreen {
     public static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
         if (isHudHidden() && !event.getName().equals(LAYER) && !event.getName().equals(BARS)) {
             event.setCanceled(true);
+        }
+    }
+
+    /**
+     * With the HUD hidden no body has its name over it, as under F1: names are drawn with the body, on no layer. A mod
+     * that says a name shows whatever happens is kept to, as it is under F1.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderNameTag(RenderNameTagEvent event) {
+        if (isHudHidden() && event.canRender().isDefault()) {
+            event.setCanRender(TriState.FALSE);
         }
     }
 

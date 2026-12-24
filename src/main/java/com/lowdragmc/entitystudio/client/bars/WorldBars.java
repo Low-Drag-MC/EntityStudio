@@ -335,7 +335,8 @@ public final class WorldBars {
         int height = minecraft.getWindow().getGuiScaledHeight();
         for (Entity entity : level.entitiesForRendering()) {
             double distanceSqr = entity.distanceToSqr(eye);
-            if (entity == cameraEntity || distanceSqr > reach * reach) {
+            // nor over the player, whose bars the HUD has, while a sequence looks on from elsewhere
+            if (entity == cameraEntity || entity == player || distanceSqr > reach * reach) {
                 continue;
             }
             WorldBarsComponent component = ESEntityRuntime.find(entity, WorldBarsComponent.class);

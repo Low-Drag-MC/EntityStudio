@@ -5859,7 +5859,7 @@
   "es.sequence.field.sound_pitch": "音调",
   "es.sequence.tip.sound.pitch": "音有多高、播多快：1 是原样。",
   "es.sequence.field.hide_hud": "隐藏 HUD",
-  "es.sequence.tip.camera_cut.hide_hud": "镜头接管视角期间是否隐藏 HUD。",
+  "es.sequence.tip.camera_cut.hide_hud": "镜头接管视角期间是否隐藏 HUD，连同身体上方的名字、血条和伤害数字。",
   "es.sequence.field.camera": "摄像机",
   "es.sequence.tip.camera_cut.camera": "这个镜头透过什么看：序列里的一台摄像机——也可以是一个身体，那就是透过它身上的摄像机组件看，它没有摄像机组件时从它自己的眼睛位置看。",
   "es.sequence.tip.camera_cut.blend_in": "从镜头开始算起，用多少秒把视角过渡到它：从前一个镜头过渡，没有前一个就从游戏自己的摄像机过渡。0 就是硬切。",
