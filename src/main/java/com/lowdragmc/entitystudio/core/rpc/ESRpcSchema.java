@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Declared once per class through {@code ESComponent.defineRpcs}, as {@code defineState} declares replicated
  * fields, or derived from a script's entry nodes by {@code ScriptComponent}. A message carries a call's index, not its
  * name, so both ends must hold the same list in the same order; {@link #digest()} folds every name, kind and parameter
- * list into the number the message also carries, so a mismatch is dropped rather than misdelivered.
+ * list into the key the message names the component by, so a mismatch is dropped rather than misdelivered.
  *
  * <p>Handlers and validators are Java; a script's entries are wrapped into one handler each by the component that owns
  * the script. A failed validation drops the call with a log line and disconnects nobody (doc 24 §9: kicking is

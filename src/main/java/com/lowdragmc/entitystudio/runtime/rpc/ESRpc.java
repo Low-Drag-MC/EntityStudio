@@ -36,10 +36,12 @@ import org.jetbrains.annotations.Nullable;
  *       channel's recipients.
  * </ul>
  *
- * <p>Addressed as {@code entityId · rpcShapeHash · slot · rpcIndex · args}. The slot numbers the components that
- * declare calls, in tree order across every mount ({@link ESEntityRuntime#rpcSlots()}), and the hash folds their
- * types and their schemas' digests, so a message from a copy whose trees or scripts differ is dropped rather than
- * delivered to the wrong handler.
+ * <p>Addressed as {@code entityId · componentKey · rpcIndex · args}. The key names one component by what both copies
+ * know it by ({@link ESEntityRuntime#rpcKey}: its mount and prefab, its type, its schema's digest), so a call reaches a
+ * component both sides have whatever else either has at that moment: a prefab put on or taken off is built and dropped
+ * ticks apart on the two sides, and calls to the rest of the body go on meanwhile. A call to a component this side has
+ * yet to build waits for it ({@link Pending}); one to a component this side does not have, or whose calls differ here,
+ * is dropped rather than delivered to the wrong handler.
  *
  * <p>Authorisation is a property of the message. The server accepts a call only from the connection whose player owns
  * the entity ({@link ESEntityRuntime#owningPlayer}: Unreal's {@code GetNetOwningPlayer}, walked over the relationships
@@ -256,7 +258,9 @@ public final class ESRpc {
      * fact the state channel's inbox is built around ({@code ESEntityRuntime.inbox}). The two sides build their trees
      * independently from the replicated mount list, so a client whose tick lands first runs its {@code Begin Play},
      * sends a Server RPC, and the server would drop it for want of a tree it is about to build. Not a theory: the
-     * multi-process suite lost a call this way in about one run in three.
+     * multi-process suite lost a call this way in about one run in three. The same for a prefab put on a body that has
+     * others: the calls to its components wait, and what is called on the body after them waits behind them, so calls
+     * run in the order they were made.
      *
      * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks, then dropped with a warning.
      */
@@ -356,10 +360,15 @@ public final class ESRpc {
             return;
         }
         for (Pending call : waiting) {
-            if (call.sender() != null) {
-                receiveOnServer(call.message(), call.sender(), call.attemptsLeft() - 1);
-            } else {
-                receiveOnClient(call.message(), entity.level(), call.attemptsLeft() - 1);
+            try {
+                if (call.sender() != null) {
+                    receiveOnServer(call.message(), call.sender(), call.attemptsLeft() - 1);
+                } else {
+                    receiveOnClient(call.message(), entity.level(), call.attemptsLeft() - 1);
+                }
+            } catch (RuntimeException e) {
+                // as receiveAll: here it would go out through the entity's tick and end the game
+                unreadable(call.sender(), e);
             }
         }
     }
@@ -413,15 +422,15 @@ public final class ESRpc {
                     receiveOnClient(message, receiver.level());
                 }
             } catch (RuntimeException e) {
-                warnOnce(
-                        "rpc-unreadable:" + receiver.getName().getString(),
-                        "an rpc {} could not be read and was dropped: {}",
-                        receiver instanceof ServerPlayer
-                                ? "from " + receiver.getName().getString()
-                                : "from the server",
-                        e.toString());
+                unreadable(receiver instanceof ServerPlayer sender ? sender : null, e);
             }
         }
+    }
+
+    /** @param sender whose call it was; null for the server's */
+    private static void unreadable(@Nullable ServerPlayer sender, RuntimeException e) {
+        String from = sender == null ? "the server" : sender.getName().getString();
+        warnOnce("rpc-unreadable:" + from, "an rpc from {} could not be read and was dropped: {}", from, e.toString());
     }
 
     private static void receiveOnServer(byte[] message, ServerPlayer sender, int attemptsLeft) {
@@ -443,9 +452,13 @@ public final class ESRpc {
                     entityId);
             return;
         }
+        if (attemptsLeft > 1 && othersWait(entity)) {
+            hold(entity, message, sender);
+            return;
+        }
         Target target = resolve(in, entity, "server", attemptsLeft);
         if (target == null) {
-            if (attemptsLeft > 1 && takesNoneYet(ESEntityRuntime.of(entity))) {
+            if (attemptsLeft > 1 && mayTakeMoreSoon(ESEntityRuntime.of(entity))) {
                 hold(entity, message, sender);
             }
             return;
@@ -475,9 +488,13 @@ public final class ESRpc {
         if (entity == null) {
             return; // gone before the call arrived; nothing to run it on
         }
+        if (attemptsLeft > 1 && othersWait(entity)) {
+            hold(entity, message, null);
+            return;
+        }
         Target target = resolve(in, entity, "client", attemptsLeft);
         if (target == null) {
-            if (attemptsLeft > 1 && takesNoneYet(ESEntityRuntime.of(entity))) {
+            if (attemptsLeft > 1 && mayTakeMoreSoon(ESEntityRuntime.of(entity))) {
                 hold(entity, message, null);
             }
             return;
@@ -498,13 +515,25 @@ public final class ESRpc {
         return runtime == null || runtime.isStandingBy();
     }
 
+    /**
+     * Whether a component a body does not have may be there after its next tick. Decided by what this side has yet to
+     * build alone, never by the message: a client naming components nobody has makes the server hold nothing.
+     */
+    private static boolean mayTakeMoreSoon(@Nullable ESEntityRuntime runtime) {
+        return takesNoneYet(runtime) || runtime.isBehindItsMounts();
+    }
+
+    /** Whether calls to {@code entity} wait already, for a later one to go behind. */
+    private static boolean othersWait(Entity entity) {
+        return pendingFor(entity.level().isClientSide).containsKey(entity.getId());
+    }
+
     private record Target(ESComponent component, ESRpcSchema.Definition<ESComponent> definition) {}
 
-    /** Shape hash, slot and index — the component and the call they name, or null with a reason logged. */
+    /** Key and index — the component and the call they name, or null with a reason logged unless it may wait. */
     @Nullable
     private static Target resolve(ESStateBytes in, Entity entity, String side, int attemptsLeft) {
-        short shape = (short) in.i16();
-        int slot = in.varInt();
+        int key = in.i32();
         int rpcIndex = in.varInt();
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (takesNoneYet(runtime)) {
@@ -521,35 +550,28 @@ public final class ESRpc {
             }
             return null;
         }
-        if (shape != runtime.rpcShapeHash()) {
-            // the two sides disagree about which components declare calls. Dropped, as Unreal drops an rpc on an
-            // unresolved object, but warned (once per entity type and pair of hashes): one script that resolves on
-            // one side only (a reference the server cannot read, a graph that failed to load) takes every call on
-            // the entity with it, the Java ones included, and a debug line would hide that.
-            warnOnce(
-                    "rpc-shape:" + entity.getType() + ":" + shape + ":" + runtime.rpcShapeHash(),
-                    "rpc for entity {} dropped on the {}: the two sides disagree about which "
-                            + "components declare calls ({} here, {} sent) — a script that has not "
-                            + "resolved on one side, most likely",
-                    entity.getId(),
-                    side,
-                    runtime.rpcShapeHash(),
-                    shape);
+        ESComponent component = runtime.rpcComponent(key);
+        if (component == null) {
+            if (attemptsLeft <= 1 || !mayTakeMoreSoon(runtime)) {
+                // dropped, as Unreal drops an rpc on an object it cannot find, but warned: a script that resolves on
+                // one side only (a reference the server cannot read, a graph that failed to load) loses every call to
+                // it, and a debug line would hide that. Once per set of components here, not per key sent: a client
+                // could send any number of those
+                String here = runtime.rpcSlots().stream()
+                        .map(ESComponent::type)
+                        .toList()
+                        .toString();
+                warnOnce(
+                        "rpc-unknown:" + entity.getType() + ":" + side + ":" + here,
+                        "rpc for entity {} dropped on the {}: it is for a component that is not here, or declares other "
+                                + "calls here (those here: {}) — its prefab was just taken off, or a script has not "
+                                + "resolved on one side",
+                        entity.getId(),
+                        side,
+                        here);
+            }
             return null;
         }
-        List<ESComponent> slots = runtime.rpcSlots();
-        if (slot < 0 || slot >= slots.size()) {
-            warnOnce(
-                    "rpc-slot:" + entity.getType() + ":" + slot + ":" + side,
-                    "rpc for entity {} dropped on the {}: slot {} of {} — the two sides agree about "
-                            + "the shape but not about the list, which should be impossible",
-                    entity.getId(),
-                    side,
-                    slot,
-                    slots.size());
-            return null;
-        }
-        ESComponent component = slots.get(slot);
         ESRpcSchema<ESComponent> schema = component.rpcSchema();
         if (rpcIndex < 0 || rpcIndex >= schema.size()) {
             warnOnce(
@@ -601,8 +623,7 @@ public final class ESRpc {
         }
         ESStateBytes out = new ESStateBytes();
         out.varInt(host.getId());
-        out.i16(runtime.rpcShapeHash());
-        out.varInt(slot);
+        out.i32(runtime.rpcKey(slot));
         out.varInt(index);
         definition.args().write(out, args);
         byte[] message = out.toByteArray();

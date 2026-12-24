@@ -19,6 +19,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import it.unimi.dsi.fastutil.HashCommon;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -1542,21 +1544,46 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The components that declare remote calls, tree order across every mount — what an rpc
-     * message's slot indexes ({@code ESRpc}). Rebuilt with the state slots, and by
+     * The components that declare remote calls, tree order across every mount. Rebuilt with the state slots, and by
      * {@link #refreshRpcSlots} when a component's table changes without the tree changing.
      */
     private List<ESComponent> rpcSlots = List.of();
 
-    private short rpcShapeHash;
+    /**
+     * What a remote call names each of {@link #rpcSlots} by ({@code ESRpc}), parallel to it: the mount and the prefab
+     * its tree was built from, the component's type and calls, and which of how many such components in that tree it
+     * is. Never the entity's other mounts: the two sides build and drop a tree ticks apart, and a call to a component
+     * both have must not be lost to a weapon only one of them has yet. How many is part of it because "the second" of
+     * a tree that has gained one on this side alone may be another component.
+     */
+    private int[] rpcKeys = new int[0];
 
     public List<ESComponent> rpcSlots() {
         return rpcSlots;
     }
 
-    /** Folds every rpc slot's type and schema digest: the number both ends must agree on. */
-    public short rpcShapeHash() {
-        return rpcShapeHash;
+    /** What a remote call names the component in {@code slot} by. */
+    public int rpcKey(int slot) {
+        return rpcKeys[slot];
+    }
+
+    /** The component a remote call names by {@code key}, or null when this side has none. */
+    @Nullable
+    public ESComponent rpcComponent(int key) {
+        for (int i = 0; i < rpcKeys.length; i++) {
+            if (rpcKeys[i] == key) {
+                return rpcSlots.get(i);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether its mounts changed since its trees were last matched to them: a tree a remote call names may be built, or
+     * replaced, by the body's next tick.
+     */
+    public boolean isBehindItsMounts() {
+        return entity.getExistingDataOrNull(ESAttachments.MOUNTS) != reconciled;
     }
 
     /** The rpc slot of a component on this entity, or -1 when it has none. */
@@ -1601,19 +1628,42 @@ public final class ESEntityRuntime {
 
     private void rebuildRpcSlots(ESMounts mounts) {
         List<ESComponent> slots = new ArrayList<>(2);
+        IntArrayList keys = new IntArrayList(2);
         for (ESMount mount : mounts.mounts()) {
             PrefabInstance instance = instances.get(mount.id());
             if (instance != null) {
+                int first = slots.size();
                 collectRpcSlots(instance.root(), slots);
+                addRpcKeys(builtFrom.get(mount.id()), slots.subList(first, slots.size()), keys);
             }
         }
         rpcSlots = slots.isEmpty() ? List.of() : slots;
-        int rolling = 17;
-        for (int i = 0; i < rpcSlots.size(); i++) {
-            rolling = rolling * 31 + rpcSlots.get(i).type().hashCode();
-            rolling = rolling * 31 + rpcSlots.get(i).rpcSchema().digest();
+        rpcKeys = keys.toIntArray();
+    }
+
+    /** The {@link #rpcKeys} of one tree's components. Mixed at every step: names one letter apart hash one apart. */
+    private static void addRpcKeys(ESMount mount, List<ESComponent> slots, IntArrayList into) {
+        int tree = HashCommon.mix(
+                HashCommon.mix(mount.id().hashCode()) ^ mount.prefab().hashCode());
+        int[] kinds = new int[slots.size()];
+        for (int i = 0; i < kinds.length; i++) {
+            ESComponent component = slots.get(i);
+            kinds[i] = HashCommon.mix(HashCommon.mix(tree ^ component.type().hashCode())
+                    ^ component.rpcSchema().digest());
         }
-        rpcShapeHash = (short) (rolling ^ (rolling >>> 16));
+        for (int i = 0; i < kinds.length; i++) {
+            int which = 0;
+            int howMany = 0;
+            for (int j = 0; j < kinds.length; j++) {
+                if (kinds[j] == kinds[i]) {
+                    howMany++;
+                    if (j < i) {
+                        which++;
+                    }
+                }
+            }
+            into.add(HashCommon.mix(HashCommon.mix(kinds[i] ^ which) ^ howMany));
+        }
     }
 
     private static void collectRpcSlots(ESObject object, List<ESComponent> into) {

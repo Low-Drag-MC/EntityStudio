@@ -74,7 +74,7 @@ import org.joml.Vector3f;
 
 /**
  * Remote calls, on the one side a GameTest has (doc 24 §6): a Java component's declared calls and a script's entry
- * nodes, routed by kind, authorised by who sent them, addressed by the runtime's rpc slots. The message is fed back
+ * nodes, routed by kind, authorised by who sent them, addressed by the runtime's rpc keys. The message is fed back
  * through the receive paths in the same process, so the codec and the addressing are exercised; the owning and the
  * watching client are {@code es_mp_script_rpc}'s.
  *
@@ -98,6 +98,12 @@ public final class RpcGameTest {
 
     private static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath("estest", "rpc");
     private static final String MOUNT = "body";
+    private static final ResourceLocation WEAPON = ResourceLocation.fromNamespaceAndPath("estest", "rpc_weapon");
+    /** The same tree as {@link #WEAPON} under another name. */
+    private static final ResourceLocation OTHER_WEAPON =
+            ResourceLocation.fromNamespaceAndPath("estest", "rpc_other_weapon");
+
+    private static final String WEAPON_MOUNT = "mainhand";
     private static final String SCRIPT_REF = "estest:rpc_script";
 
     private RpcGameTest() {}
@@ -110,6 +116,10 @@ public final class RpcGameTest {
         static final List<String> CALLS = new ArrayList<>();
 
         int lastInt;
+
+        @Nullable
+        String lastPong;
+
         boolean allow = true;
         /** Makes the multicast's own handler blow up, without touching its validator. */
         boolean shoutThrows;
@@ -131,7 +141,10 @@ public final class RpcGameTest {
                             },
                             (self, args, call) -> self.allow)
                     .server("note", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> CALLS.add("note:" + args[0]))
-                    .client("pong", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> CALLS.add("pong:" + args[0]))
+                    .client("pong", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> {
+                        self.lastPong = (String) args[0];
+                        CALLS.add("pong:" + args[0]);
+                    })
                     // the switch makes the handler itself throw, unlike a validator saying no: the first leaves the
                     // server having decided the event happened, the second having decided nothing
                     .multicast("shout", RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.VEC3), (self, args, call) -> {
@@ -150,9 +163,22 @@ public final class RpcGameTest {
         @Override
         public <T> T find(ESAssetKind<T> kind, String ref) {
             if (kind == ESAssetKinds.PREFAB) {
+                if (WEAPON.toString().equals(ref) || OTHER_WEAPON.toString().equals(ref)) {
+                    return kind.cast(weapon());
+                }
                 return kind.cast(PREFAB.toString().equals(ref) ? template() : null);
             }
             return kind == ESAssetKinds.SCRIPT && SCRIPT_REF.equals(ref) ? kind.cast(script) : null;
+        }
+
+        /** Two components of a kind the body has as well. */
+        private static ESObject weapon() {
+            ESObject root = new ESObject("Weapon");
+            root.addComponent(new PingComponent());
+            ESObject tip = new ESObject("Tip");
+            tip.addComponent(new PingComponent());
+            root.addChild(tip);
+            return root;
         }
 
         private ESObject template() {
@@ -196,6 +222,43 @@ public final class RpcGameTest {
         PingComponent ping = ESEntityRuntime.find(entity, PingComponent.class);
         assertTrue(helper, "the tree built the ping component", ping != null);
         return ping;
+    }
+
+    /** Puts a weapon on the body, for its next tick to build. */
+    private static void wear(Entity entity, ResourceLocation weapon) {
+        IESEntity.of(entity).addESMount(new ESMount(WEAPON_MOUNT, weapon, ESMountFlags.NONE));
+    }
+
+    /** The ping components of one of the body's trees, in tree order. */
+    private static List<PingComponent> pingsOf(Entity entity, String mount) {
+        List<PingComponent> pings = new ArrayList<>();
+        for (ESComponent component : ESEntityRuntime.of(entity).rpcSlots()) {
+            if (component instanceof PingComponent ping
+                    && ping.owner().tree() == ESEntityRuntime.of(entity).instance(mount)) {
+                pings.add(ping);
+            }
+        }
+        return pings;
+    }
+
+    /**
+     * What the other side's copy of {@code to} would send, were {@code sender} its component: a GameTest has one side,
+     * so a second entity stands for the copy.
+     */
+    private static byte[] callTo(Entity to, PingComponent sender, String call, Object... args) {
+        ESStateBytes out = addressed(to, sender, call);
+        sender.rpcSchema().byName(call).args().write(out, args);
+        return out.toByteArray();
+    }
+
+    /** {@link #callTo} without the arguments, for a message forged from there on. */
+    private static ESStateBytes addressed(Entity to, PingComponent sender, String call) {
+        ESEntityRuntime runtime = ESEntityRuntime.of(sender.owner().hostEntity());
+        ESStateBytes out = new ESStateBytes();
+        out.varInt(to.getId());
+        out.i32(runtime.rpcKey(runtime.rpcSlotOf(sender)));
+        out.varInt(sender.rpcSchema().indexOf(call));
+        return out;
     }
 
     // ---- tests: the Java side ----
@@ -291,7 +354,6 @@ public final class RpcGameTest {
     public static void aServerCallForAnEntityTheSenderIsNotIsDropped(GameTestHelper helper) {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
-        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {3});
         var stranger = helper.makeMockServerPlayerInLevel();
         var victim = helper.makeMockServerPlayerInLevel();
@@ -305,13 +367,7 @@ public final class RpcGameTest {
 
             // the same call, re-addressed to a second player: still not the sender's, still refused, and this time the
             // named entity is a player
-            ESStateBytes out = new ESStateBytes();
-            out.varInt(victim.getId());
-            out.i16(runtime.rpcShapeHash());
-            out.varInt(runtime.rpcSlotOf(ping));
-            out.varInt(ping.rpcSchema().indexOf("ping"));
-            ping.rpcSchema().byName("ping").args().write(out, new Object[] {5});
-            ESRpc.receiveOnServer(out.toByteArray(), stranger);
+            ESRpc.receiveOnServer(callTo(victim, ping, "ping", 5), stranger);
             assertTrue(
                     helper,
                     "nor did one player's call on ANOTHER player's body: " + PingComponent.CALLS,
@@ -382,13 +438,8 @@ public final class RpcGameTest {
             assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
             PingComponent ping = ESEntityRuntime.find(boat, PingComponent.class);
             assertTrue(helper, "the tree built on the boat", ping != null);
-            ESEntityRuntime runtime = ESEntityRuntime.of(boat);
 
-            ESStateBytes forged = new ESStateBytes();
-            forged.varInt(boat.getId());
-            forged.i16(runtime.rpcShapeHash());
-            forged.varInt(runtime.rpcSlotOf(ping));
-            forged.varInt(ping.rpcSchema().indexOf("note"));
+            ESStateBytes forged = addressed(boat, ping, "note");
             forged.varInt(-1);
             byte[] before = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {1});
             byte[] after = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {2});
@@ -449,26 +500,16 @@ public final class RpcGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCallThatArrivesBeforeTheTreeWaitsForItRatherThanVanishing(GameTestHelper helper) {
-        // one that has ticked, only to borrow the addressing from: the same prefab gives the same shape
+        // one that has ticked, only to borrow the addressing from: the same prefab gives the same key
         StudioEntity ready = mounted(helper, null);
         PingComponent ping = pingOf(helper, ready);
-        ESEntityRuntime runtime = ESEntityRuntime.of(ready);
-        short shape = runtime.rpcShapeHash();
-        int slot = runtime.rpcSlotOf(ping);
-        int index = ping.rpcSchema().indexOf("shout");
 
         StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
         IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         assertTrue(helper, "no tree yet: this entity has not ticked", ESEntityRuntime.of(fresh) == null);
         PingComponent.CALLS.clear();
 
-        ESStateBytes out = new ESStateBytes();
-        out.varInt(fresh.getId());
-        out.i16(shape);
-        out.varInt(slot);
-        out.varInt(index);
-        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"waited", new Vector3f()});
-        ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
+        ESRpc.receiveOnClient(callTo(fresh, ping, "shout", "waited", new Vector3f()), helper.getLevel());
         assertTrue(
                 helper,
                 "nothing ran yet, and nothing was lost either: " + PingComponent.CALLS,
@@ -488,7 +529,6 @@ public final class RpcGameTest {
     public static void aCallToABodyStandingByWaitsForItsTick(GameTestHelper helper) {
         StudioEntity ready = mounted(helper, null);
         PingComponent ping = pingOf(helper, ready);
-        ESEntityRuntime runtime = ESEntityRuntime.of(ready);
         StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
         IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.standByNow(fresh);
@@ -497,13 +537,7 @@ public final class RpcGameTest {
                 "built, to stand by",
                 ESEntityRuntime.of(fresh) != null && ESEntityRuntime.of(fresh).isStandingBy());
         PingComponent.CALLS.clear();
-        ESStateBytes out = new ESStateBytes();
-        out.varInt(fresh.getId());
-        out.i16(runtime.rpcShapeHash());
-        out.varInt(runtime.rpcSlotOf(ping));
-        out.varInt(ping.rpcSchema().indexOf("shout"));
-        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"stood by", new Vector3f()});
-        ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
+        ESRpc.receiveOnClient(callTo(fresh, ping, "shout", "stood by", new Vector3f()), helper.getLevel());
         assertTrue(helper, "nothing ran on it yet: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
         ESLevelRuntime.tick(fresh);
         assertTrue(
@@ -522,17 +556,10 @@ public final class RpcGameTest {
     public static void anotherLevelUnloadingKeepsTheCallsHeldHere(GameTestHelper helper) {
         StudioEntity ready = mounted(helper, null);
         PingComponent ping = pingOf(helper, ready);
-        ESEntityRuntime runtime = ESEntityRuntime.of(ready);
         StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
         IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         PingComponent.CALLS.clear();
-        ESStateBytes out = new ESStateBytes();
-        out.varInt(fresh.getId());
-        out.i16(runtime.rpcShapeHash());
-        out.varInt(runtime.rpcSlotOf(ping));
-        out.varInt(ping.rpcSchema().indexOf("shout"));
-        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"kept", new Vector3f()});
-        ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
+        ESRpc.receiveOnClient(callTo(fresh, ping, "shout", "kept", new Vector3f()), helper.getLevel());
 
         var owner = helper.makeMockServerPlayerInLevel();
         var sandbox = Sandboxes.create(helper.getLevel().getServer(), SimulationStage.FLAT, SimulationMode.PLAY, owner);
@@ -553,21 +580,153 @@ public final class RpcGameTest {
                 helper, "the sandbox is gone", helper.getLevel().getServer().getLevel(sandbox.dimension()) == null));
     }
 
-    /** A message from a copy whose rpc shape differs is dropped, not delivered to whatever is at that slot. */
+    /**
+     * A message for a component this side does not have (or one whose calls differ here, which is another key) is
+     * dropped, not delivered to another. Nor held, on a body whose trees are what it declares: the next call runs at
+     * once, not behind it.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aMessageWithAnotherShapeIsDropped(GameTestHelper helper) {
+    public static void aMessageForAComponentNotHereIsDropped(GameTestHelper helper) {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         ESStateBytes out = new ESStateBytes();
         out.varInt(entity.getId());
-        out.i16(runtime.rpcShapeHash() + 1);
-        out.varInt(runtime.rpcSlotOf(ping));
-        out.varInt(ping.rpcSchema().indexOf("shout"));
-        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"x", new Vector3f()});
+        out.i32(runtime.rpcKey(runtime.rpcSlotOf(ping)) + 1);
+        out.varInt(ping.rpcSchema().indexOf("pong"));
+        ping.rpcSchema().byName("pong").args().write(out, new Object[] {"x"});
         ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
         assertTrue(helper, "nothing ran: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+
+        ESRpc.receiveOnClient(callTo(entity, ping, "pong", "y"), helper.getLevel());
+        assertEq(helper, "and the next call did not wait behind it", List.of("pong:y"), PingComponent.CALLS);
+        helper.succeed();
+    }
+
+    /**
+     * A call to the body arrives while only one side has a weapon's tree, whichever side that is: each builds and drops
+     * it on its own tick, and what the two say to each other about the rest of the body meanwhile (an ability started, a
+     * dodge ended) was lost when a call was addressed by the whole body's shape.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallToTheBodyArrivesWhileOnlyOneSideHasTheWeapon(GameTestHelper helper) {
+        StudioEntity bare = mounted(helper, null);
+        StudioEntity armed = mountTree(helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3)), null);
+        wear(armed, WEAPON);
+        ESLevelRuntime.tick(armed);
+        PingComponent bareBody = pingsOf(bare, MOUNT).getFirst();
+        PingComponent armedBody = pingsOf(armed, MOUNT).getFirst();
+        List<PingComponent> weapon = pingsOf(armed, WEAPON_MOUNT);
+        assertEq(helper, "the weapon has calls of its own, on two components", 2, weapon.size());
+
+        ESRpc.receiveOnClient(callTo(bare, armedBody, "pong", "put on"), helper.getLevel());
+        assertEq(helper, "a side yet to build the weapon ran it at once", "put on", bareBody.lastPong);
+        ESRpc.receiveOnClient(callTo(armed, bareBody, "pong", "taken off"), helper.getLevel());
+        assertEq(helper, "and so did a side that still has it", "taken off", armedBody.lastPong);
+        assertTrue(
+                helper, "the weapon heard neither", weapon.stream().allMatch(component -> component.lastPong == null));
+
+        // two of a kind in one tree
+        ESRpc.receiveOnClient(callTo(armed, weapon.get(1), "pong", "second"), helper.getLevel());
+        assertEq(helper, "a call to the second of a kind reaches it", "second", weapon.get(1).lastPong);
+        assertEq(helper, "and not the first", null, weapon.get(0).lastPong);
+        helper.succeed();
+    }
+
+    /** A call to a weapon this side has yet to build waits for it, and the calls after it wait behind it. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallToAWeaponWaitsForItAndLaterCallsStayBehindIt(GameTestHelper helper) {
+        StudioEntity ahead = mounted(helper, null);
+        StudioEntity behind = mountTree(helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3)), null);
+        wear(ahead, WEAPON);
+        ESLevelRuntime.tick(ahead);
+        wear(behind, WEAPON);
+        try {
+            PingComponent weapon = pingsOf(ahead, WEAPON_MOUNT).getFirst();
+            PingComponent body = pingsOf(ahead, MOUNT).getFirst();
+            ESRpc.receiveOnClient(callTo(behind, body, "pong", "before"), helper.getLevel());
+            assertEq(helper, "a call to the body needs no waiting", List.of("pong:before"), PingComponent.CALLS);
+            ESRpc.receiveOnClient(callTo(behind, weapon, "pong", "weapon"), helper.getLevel());
+            ESRpc.receiveOnClient(callTo(behind, body, "pong", "after"), helper.getLevel());
+            assertEq(helper, "the weapon's waits, the next behind it", List.of("pong:before"), PingComponent.CALLS);
+
+            ESLevelRuntime.tick(behind);
+            assertEq(
+                    helper,
+                    "the tick that built it ran both, in order",
+                    List.of("pong:before", "pong:weapon", "pong:after"),
+                    PingComponent.CALLS);
+            assertEq(
+                    helper,
+                    "the first on the weapon",
+                    "weapon",
+                    pingsOf(behind, WEAPON_MOUNT).getFirst().lastPong);
+            assertEq(
+                    helper,
+                    "the second on the body",
+                    "after",
+                    pingsOf(behind, MOUNT).getFirst().lastPong);
+        } finally {
+            ESRpc.clearPending(false);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A call to a weapon already swapped for another is dropped: the new one's tree may be the same shape, but it is not
+     * what was called. The calls behind it still run.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallToAWeaponSwappedForAnotherDoesNotReachTheNewOne(GameTestHelper helper) {
+        StudioEntity old = mounted(helper, null);
+        StudioEntity swapped = mountTree(helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3)), null);
+        wear(old, WEAPON);
+        ESLevelRuntime.tick(old);
+        PingComponent weapon = pingsOf(old, WEAPON_MOUNT).getFirst();
+        PingComponent body = pingsOf(old, MOUNT).getFirst();
+        wear(swapped, OTHER_WEAPON);
+        try {
+            // while the new one is yet to be built, and once it is
+            for (String when : List.of("before", "after")) {
+                PingComponent.CALLS.clear();
+                ESRpc.receiveOnClient(callTo(swapped, weapon, "pong", "old"), helper.getLevel());
+                ESRpc.receiveOnClient(callTo(swapped, body, "pong", "body"), helper.getLevel());
+                ESLevelRuntime.tick(swapped);
+                assertEq(helper, "only the body's ran, " + when, List.of("pong:body"), PingComponent.CALLS);
+            }
+            assertEq(
+                    helper,
+                    "the new weapon is there",
+                    2,
+                    pingsOf(swapped, WEAPON_MOUNT).size());
+        } finally {
+            ESRpc.clearPending(false);
+        }
+        helper.succeed();
+    }
+
+    /** A held call that turns out unreadable is dropped by the tick that runs it, which goes on to the next. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnreadableCallThatWaitedDoesNotEndTheTick(GameTestHelper helper) {
+        StudioEntity ready = mounted(helper, null);
+        PingComponent ping = pingOf(helper, ready);
+        StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        try {
+            ESStateBytes forged = addressed(fresh, ping, "pong");
+            forged.varInt(-1);
+            ESRpc.receiveOnClient(forged.toByteArray(), helper.getLevel());
+            ESRpc.receiveOnClient(callTo(fresh, ping, "pong", "next"), helper.getLevel());
+            ESLevelRuntime.tick(fresh);
+            assertEq(helper, "the one behind it ran", List.of("pong:next"), PingComponent.CALLS);
+        } finally {
+            ESRpc.clearPending(false);
+        }
         helper.succeed();
     }
 
