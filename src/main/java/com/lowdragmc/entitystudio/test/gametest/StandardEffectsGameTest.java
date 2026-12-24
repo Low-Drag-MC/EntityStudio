@@ -211,10 +211,19 @@ public final class StandardEffectsGameTest {
         assertEq(helper, "⭐ and by its own 10 unsaid", 50f, poise(body), EPS);
         assertTrue(helper, "not broken yet", !body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
 
-        apply(body, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 60f);
+        GameplayTag kind = GameplayTag.of("estest.poise.kind");
+        body.system.applyEffect(
+                EffectSpec.of(standard(StandardEffects.POISE_DAMAGE))
+                        .setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, 60f)
+                        .addDynamicAssetTags(GameplayTagContainer.of(kind)),
+                0);
         assertEq(helper, "worn to nothing, not below", 0f, poise(body), EPS);
         assertTrue(helper, "⭐ broken", body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
         assertEq(helper, "⭐ and told so, once", 1, heard.size());
+        assertTrue(
+                helper,
+                "⭐ with what broke it says of itself: " + heard.getFirst().instigatorTags(),
+                heard.getFirst().instigatorTags().hasTagExact(kind));
         assertTrue(
                 helper,
                 "⭐ the state alone: its movement free",

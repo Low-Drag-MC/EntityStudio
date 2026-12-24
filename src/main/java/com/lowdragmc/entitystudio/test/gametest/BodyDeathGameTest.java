@@ -79,6 +79,8 @@ public class BodyDeathGameTest {
     private static final GameplayTag KILLER = GameplayTag.of("estest.death.killer");
     /** What an attack of the killer's was, captured as it was made. */
     private static final GameplayTag ATTACK = GameplayTag.of("estest.death.attack");
+    /** What the killing effect says of itself. */
+    private static final GameplayTag BLOW = GameplayTag.of("estest.death.blow");
     /** Minecraft's: a dead body goes on the tick its {@code deathTime} reaches 20. */
     private static final int VANILLA_DEATH_TICKS = 20;
 
@@ -566,7 +568,8 @@ public class BodyDeathGameTest {
 
     /**
      * Killed by an effect of ours: the instigator's tags are what the attack captured as it was made — not what the
-     * killer holds now — and the context is the attack's.
+     * killer holds now — with what the effect says of itself, and the context is the attack's. The killer is told the
+     * same, so what it killed with can be asked of the tags.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -576,10 +579,14 @@ public class BodyDeathGameTest {
         Fixture killer = body(helper, 5, 5, false);
         killer.system.addLooseTag(KILLER);
         EffectContext context = EffectContext.from(killer.pig, killer.pig).withAbility("estest:death_swing");
-        EffectSpec spec = killer.system
-                .makeOutgoingSpec(EffectDef.instant("estest:death_blow"), 1, context)
-                .captureSourceTags(GameplayTagContainer.of(ATTACK));
+        EffectDef blow = EffectDef.builder("estest:death_blow")
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(BLOW)))
+                .build();
+        EffectSpec spec =
+                killer.system.makeOutgoingSpec(blow, 1, context).captureSourceTags(GameplayTagContainer.of(ATTACK));
         List<GameplayEventData> heard = listen(f);
+        List<GameplayEventData> kills = new ArrayList<>();
+        killer.system.addEventListener(EsGameplayTags.EVENT_KILL, kills::add);
 
         EsDamage.deal(f.pig, 1000f, EsDamage.effectSource(f.pig, spec, killer.pig));
 
@@ -592,7 +599,17 @@ public class BodyDeathGameTest {
                 "⭐ the attack's tags: " + event.instigatorTags(),
                 event.instigatorTags().hasTagExact(ATTACK)
                         && !event.instigatorTags().hasTagExact(KILLER));
+        assertTrue(
+                helper,
+                "⭐ and what the effect says of itself: " + event.instigatorTags(),
+                event.instigatorTags().hasTagExact(BLOW));
         assertEq(helper, "⭐ and its context", context, event.context());
+        assertEq(helper, "the killer told once", 1, kills.size());
+        assertEq(
+                helper,
+                "⭐ with the same tags",
+                event.instigatorTags(),
+                kills.get(0).instigatorTags());
         helper.succeed();
     }
 

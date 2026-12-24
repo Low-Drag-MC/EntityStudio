@@ -8604,7 +8604,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * {@code event.death}: the killer as instigator, the body as target, the killing blow as magnitude; the attack's tags
-     * and context when it was an effect of ours, else the killer's own tags.
+     * — what its attacker held as it was made, and what the effect says of itself — and context when it was an effect of
+     * ours, else the killer's own tags.
      */
     private static GameplayEventData deathEvent(
             DamageSource source, Entity body, float blow, GameplayTagContainer targetTags) {
@@ -8612,7 +8613,7 @@ public class AbilitySystemComponent extends ESComponent
         EffectSpec spec = source instanceof EsDamageSource ours ? ours.spec() : null;
         AbilitySystemComponent killers = AbilitySystems.of(killer);
         GameplayTagContainer killerTags = spec != null
-                ? spec.capturedSourceTags()
+                ? spec.aggregatedSourceTags()
                 : killers != null ? killers.ownedTags() : GameplayTagContainer.EMPTY;
         return new GameplayEventData(
                 EsGameplayTags.EVENT_DEATH,
@@ -8677,7 +8678,7 @@ public class AbilitySystemComponent extends ESComponent
                 breaker,
                 body,
                 0f,
-                spec == null ? GameplayTagContainer.EMPTY : spec.capturedSourceTags(),
+                spec == null ? GameplayTagContainer.EMPTY : spec.aggregatedSourceTags(),
                 ownedTags(),
                 spec == null ? EffectContext.NONE : spec.context(),
                 TargetDataHandle.EMPTY,
