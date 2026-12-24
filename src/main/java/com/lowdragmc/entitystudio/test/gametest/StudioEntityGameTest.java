@@ -799,6 +799,85 @@ public final class StudioEntityGameTest {
     }
 
     /**
+     * More state than is held, all of it before the body's first tick here: a client whose frame took half a second as
+     * the body came. What is dropped is the full state, and every difference after it applies cleanly, so nothing but
+     * the dropping itself says that anything is missing. It goes on wanting it past the cooldown, and though it asked
+     * before with the same trees.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCopyThatWasSentMoreThanItHoldsAsksForItAll(GameTestHelper helper) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        ESGameTestHelpers.giveBlueprintReading(entity, "Charge");
+        ESGameTestHelpers.tick(entity);
+        byte[] message = ESStateSync.fullMessage(entity);
+        byte[] body = Arrays.copyOfRange(message, bodyOf(message), message.length);
+
+        StudioEntity other = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
+        ESGameTestHelpers.giveBlueprintReading(other, "Charge");
+        ESEntityRuntime handle = ESLevelRuntime.forIncomingState(other);
+        for (int i = 0; i < 8; i++) {
+            handle.receive(body);
+        }
+        ESGameTestHelpers.tick(other);
+        assertTrue(helper, "all held, all applied", !ESStateReceiver.drain(handle));
+        assertTrue(helper, "and nothing missed", !handle.wantsResync());
+
+        assertTrue(helper, "asked once already", handle.requestResync());
+        for (int i = 0; i < 9; i++) {
+            handle.receive(body);
+        }
+        assertTrue(helper, "what is left applies", !ESStateReceiver.drain(handle));
+        assertTrue(helper, "⭐ one was dropped", handle.wantsResync());
+        assertTrue(helper, "not while the last request may still be answered", !handle.requestResync());
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(other);
+        }
+        assertTrue(helper, "⭐ still wanted", handle.wantsResync());
+        assertTrue(helper, "⭐ and asked for, with the same trees", handle.requestResync());
+        assertTrue(helper, "once", !handle.wantsResync());
+        helper.succeed();
+    }
+
+    /**
+     * What a copy could not apply it goes on wanting past the cooldown of its last request, and asks for once its trees
+     * are others — as many of them as before, or not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCopyWhoseTreesChangeAsksForWhatItCouldNotApply(GameTestHelper helper) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        // something it wears throughout: with nothing on, all this is forgotten
+        MoverPrefabs.observe(entity);
+        ESGameTestHelpers.giveBlueprintReading(entity, "Charge");
+        ESGameTestHelpers.tick(entity);
+        ESEntityRuntime handle = ESEntityRuntime.of(entity);
+        int slots = handle.replicating().size();
+        assertEq(helper, "the wings' mover and the blueprint", 2, slots);
+        assertTrue(helper, "asks with the trees it has", handle.requestResync());
+        handle.couldNotApply();
+        for (int i = 0; i < 40; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        assertTrue(helper, "not again with the same", !handle.requestResync());
+        assertTrue(helper, "⭐ but it still wants it", handle.wantsResync());
+
+        // gone and back inside a tick it would be the tree it has: the two mounts say the same
+        IESEntity.of(entity).removeESMount(MoverPrefabs.MOUNT);
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "a mover in the blueprint's place", MoverPrefabs.give(entity) != null);
+        ESGameTestHelpers.tick(entity);
+        assertEq(
+                helper,
+                "as many components as before",
+                slots,
+                handle.replicating().size());
+        assertTrue(helper, "⭐ others: worth asking with", handle.requestResync());
+        assertTrue(helper, "and that is all", !handle.wantsResync());
+        helper.succeed();
+    }
+
+    /**
      * A replicating component inside a nested prefab gets a slot too, from the first tick. A mover or a blueprint
      * inside a sword with no slot would replicate nothing, silently. The slot list is derived when the set of trees
      * changes, so it sees the nested mover only if it is already there: a nested prefab is placed with its prefab (doc

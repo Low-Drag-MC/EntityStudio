@@ -19,8 +19,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  *
  * <p>Held messages are replayed straight after {@code ESLevelRuntime.tick} in the same client tick, so the ordinary
  * case (a client joining, a mount arriving) costs no latency and no round trip. A message that still cannot be
- * applied then, or a component that stops refusing broadcasts, makes this copy ask for the whole state again
- * ({@link ESStateResyncPayload}), the price of sending differences. Held on {@code ESEntityRuntime}, the per-entity record already swept when the entity goes.
+ * applied then, one dropped as more came than are held, or a component that stops refusing broadcasts, makes this copy
+ * ask for the whole state again ({@link ESStateResyncPayload}), the price of sending differences. Held on
+ * {@code ESEntityRuntime}, the per-entity record already swept when the entity goes.
  */
 public final class ESStateReceiver {
 
@@ -68,18 +69,18 @@ public final class ESStateReceiver {
      * brought up to date.
      */
     public static void apply(Entity entity, ESEntityRuntime handle) {
-        boolean stuck = drain(handle);
+        if (drain(handle)) {
+            handle.couldNotApply();
+        }
         // a component that has stopped refusing broadcasts (ESComponent.acceptsState) missed everything decided while
         // it refused, and nothing will mention it again
-        boolean caughtUp = false;
         var slots = handle.replicating();
         for (int i = 0; i < slots.size(); i++) {
-            caughtUp |= slots.get(i).takeFullStateRequest();
+            if (slots.get(i).takeFullStateRequest()) {
+                handle.missedState();
+            }
         }
-        if (caughtUp) {
-            handle.forgetResyncedShape();
-        }
-        if ((stuck || caughtUp) && handle.requestResync()) {
+        if (handle.wantsResync() && handle.requestResync()) {
             PacketDistributor.sendToServer(new ESStateResyncPayload(entity.getId()));
         }
     }

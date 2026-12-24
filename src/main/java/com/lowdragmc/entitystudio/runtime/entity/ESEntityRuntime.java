@@ -60,8 +60,8 @@ public final class ESEntityRuntime {
 
     /**
      * How many unapplied messages one entity may hold before the oldest is dropped. The queue bridges a message
-     * arriving and this side's tree being built, a tick or two; longer means a tree that is not coming (a prefab this
-     * side lacks), and a growing pile of deltas for it would be a leak.
+     * arriving and this side's tree being built, a tick or two; longer means a side that is not ticking (a long frame,
+     * a frozen world), and a growing pile of deltas would be a leak: what is dropped is asked for again once it ticks.
      */
     private static final int MAX_INBOX = 8;
 
@@ -1748,7 +1748,9 @@ public final class ESEntityRuntime {
         for (int i = 0; i < replicating.size(); i++) {
             rolling = rolling * 31 + replicating.get(i).type().hashCode();
         }
-        shapeHash = (short) (rolling ^ (rolling >>> 16));
+        short shape = (short) (rolling ^ (rolling >>> 16));
+        resyncAsked &= shape == shapeHash;
+        shapeHash = shape;
         rebuildRpcSlots(mounts);
     }
 
@@ -1794,11 +1796,16 @@ public final class ESEntityRuntime {
     private int resyncCooldown;
 
     /**
-     * The slot count this copy last asked about. Asking again with the same tree would fail the same way (an entity
-     * whose prefab this client lacks would ask three times a minute for ever); a tree that has since grown is worth
-     * asking again.
+     * Whether this copy has asked with the trees it has. The same ones would take the reply no better (an entity whose
+     * prefab this client lacks would ask three times a minute for ever); others are worth asking again with.
      */
-    private int resyncedShape = -1;
+    private boolean resyncAsked;
+
+    /** Whether something came that its trees could not take, not asked about yet. */
+    private boolean stuck;
+
+    /** Whether it has missed state its trees would have taken, which nothing will mention again until it changes. */
+    private boolean behind;
 
     /** Holds a message that came with no frame — a test's. */
     public void receive(byte[] message) {
@@ -1810,9 +1817,9 @@ public final class ESEntityRuntime {
             inbox = new ArrayDeque<>(2);
         }
         if (inbox.size() >= MAX_INBOX) {
-            // further behind than a transient tree mismatch explains: keep the newest, and the slot that could not
-            // be applied will ask for a resync
+            // the oldest is as a rule the full state, and the differences after it apply cleanly without it
             inbox.pollFirst();
+            behind = true;
         }
         inbox.addLast(new Held(frame, message));
     }
@@ -1826,20 +1833,36 @@ public final class ESEntityRuntime {
         return inbox != null && !inbox.isEmpty();
     }
 
-    /**
-     * Lets the next request through though the tree has not changed: the once-per-shape rule is for a prefab this side
-     * lacks, and a component that just stopped refusing broadcasts has a fine tree and a real use for the reply.
-     */
-    public void forgetResyncedShape() {
-        resyncedShape = -1;
+    /** Notes that this copy has missed state its trees would have taken. */
+    public void missedState() {
+        behind = true;
     }
 
-    /** Whether this copy may ask for a full snapshot now, starting the cooldown if it may. */
+    /** Notes that this copy's trees could not take what it was sent. */
+    public void couldNotApply() {
+        stuck = true;
+    }
+
+    /** Whether it has a use for the whole state; until {@link #requestResync} lets it ask. */
+    public boolean wantsResync() {
+        return stuck || isBehind();
+    }
+
+    private boolean isBehind() {
+        return behind && !replicating.isEmpty();
+    }
+
+    /**
+     * Whether this copy may ask for a full snapshot now, starting the cooldown if it may. One that is behind may ask
+     * though its trees are those it last asked with: they are fine, and it has a real use for the reply.
+     */
     public boolean requestResync() {
-        if (resyncCooldown > 0 || resyncedShape == replicating.size()) {
+        if (resyncCooldown > 0 || resyncAsked && !isBehind()) {
             return false;
         }
-        resyncedShape = replicating.size();
+        behind = false;
+        stuck = false;
+        resyncAsked = true;
         resyncCooldown = RESYNC_COOLDOWN_TICKS;
         return true;
     }
