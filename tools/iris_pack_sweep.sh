@@ -35,6 +35,15 @@ SUMMARY="$OUT/summary.txt"
 mkdir -p "$OUT"
 : > "$SUMMARY"
 
+# the options file written for the pack being run, which a run stopped halfway must not leave behind either
+written=""
+take_back_options() {
+    [ -z "$written" ] || rm -f "$written"
+    written=""
+}
+trap take_back_options EXIT
+trap 'exit 130' INT TERM
+
 shopt -s nullglob
 for pack in "$PACKS_DIR"/*.zip; do
     name="$(basename "$pack")"
@@ -74,10 +83,9 @@ EOF
         iterationRP*) options="INFO_1=1" ;;
     esac
     options_file="$PACKS_DIR/$name.txt"
-    wrote_options=0
     if [ -n "$options" ] && [ ! -e "$options_file" ]; then
-        printf '%s\n' "$options" > "$options_file"
-        wrote_options=1
+        written="$options_file"
+        printf '%s\n' "$options" > "$written"
     fi
 
     echo "=== $name"
@@ -87,9 +95,7 @@ EOF
     # unquoted: several arguments, or none
     ./gradlew runClientIris -PesIris -PldTest="$SCENARIO" -PldTestHeadless -PldTestWindow=1920x1080 \
         --console=plain ${GRADLE_ARGS:-} > "$log" 2>&1
-    if [ "$wrote_options" -eq 1 ]; then
-        rm -f "$options_file"
-    fi
+    take_back_options
 
     # what the pack's entity program actually declared, which is the line that explains a failure
     attributes="$(grep -o 'declares [0-9]* attribute(s): .*' "$log" | tail -1)"

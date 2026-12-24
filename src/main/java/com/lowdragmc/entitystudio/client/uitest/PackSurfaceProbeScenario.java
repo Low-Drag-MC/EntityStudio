@@ -30,6 +30,7 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
+import com.lowdragmc.kilagraph.rendertype.iris.PackProgramKey;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurface;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceProgram;
 import com.lowdragmc.kilagraph.rendertype.iris.PackVariant;
@@ -393,11 +394,12 @@ public class PackSurfaceProbeScenario implements UIScenario {
 
     private static CompiledSurface compile(TestContext ctx, String what, ESShaderGraph graph) {
         CompiledSurface surface = new ShaderGraphCompiler(graph).compileSurface();
-        ctx.log(what + ": drawable " + surface.isDrawable() + ", errors " + surface.stageErrors() + ", missing "
-                + surface.missingAttributes() + ", inputs "
+        ctx.log(what + ": errors " + surface.stageErrors() + ", inputs "
                 + surface.vertexInputs().keySet() + ", lit "
                 + surface.settings().isLit());
-        ctx.require("the " + what + " graph compiles for a pack's program", surface.isDrawable());
+        ctx.require(
+                "the " + what + " graph compiles for a pack's program",
+                surface.stageErrors().isEmpty());
         return surface;
     }
 
@@ -417,6 +419,9 @@ public class PackSurfaceProbeScenario implements UIScenario {
 
     /** Everything naming Iris's own types and KilaGraph's pack classes, made only once a pack is known to be in use. */
     private static final class IrisSide {
+        static final PackProgramKey SOLID = PackProgramKey.of(ShaderKey.ENTITIES_SOLID);
+        static final PackProgramKey EYES = PackProgramKey.of(ShaderKey.ENTITIES_EYES_TRANS);
+
         final PackSurface lit;
         final PackSurface unlit;
         final KGMaterialValues displaced;
@@ -473,7 +478,7 @@ public class PackSurfaceProbeScenario implements UIScenario {
                 }
                 PackSurface surface = w.graph.equals("lit") ? lit : unlit;
                 long start = System.nanoTime();
-                PackVariant variant = surface.status(ShaderKey.valueOf(w.key));
+                PackVariant variant = surface.status(PackProgramKey.of(ShaderKey.valueOf(w.key)));
                 if (w.firstStatus == null) {
                     w.firstCallMs = (System.nanoTime() - start) / 1e6;
                     w.firstStatus = variant.status().name();
@@ -494,12 +499,12 @@ public class PackSurfaceProbeScenario implements UIScenario {
         }
 
         String textureUnits() {
-            PackSurfaceProgram program = lit.program(ShaderKey.ENTITIES_SOLID);
+            PackSurfaceProgram program = lit.program(SOLID);
             return program == null ? "none" : program.textureUnits().toString();
         }
 
         void draw(RenderLevelStageEvent event, State state) {
-            PackSurfaceProgram solid = lit.program(ShaderKey.ENTITIES_SOLID);
+            PackSurfaceProgram solid = lit.program(SOLID);
             if (solid != null) {
                 if (state.standIn) {
                     // a sphere that size with nothing pushed out: what the pushed-out one should look like
@@ -510,8 +515,7 @@ public class PackSurfaceProbeScenario implements UIScenario {
                 }
                 drawSphere(event, solid, plain, state.plainAt, RADIUS, false);
             }
-            PackSurfaceProgram eyes =
-                    unlitReleased || !state.drawUnlit ? null : unlit.program(ShaderKey.ENTITIES_EYES_TRANS);
+            PackSurfaceProgram eyes = unlitReleased || !state.drawUnlit ? null : unlit.program(EYES);
             if (eyes != null) {
                 drawSphere(event, eyes, unlitValues, state.unlitAt, RADIUS, true);
             }
@@ -519,7 +523,7 @@ public class PackSurfaceProbeScenario implements UIScenario {
 
         /** As a host does when the graph was edited or its last material went. Between frames. */
         void releaseUnlit() {
-            PackSurfaceProgram eyes = unlit.program(ShaderKey.ENTITIES_EYES_TRANS);
+            PackSurfaceProgram eyes = unlit.program(EYES);
             releasedProgram = eyes == null ? 0 : eyes.shader().getId();
             unlitReleased = true;
             unlit.release();
@@ -531,9 +535,7 @@ public class PackSurfaceProbeScenario implements UIScenario {
             json.addProperty("program", releasedProgram);
             json.addProperty("programFreed", releasedProgram != 0 && !GL20.glIsProgram(releasedProgram));
             unlitAgain = PackSurface.of(unlitSurface);
-            json.addProperty(
-                    "askedAgain",
-                    unlitAgain.status(ShaderKey.ENTITIES_EYES_TRANS).status().name());
+            json.addProperty("askedAgain", unlitAgain.status(EYES).status().name());
             return json;
         }
 

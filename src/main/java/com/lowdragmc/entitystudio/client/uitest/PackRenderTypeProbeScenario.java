@@ -10,6 +10,7 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
+import com.lowdragmc.kilagraph.rendertype.iris.PackProgramKey;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurface;
 import com.lowdragmc.kilagraph.rendertype.iris.PackVariant;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
@@ -686,7 +687,9 @@ public class PackRenderTypeProbeScenario implements UIScenario {
 
         private static CompiledSurface surface(TestContext ctx, String what, RenderTypeGraph graph) {
             CompiledSurface surface = graph.createCompiler().compileSurface();
-            ctx.require("the " + what + " graph compiles for a pack's program", surface.isDrawable());
+            ctx.require(
+                    "the " + what + " graph compiles for a pack's program",
+                    surface.stageErrors().isEmpty());
             return surface;
         }
 
@@ -706,9 +709,13 @@ public class PackRenderTypeProbeScenario implements UIScenario {
             return asked;
         }
 
+        private static PackVariant variant(Object[] asked) {
+            return ((PackSurface) asked[1]).status(PackProgramKey.of((ShaderKey) asked[2]));
+        }
+
         boolean settled() {
             for (Object[] a : asked()) {
-                if (((PackSurface) a[1]).status((ShaderKey) a[2]).status() == PackVariant.Status.PENDING) {
+                if (variant(a).status() == PackVariant.Status.PENDING) {
                     return false;
                 }
             }
@@ -718,7 +725,7 @@ public class PackRenderTypeProbeScenario implements UIScenario {
         JsonArray variants() {
             JsonArray out = new JsonArray();
             for (Object[] a : asked()) {
-                PackVariant v = ((PackSurface) a[1]).status((ShaderKey) a[2]);
+                PackVariant v = variant(a);
                 JsonObject json = new JsonObject();
                 json.addProperty("graph", (String) a[0]);
                 json.addProperty("key", ((ShaderKey) a[2]).name());
@@ -734,7 +741,8 @@ public class PackRenderTypeProbeScenario implements UIScenario {
         /** Closes the unlit material: its program stays, a surface of the same content still being alive. */
         JsonObject closeUnlit() {
             JsonObject json = new JsonObject();
-            PackVariant eyes = unlitStatus == null ? null : unlitStatus.status(ShaderKey.ENTITIES_EYES);
+            PackVariant eyes =
+                    unlitStatus == null ? null : unlitStatus.status(PackProgramKey.of(ShaderKey.ENTITIES_EYES));
             unlitProgram = eyes != null && eyes.shader() != null ? eyes.shader().getId() : 0;
             unlitClosed = true;
             unlit.close();

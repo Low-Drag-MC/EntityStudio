@@ -68,7 +68,6 @@ public class IrisGraphWorldScenario implements UIScenario {
 
     private static final List<String> SHOWN = List.of("light", "clock", "weather");
     private static final String GRAPH = "es_uitest:pack_world_";
-    /** The same graph lit by nothing. */
     private static final String UNLIT = "_unlit";
 
     private static final String LIGHT_AT = "es.iris_world.light_at";

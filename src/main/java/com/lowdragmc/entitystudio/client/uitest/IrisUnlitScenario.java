@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.shadergraph.BuiltinShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -42,6 +44,7 @@ public class IrisUnlitScenario implements UIScenario {
     private static final String LIT = "LitSphere";
     private static final String UNLIT = "UnlitSphere";
     private static final String FAINT = "FaintSphere";
+    private static final String HOLOGRAM = "HologramSphere";
 
     private static final String PREFAB = "es.iris_unlit.prefab";
     private static final String BOTH = "es.iris_unlit.both";
@@ -112,6 +115,12 @@ public class IrisUnlitScenario implements UIScenario {
             sphere(root, UNLIT, 1.5f, 0.9f, mesh, unlit);
             // above them, clear of both
             sphere(root, FAINT, 0f, 2.8f, mesh, faint);
+            String hologram = ShaderGraphScenario.write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "UnlitTestHologram",
+                    MaterialData.defaultMaterial("UnlitTestHologram").withShader(BuiltinShaderGraphs.HOLOGRAM));
+            sphere(root, HOLOGRAM, 0f, 0.9f, mesh, hologram).setVisible(false);
             ctx.put(PREFAB, EsFixtures.writePrefab("UnlitTest", root));
         });
 
@@ -169,6 +178,22 @@ public class IrisUnlitScenario implements UIScenario {
                     // what changes there regardless is the clouds drifting behind it
                     return day[7] - day[8] < day[3] / 10;
                 }));
+
+        PackScenes.change(s, "a hologram alone, which writes no depth", ctx -> {
+                    PackScenes.visible(ctx, LIT, false);
+                    PackScenes.visible(ctx, UNLIT, false);
+                    PackScenes.visible(ctx, FAINT, false);
+                    PackScenes.visible(ctx, HOLOGRAM, true);
+                })
+                .screenshot("unlit_hologram")
+                .check("it is drawn, and the shadow pass passes it by", ctx -> {
+                    ctx.log(LatePass.drawsLastFrame() + " late draws; in the shadow pass "
+                            + IrisDrawCall.shadowEntriesLastFrame() + " times, " + IrisDrawCall.shadowDrawsLastFrame()
+                            + " draws");
+                    return LatePass.drawsLastFrame() == 1
+                            && IrisDrawCall.shadowEntriesLastFrame() == 0
+                            && IrisDrawCall.shadowDrawsLastFrame() == 0;
+                });
         EsUiTest.clearSubjects(s);
     }
 
@@ -245,12 +270,13 @@ public class IrisUnlitScenario implements UIScenario {
         return "es.iris_unlit." + (day ? "day" : "night");
     }
 
-    private static void sphere(ESObject root, String name, float x, float y, String mesh, String material) {
+    private static ESObject sphere(ESObject root, String name, float x, float y, String mesh, String material) {
         ESObject child = new ESObject(name);
         child.transform().localPosition(x, y, 0f);
         MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
         renderer.setMeshName(mesh);
         renderer.setMaterials(new String[] {material});
         root.addChild(child);
+        return child;
     }
 }

@@ -40,7 +40,8 @@ import org.joml.Vector3f;
 /**
  * <b>Unlit graphs that blend, under a shader pack</b> (doc 85): laid over what the pack drew, though they write depth. In
  * the pack's own program for glowing eyes they would blend into what the pack is still to light, and most packs made a
- * black or a solid ball of one. One blended by its alpha and one added on, each half over an orange ball the pack lights.
+ * black or a solid ball of one. One blended by its alpha, one added on, and one whose alpha comes out past one, each half
+ * over an orange ball the pack lights.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graph_blend verifyUiTest
@@ -55,6 +56,7 @@ public class IrisGraphBlendScenario implements UIScenario {
 
     private static final String VEIL = "es_uitest:pack_blend_veil";
     private static final String GLOW = "es_uitest:pack_blend_glow";
+    private static final String SOLID = "es_uitest:pack_blend_solid";
 
     private static final String PLACED = "es.iris_blend.placed";
     private static final String BALLS = "es.iris_blend.balls";
@@ -81,6 +83,7 @@ public class IrisGraphBlendScenario implements UIScenario {
             LocalPrefabs.destroy(ctx.get(PLACED));
             ShaderGraphs.unregister(VEIL);
             ShaderGraphs.unregister(GLOW);
+            ShaderGraphs.unregister(SOLID);
         });
         PackScenes.requirePack(s);
         EsUiTest.clearSubjects(s);
@@ -94,8 +97,9 @@ public class IrisGraphBlendScenario implements UIScenario {
             player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, -10f);
         });
         s.settleMs(2000).step("the balls", ctx -> {
-            ShaderGraphs.register(VEIL, graph(BlendMode.TRANSLUCENT));
-            ShaderGraphs.register(GLOW, graph(BlendMode.ADDITIVE));
+            ShaderGraphs.register(VEIL, graph(BlendMode.TRANSLUCENT, 0.5f));
+            ShaderGraphs.register(GLOW, graph(BlendMode.ADDITIVE, 0.5f));
+            ShaderGraphs.register(SOLID, graph(BlendMode.TRANSLUCENT, 3f));
             place(ctx, true, false);
         });
         PackScenes.waitUntilStill(s, "the balls")
@@ -113,7 +117,7 @@ public class IrisGraphBlendScenario implements UIScenario {
 
     private static void waitUntilLate(ScenarioBuilder s) {
         s.timeoutMs(60_000)
-                .waitUntil("both after the pack", ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 2);
+                .waitUntil("all after the pack", ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 3);
     }
 
     private static boolean blends(TestContext ctx) {
@@ -132,19 +136,35 @@ public class IrisGraphBlendScenario implements UIScenario {
         double beforeGlow = PackScenes.luminance(balls, glow);
         double added = PackScenes.luminance(all, glow);
 
+        // an alpha past one not held to it takes away what is behind that many times over
+        boolean[] solid = overBall(ctx, 2);
+        Vector3f behindSolid = mean(alone, solid).sub(mean(all, solid)).absolute();
+
         ctx.log(String.format(
                 "blended by alpha: brightness %.1f -> %.1f, the share of blue %+.3f, the ball behind it makes %.1f %.1f %.1f;"
-                        + " added on: brightness %.1f -> %.1f",
-                before, veiled, bluer, behind.x, behind.y, behind.z, beforeGlow, added));
+                        + " added on: brightness %.1f -> %.1f; alpha past one: the ball behind it makes %.1f %.1f %.1f",
+                before,
+                veiled,
+                bluer,
+                behind.x,
+                behind.y,
+                behind.z,
+                beforeGlow,
+                added,
+                behindSolid.x,
+                behindSolid.y,
+                behindSolid.z));
+        float shinesThrough = behind.get(behind.maxComponent());
         return veiled > before * 0.4
                 && bluer > 0.02
-                && behind.get(behind.maxComponent()) > SHINES_THROUGH
-                && added > beforeGlow * 0.95;
+                && shinesThrough > SHINES_THROUGH
+                && added > beforeGlow * 0.95
+                && behindSolid.get(behindSolid.maxComponent()) < shinesThrough / 2;
     }
 
     /**
-     * Where one of the two is seen over its ball. Not over the sky: some packs paint theirs after the late pass, and
-     * not where that wrote depth.
+     * Where one of them is seen over its ball. Not over the sky: some packs paint theirs after the late pass, and not
+     * where that wrote depth.
      */
     private static boolean[] overBall(TestContext ctx, int column) {
         Vec3 origin = ctx.<PrefabInstance>get(PLACED).root().levelPosition(1f);
@@ -168,8 +188,8 @@ public class IrisGraphBlendScenario implements UIScenario {
         return color.z / Math.max(1f, color.x + color.y + color.z);
     }
 
-    /** Its tint at half alpha, unlit, writing depth. */
-    private static ESShaderGraph graph(BlendMode blend) {
+    /** Its tint, unlit, writing depth. */
+    private static ESShaderGraph graph(BlendMode blend, float alpha) {
         ESShaderGraph graph = emptyGraph();
         graph.setSettings(settings(blend, DepthTest.LEQUAL, true, true));
         wire(
@@ -177,12 +197,12 @@ public class IrisGraphBlendScenario implements UIScenario {
                 addBlock(graph, fragment(graph), FragmentBaseColorBlock.class),
                 "color",
                 read(graph, exposed(graph, BuiltinShaders.TINT, TypeHandles.COLOR, 0xFFFFFFFF)));
-        ShaderGraphBuilder.constant(addBlock(graph, fragment(graph), FragmentAlphaBlock.class), "alpha", 0.5f);
+        ShaderGraphBuilder.constant(addBlock(graph, fragment(graph), FragmentAlphaBlock.class), "alpha", alpha);
         return graph;
     }
 
     private static Vector3f front(int column) {
-        return new Vector3f(1f - 2f * column, 1.4f, 0f);
+        return column == 2 ? new Vector3f(0f, 3.2f, 0f) : new Vector3f(1f - 2f * column, 1.4f, 0f);
     }
 
     private static Vector3f back(int column) {
@@ -195,7 +215,7 @@ public class IrisGraphBlendScenario implements UIScenario {
         String mesh = IrisGraphSurfaceScenario.mesh(
                 ctx, "PackBlendSphere", IrisPbrScenario.uvSphere("PackBlendSphere", RADIUS, 32, 20));
         ESObject root = new ESObject("PackBlend");
-        List<String> graphs = List.of(VEIL, GLOW);
+        List<String> graphs = List.of(VEIL, GLOW, SOLID);
         for (int i = 0; i < graphs.size(); i++) {
             if (backs) {
                 // no colour of the sky's or a cloud's, which it is told from

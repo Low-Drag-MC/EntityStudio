@@ -134,7 +134,6 @@ final class PackScenes {
         return graphGlow() == PackGlow.UNTOLD;
     }
 
-    /** How the pack in use is told that a graph glows. */
     static PackGlow graphGlow() {
         return OfIris.graphGlow();
     }

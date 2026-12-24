@@ -161,10 +161,9 @@ public class IrisGraphSurfaceScenario implements UIScenario {
     /** White over black, the halves of a sphere. */
     private static final ResourceLocation HALVES = texture("halves");
 
-    /** One sphere of each kind, by name, where it stands. */
     private final Map<String, Vector3f> places = new LinkedHashMap<>();
 
-    /** Where {@link #GLOW} stands, which is not among them. */
+    /** Where {@link #GLOW} stands, which is not among {@link #places}. */
     private Vector3f glowAt;
 
     /** Whether they stand far from the world's origin, see {@link IrisGraphSurfaceFarScenario}. */

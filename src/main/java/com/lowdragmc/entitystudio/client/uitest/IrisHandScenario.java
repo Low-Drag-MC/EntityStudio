@@ -507,7 +507,6 @@ public class IrisHandScenario implements UIScenario {
         return runtime == null ? null : runtime.instance(MOUNT);
     }
 
-    /** That group alone; none for null. */
     private static void show(TestContext ctx, @Nullable String group) {
         ESObject root = worn(ctx).root();
         for (String name : GROUPS) {

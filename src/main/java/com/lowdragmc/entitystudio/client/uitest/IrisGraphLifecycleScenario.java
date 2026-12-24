@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.gui.editor.resource.ESShaderGraphResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
@@ -49,13 +52,14 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.system.MemoryStack;
 
 /**
  * <b>A graph's programs in a shader pack, from the first one made to the last one freed</b> (doc 85): the graph saved
- * again, taken away, preloaded; the pack turned off, on, changed for another and back; the resources read again; another
- * dimension, which the pack draws with other programs, and back.
+ * again, taken away, preloaded, its file deleted; the window resized; the pack turned off, on, changed for another and
+ * back; the resources read again; another dimension, which the pack draws with other programs, and back.
  *
  * <p>Through all of it the sphere is drawn in every frame, by our own program while the pack's is on its way, and comes
  * out looking as it did. What is freed is counted by the driver: as many programs exist after a round trip as before.
@@ -88,6 +92,9 @@ public class IrisGraphLifecycleScenario implements UIScenario {
     private static final String RELEASES = "es.iris_lifecycle.releases";
     private static final String HOME = "es.iris_lifecycle.home";
     private static final String RELOAD = "es.iris_lifecycle.reload";
+    private static final String WINDOW = "es.iris_lifecycle.window";
+
+    private static final String SAVED_GRAPH = "PackLifecycleGraph";
 
     /** Counted at every frame's start for the one before it, since {@link #watch}. */
     private int frames;
@@ -106,7 +113,7 @@ public class IrisGraphLifecycleScenario implements UIScenario {
         options.tags("entitystudio", "render", "iris", "shader_graph")
                 .guiScale(2)
                 .scenarioTimeoutMs(
-                        720_000) // in a pack whose picture is never still each wait for that runs its 20 s out
+                        900_000) // in a pack whose picture is never still each wait for that runs its 20 s out
                 .settleAfterAssertions(false);
     }
 
@@ -223,6 +230,16 @@ public class IrisGraphLifecycleScenario implements UIScenario {
                 .screenshot("30_preloaded")
                 .step("the first sphere again", ctx -> place(ctx, "Lit"));
 
+        drawnByThePack(s, "again").step("every render cache freed, as on leaving a world", ctx -> {
+            ESRenderCaches.releaseAll();
+            watch();
+        });
+        drawnByThePack(s, "with its caches made anew")
+                .check("no frame without it", ctx -> neverEmpty(ctx))
+                .check("as it was", ctx -> same(ctx));
+        deletedFromTheLibrary(s);
+        resized(s);
+
         // the second time round everything any of it takes was made once already: a program more is one left behind
         roundTrip(s, "once", false);
         roundTrip(s, "twice", true);
@@ -260,6 +277,69 @@ public class IrisGraphLifecycleScenario implements UIScenario {
                 .step("a sphere here", ctx -> place(ctx, "Lit"));
         drawnByThePack(s, "home again").screenshot("70_home");
         asEsLit(s, "home again");
+    }
+
+    /** Nothing is on the graph any more when its file is deleted: only looking for what is gone can notice. */
+    private void deletedFromTheLibrary(ScenarioBuilder s) {
+        s.step("one on a graph saved in the library", ctx -> {
+            var halves = IrisGraphSurfaceScenario.looks().get("ByHeight").graph();
+            String saved = ShaderGraphScenario.write(
+                    ctx,
+                    ESShaderGraphResource.INSTANCE,
+                    SAVED_GRAPH,
+                    ESShaderGraphResource.INSTANCE.serializeGraph(
+                            IrisGraphSurfaceScenario.graphs().get(halves.shaderRef())));
+            place(ctx, sphere(ctx, "Saved", halves.withShader(saved)));
+        });
+        drawnByThePack(s, "saved in the library")
+                .check("it is that graph", ctx -> !same(ctx))
+                .step("the first sphere in its place", ctx -> place(ctx, "Lit"));
+        drawnByThePack(s, "in its place")
+                .step("the graph's file deleted", ctx -> {
+                    remember(ctx);
+                    var library = ResourceFolders.library(ESShaderGraphResource.INSTANCE);
+                    library.removeResource(library.createSubPath(SAVED_GRAPH));
+                })
+                .timeoutMs(40_000)
+                .waitUntil("its programs freed", ctx -> OfIris.releases() > ctx.<Integer>get(RELEASES))
+                .check("none of them left", ctx -> released(ctx, false));
+    }
+
+    /** The late pass draws into a target of its own the size of the pack's, over the pack's depth. */
+    private void resized(ScenarioBuilder s) {
+        s.teardown("the window its size again", IrisGraphLifecycleScenario::restoreWindow)
+                .step("one drawn after the pack", ctx -> place(ctx, "Unlit"));
+        drawnLate(s, "at first").step("the window halved", ctx -> {
+            ctx.put(BASE, mean(ctx));
+            var window = ctx.mc().getWindow();
+            ctx.put(WINDOW, new int[] {window.getScreenWidth(), window.getScreenHeight()});
+            GLFW.glfwSetWindowSize(window.getWindow(), window.getScreenWidth() / 2, window.getScreenHeight() / 2);
+        });
+        s.waitUntil(
+                "drawn at half the size", ctx -> ctx.mc().getMainRenderTarget().width == ctx.<int[]>get(WINDOW)[0] / 2);
+        drawnLate(s, "at half the size")
+                .check("as before", ctx -> aboutTheSame(ctx))
+                .screenshot("35_half_the_size")
+                .step("the window its size again", IrisGraphLifecycleScenario::restoreWindow)
+                .waitUntil(
+                        "drawn at the whole size",
+                        ctx -> ctx.mc().getMainRenderTarget().width == ctx.<int[]>get(WINDOW)[0]);
+        drawnLate(s, "at the whole size again")
+                .check("as before", ctx -> aboutTheSame(ctx))
+                .step("the first sphere again", ctx -> place(ctx, "Lit"));
+    }
+
+    private static void restoreWindow(TestContext ctx) {
+        int[] size = ctx.get(WINDOW);
+        if (size != null) {
+            GLFW.glfwSetWindowSize(ctx.mc().getWindow().getWindow(), size[0], size[1]);
+        }
+    }
+
+    private static ScenarioBuilder drawnLate(ScenarioBuilder s, String when) {
+        s.timeoutMs(60_000)
+                .waitUntil("drawn after the pack " + when, ctx -> ctx.attempt() > 20 && LatePass.drawsLastFrame() == 1);
+        return PackScenes.waitUntilStill(s, "after the pack " + when);
     }
 
     /** The pack off and on, another pack and back, the resources read again. */
@@ -427,7 +507,6 @@ public class IrisGraphLifecycleScenario implements UIScenario {
         return kind.contains("u_RegionOffset") || kind.equals("projection");
     }
 
-    /** The kinds there are more of now, and how many. */
     private static Map<String, Integer> more(Map<String, Integer> before, Map<String, Integer> now) {
         Map<String, Integer> more = new TreeMap<>();
         now.forEach((kind, count) -> {
@@ -469,7 +548,6 @@ public class IrisGraphLifecycleScenario implements UIScenario {
         return root;
     }
 
-    /** The mean colour of the sphere's middle. */
     private static float[] mean(TestContext ctx) {
         int[] frame = EsUiTest.screenSnapshot();
         boolean[] all = new boolean[frame.length];
@@ -493,10 +571,19 @@ public class IrisGraphLifecycleScenario implements UIScenario {
     }
 
     private static boolean same(TestContext ctx) {
+        return apart(ctx) < 6;
+    }
+
+    /** A pack exposes and blooms by what is in the frame, which another size of it changes a little. */
+    private static boolean aboutTheSame(TestContext ctx) {
+        return apart(ctx) < 25;
+    }
+
+    private static float apart(TestContext ctx) {
         float[] base = ctx.get(BASE);
         float[] now = mean(ctx);
         ctx.log("mean " + Arrays.toString(now) + ", before " + Arrays.toString(base));
-        return apart(now, base) < 6;
+        return apart(now, base);
     }
 
     /**
