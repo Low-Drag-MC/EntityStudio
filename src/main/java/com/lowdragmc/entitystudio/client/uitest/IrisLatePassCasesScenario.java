@@ -150,14 +150,19 @@ public class IrisLatePassCasesScenario implements UIScenario {
                 })
                 .timeoutMs(20_000)
                 .waitUntil("it reaches the client", ctx -> PackScenes.renderer(ctx, BACKDROP) != null)
-                .step("only the big sphere, casting no shadow on the hand; the hand drawn, as a player has it", ctx -> {
+                .step("none of them yet; the hand drawn, as a player has it", ctx -> {
                     PackScenes.visible(ctx, UNDER_LIT, false);
                     PackScenes.visible(ctx, MORPHED, false);
-                    PackScenes.renderer(ctx, BACKDROP).setCastShadow(false);
+                    PackScenes.visible(ctx, BACKDROP, false);
                     ctx.mc().options.hideGui = false;
                     ctx.mc().gameRenderer.setRenderHand(true);
                 });
-        PackScenes.waitUntilStill(s, "the pack at noon")
+        // something this large and bright keeps the pack from coming to the exposure it has without it
+        PackScenes.waitUntilStill(s, "the pack at noon").step("the big sphere, casting no shadow on the hand", ctx -> {
+            PackScenes.visible(ctx, BACKDROP, true);
+            PackScenes.renderer(ctx, BACKDROP).setCastShadow(false);
+        });
+        PackScenes.waitUntilStill(s, "the sphere at noon")
                 .step("photograph the hand before the sphere", ctx -> ctx.put(HAND, EsUiTest.screenSnapshot()))
                 .screenshot("10_hand_before_a_graph");
         PackScenes.change(s, "the sphere away", ctx -> PackScenes.visible(ctx, BACKDROP, false))

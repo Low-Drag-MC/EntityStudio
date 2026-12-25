@@ -45,6 +45,8 @@ public class IrisRefractionScenario implements UIScenario {
     /** A pack that blends frames shakes the picture by up to a pixel from one to the next. */
     private static final double WITHIN = 2;
 
+    private static final long MEASURED_WITHIN_MS = 20_000;
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "render", "iris", "shader_graph")
@@ -164,13 +166,24 @@ public class IrisRefractionScenario implements UIScenario {
                 .timeoutMs(60_000)
                 .waitUntil(
                         "the programs for " + what,
-                        ctx -> ctx.attempt() > 10 && OfIris.pending() == 0 && pictureMeasured());
+                        ctx -> ctx.attempt() > 10 && OfIris.pending() == 0 && pictureMeasured(ctx));
     }
 
-    /** Whether Photon has found out how the pack shows its picture, or that it cannot, if it goes about it at all. */
-    private static boolean pictureMeasured() {
+    /**
+     * Whether Photon has found out how the pack shows its picture, or that it cannot, if it goes about it at all. It
+     * tells by a small copy, in which the wall is an even grey: a pack that lights it evenly leaves nothing to tell by,
+     * and the surfaces are laid over the finished frame until there is.
+     */
+    private static boolean pictureMeasured(TestContext ctx) {
         String status = IrisCompat.packSceneStatus();
-        return status == null || !status.startsWith("checking") && !status.startsWith("not yet");
+        if (status == null || !status.startsWith("checking") && !status.startsWith("not yet")) {
+            return true;
+        }
+        boolean waited = ctx.elapsedMs() > MEASURED_WITHIN_MS;
+        if (waited) {
+            ctx.log("the pack's picture is not measured: " + status);
+        }
+        return waited;
     }
 
     private static boolean eachMoved(TestContext ctx) {
