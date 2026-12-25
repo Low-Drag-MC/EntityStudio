@@ -99,15 +99,21 @@ public final class ActiveEffects {
     }
 
     /**
-     * Seconds until the last of the awake effects granting {@code tag}, or one under it, runs out: -1 when one of them
-     * never does, and when none grants it.
+     * Seconds until a body that holds {@code tag}, or tags under it, {@code count} times over is let go of it by the
+     * last of the awake effects granting it: -1 when one of them never runs out, and when not only they have it held.
      */
-    public float timeRemaining(GameplayTag tag) {
+    public float timeRemaining(GameplayTag tag, int count) {
         float left = -1f;
+        int granted = 0;
         for (ActiveEffect effect : active) {
-            if (effect.isRemoved()
-                    || effect.isInhibited()
-                    || !effect.spec().allGrantedTags().hasTag(tag)) {
+            if (effect.isRemoved() || effect.isInhibited()) {
+                continue;
+            }
+            int before = granted;
+            for (GameplayTag its : effect.spec().allGrantedTags()) {
+                granted += its.matches(tag) ? 1 : 0;
+            }
+            if (granted == before) {
                 continue;
             }
             float its = timeRemaining(effect);
@@ -116,7 +122,7 @@ public final class ActiveEffects {
             }
             left = Math.max(left, its);
         }
-        return left;
+        return granted < count ? -1f : left;
     }
 
     /** Where a meta attribute goes instead of into the body — see {@link #applyInto}. */

@@ -69,23 +69,30 @@ public final class BodyTags {
 
     /**
      * Seconds until the last of the effects that put {@code tag} on {@code body} runs out: -1 when one of them never
-     * does, and when no effect did. The server's, whose effects these are.
+     * does, and when something else has put it on too. The server's, whose effects these are.
      */
     static float secondsLeft(Entity body, GameplayTag tag) {
         AbilitySystemComponent system = AbilitySystems.of(body);
         if (system != null) {
-            return system.effects().timeRemaining(tag);
+            return system.effects().timeRemaining(tag, system.tagCount(tag));
         }
         PlainBodyTarget parked = PlainBodyEffects.of(body);
         return parked == null ? -1f : parked.secondsLeft(tag);
     }
 
+    /** Ticks a client has had a body it still takes what it is told of it for what was so before. */
+    private static final int JUST_HERE = 5;
+
+    private static final int LONG_AGO = 200;
+
     /**
-     * Ticks since this client was last told what {@code body} holds: how long, at least, it has held it. 0 for a body
-     * with an ability system.
+     * Ticks this client has seen {@code body} hold what it holds, at least; a long time when it held it as it came into
+     * sight.
      */
-    public static int ticksSinceTold(Entity body) {
-        return PlainBodyCopies.ticksSinceTold(body);
+    public static int ticksHeld(Entity body) {
+        AbilitySystemComponent system = ESEntityRuntime.findCached(body, AbilitySystemComponent.class);
+        int since = system != null ? system.tagsMovedAt() : PlainBodyCopies.toldAt(body);
+        return since <= JUST_HERE ? LONG_AGO : body.tickCount - since;
     }
 
     private static GameplayTagContainer plain(Entity body) {

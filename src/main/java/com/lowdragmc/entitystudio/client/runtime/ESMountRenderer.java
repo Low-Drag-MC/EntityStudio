@@ -239,6 +239,10 @@ public final class ESMountRenderer {
         RenderBounds.Cull cull = pass == PerspectivePass.FIRST_PERSON_LAYER
                 ? null
                 : RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
+        if (cull != null && VanillaHitReactions.isTilted(entity)) {
+            // measured where it would be on a body that stands
+            cull = new RenderBounds.Cull(null, cull.beyondReach());
+        }
         ESMounts mounts = ESMounts.of(entity);
         for (ESMount mount : mounts.mounts()) {
             PrefabInstance instance = handle.instance(mount.id());

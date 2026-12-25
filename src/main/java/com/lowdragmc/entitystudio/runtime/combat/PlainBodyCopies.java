@@ -66,9 +66,10 @@ public final class PlainBodyCopies {
         placed.copy.take(payload, level);
     }
 
-    static int ticksSinceTold(Entity entity) {
+    /** The {@code tickCount} of {@code entity} its tags last changed at: now, for one nothing was told of. */
+    static int toldAt(Entity entity) {
         Placed placed = COPIES.get(entity);
-        return placed == null ? 0 : Math.max(0, entity.tickCount - placed.toldAt);
+        return placed == null ? entity.tickCount : placed.toldAt;
     }
 
     /** The tags {@code entity} was told to hold, its cues' among them; empty for one nothing was told of. */

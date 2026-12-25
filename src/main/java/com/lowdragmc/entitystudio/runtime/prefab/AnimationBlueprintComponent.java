@@ -1539,7 +1539,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether a montage is playing and not blending out; with none named, whether any is.
+     * Whether a montage is playing and not blending out; with none named, whether any is, the flinch of a Hit Reaction
+     * aside.
      *
      * @param montage which
      * @implNote Unreal's {@code Montage_IsPlaying}.
@@ -1553,7 +1554,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Whether a montage is on and not blending out, paused or not.
      *
-     * @param montage which; empty for any
+     * @param montage which; empty for any but the flinch of a Hit Reaction
      * @implNote Unreal's {@code Montage_IsActive}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
@@ -1683,8 +1684,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether any montage is on at all, paused or blending out included. Montage Is Playing with no montage named
-     * leaves those two out.
+     * Whether any montage is on at all, paused or blending out included, but for the flinch of a Hit Reaction. Montage
+     * Is Playing with no montage named leaves those two out.
      *
      * @implNote Unreal's {@code IsAnyMontagePlaying}.
      */
@@ -1738,13 +1739,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /**
      * Whether {@code section} is a section of the montage being steered, or, when none is named, of the one the player
-     * steers then: the first active instance, not one blending out.
+     * steers then: the first active instance, not one blending out nor one aside.
      */
     private boolean namesASection(@Nullable Montage montage, String section) {
         Montage subject = montage;
         if (subject == null) {
             for (MontageInstance instance : montages.instances()) {
-                if (instance.isActive()) {
+                if (instance.isActive() && !instance.isAside()) {
                     subject = instance.montage();
                     break;
                 }

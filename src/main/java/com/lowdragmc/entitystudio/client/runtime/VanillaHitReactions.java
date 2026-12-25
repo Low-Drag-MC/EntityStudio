@@ -16,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,6 +25,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import org.jetbrains.annotations.Nullable;
@@ -76,7 +78,10 @@ public final class VanillaHitReactions {
 
     private static final class Body {
         final BodyTilt tilt = new BodyTilt();
+        /** When it was last moved on, in ticks. */
         double at;
+        /** When the level last drew it. */
+        double inLevel = Double.NEGATIVE_INFINITY;
         /** {@code hurtTime} as last seen: it only ever goes up for a new hit. */
         int hurtTime;
         /** Where the last blow knocked it, for a stagger to hold it: back, until one says otherwise. */
@@ -89,21 +94,44 @@ public final class VanillaHitReactions {
     private static final Map<LivingEntity, Body> BODIES =
             new MapMaker().weakKeys().makeMap();
 
-    // ---- the one being drawn ----
+    // ---- the ones being drawn ----
+
+    /**
+     * A tilted body between its Pre and its Post.
+     *
+     * @param pose  the one it was tilted on, as {@code upright} and {@code normal} before that
+     * @param outer the tilted body it is drawn in the middle of: what another mod has it carry, say
+     */
+    private record Drawn(
+            LivingEntity entity,
+            PoseStack.Pose pose,
+            Matrix4f upright,
+            Matrix3f normal,
+            Quaternionf turn,
+            float lift,
+            @Nullable Drawn outer) {
+
+        void tilt(PoseStack stack) {
+            stack.translate(0f, lift, 0f);
+            stack.mulPose(turn);
+        }
+
+        void putBack() {
+            pose.pose().set(upright);
+            pose.normal().set(normal);
+        }
+    }
 
     @Nullable
-    private static LivingEntity drawn;
-
-    @Nullable
-    private static PoseStack.Pose pose;
-
-    private static final Matrix4f upright = new Matrix4f();
-    private static final Matrix3f uprightNormal = new Matrix3f();
-
-    private static final Quaternionf turn = new Quaternionf();
-    private static float lift;
+    private static Drawn drawn;
 
     private VanillaHitReactions() {}
+
+    /** One called off after it was tilted, by a listener as late as this, never had its Post. */
+    @SubscribeEvent
+    public static void onFrame(RenderFrameEvent.Pre event) {
+        drawn = null;
+    }
 
     /**
      * Last of all, so that whatever calls the drawing off has. Set on the pose rather than pushed: nothing would pop it
@@ -111,107 +139,109 @@ public final class VanillaHitReactions {
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenderPre(RenderLivingEvent.Pre<?, ?> event) {
-        drawn = null;
         LivingEntity entity = event.getEntity();
-        if (!tilt(entity, event.getPartialTick())) {
+        float partialTick = event.getPartialTick();
+        BodyTilt tilt = tilt(entity, partialTick);
+        if (tilt == null) {
             return;
         }
+        float share = entity.isDeadOrDying() ? 1f - fallen(entity, partialTick) : 1f;
+        float yaw = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
         PoseStack stack = event.getPoseStack();
-        drawn = entity;
-        pose = stack.last();
-        upright.set(pose.pose());
-        uprightNormal.set(pose.normal());
-        apply(stack);
+        PoseStack.Pose pose = stack.last();
+        drawn = new Drawn(
+                entity,
+                pose,
+                new Matrix4f(pose.pose()),
+                new Matrix3f(pose.normal()),
+                tilt.turn(yaw, share, new Quaternionf()),
+                tilt.lift(entity.getBbWidth(), entity.getBbHeight(), share),
+                drawn);
+        drawn.tilt(stack);
     }
 
     /** Its name stays above where it stands, the right way up. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onNameTag(RenderNameTagEvent event) {
-        if (event.getEntity() == drawn) {
-            putBack();
+        if (isTilted(event.getEntity())) {
+            drawn.putBack();
         }
     }
 
     /** For a renderer that draws no name tag. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderPost(RenderLivingEvent.Post<?, ?> event) {
-        if (event.getEntity() == drawn) {
-            putBack();
+        if (isTilted(event.getEntity())) {
+            drawn.putBack();
         }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void afterRenderPost(RenderLivingEvent.Post<?, ?> event) {
-        drawn = null;
+        if (isTilted(event.getEntity())) {
+            drawn = drawn.outer();
+        }
+    }
+
+    /** Whether {@code entity} is being drawn, and tilted. */
+    static boolean isTilted(Entity entity) {
+        return drawn != null && drawn.entity() == entity;
     }
 
     /** Tilts what {@code entity} wears as it is itself: for a prefab drawn on it, once it is drawn. */
     static void applyTo(LivingEntity entity, PoseStack stack) {
-        if (entity == drawn) {
-            apply(stack);
+        if (isTilted(entity)) {
+            drawn.tilt(stack);
         }
     }
 
-    private static void apply(PoseStack stack) {
-        stack.translate(0f, lift, 0f);
-        stack.mulPose(turn);
-    }
-
-    private static void putBack() {
-        if (pose != null) {
-            pose.pose().set(upright);
-            pose.normal().set(uprightNormal);
-            pose = null;
-        }
-    }
-
-    /** Works {@link #turn} and {@link #lift} out for {@code entity} now; false for one that stands as it always does. */
-    private static boolean tilt(LivingEntity entity, float partialTick) {
+    /** How {@code entity} is tilted now; null for one that stands as it always does. */
+    @Nullable
+    private static BodyTilt tilt(LivingEntity entity, float partialTick) {
         boolean hurt = entity.hurtTime > 0 && entity.hurtTime >= entity.hurtDuration - FRESH_TICKS;
         GameplayTag state = BodyTags.first(entity, STATES, Function.identity());
         double now = entity.tickCount + (double) partialTick;
         Body body = BODIES.isEmpty() ? null : BODIES.get(entity);
         if (body == null && !hurt && state == null) {
-            return false;
+            return null;
         }
         float strength = ESClientConfig.vanillaHitTilt();
         if (strength <= 0f || entity.getType().is(NO_TILT)) {
             BODIES.remove(entity);
-            return false;
+            return null;
         }
         if (body == null) {
             body = new Body();
             // one that came into view as it lies there has been lying for a while
-            body.at = now - (state == null ? 0 : BodyTags.ticksSinceTold(entity));
+            body.at = now - (state == null ? 0 : BodyTags.ticksHeld(entity));
             BODIES.put(entity, body);
         }
         BodyTilt tilt = body.tilt;
-        boolean dying = entity.isDeadOrDying();
-        if (!dying) {
+        if (!entity.isDeadOrDying()) {
             // a dying body has lost its tags, and falls over from where it is
             rest(entity, body, state, strength);
         }
-        // drawn again in the frame, for a shadow map or on a screen (at the tick's end there), it is moved on once
-        if (now > body.at) {
-            tilt.step((float) (now - body.at) / 20f);
-            body.at = now;
+        // a screen draws it as at the tick's end, turned as the screen likes: one the level draws too is moved there
+        boolean onScreen = partialTick >= 1f && now - body.inLevel < 2;
+        if (partialTick < 1f) {
+            body.inLevel = now;
         }
-        if (hurt && entity.hurtTime > body.hurtTime) {
-            hit(entity, body, strength);
+        if (!onScreen) {
+            // drawn again in the frame, for a shadow map, it is moved on once
+            if (now > body.at) {
+                tilt.step((float) (now - body.at) / 20f);
+                body.at = now;
+            }
+            if (hurt && entity.hurtTime > body.hurtTime) {
+                hit(entity, body, strength);
+            }
+            body.hurtTime = entity.hurtTime;
         }
-        body.hurtTime = entity.hurtTime;
         if (tilt.isUpright() && entity.hurtTime == 0) {
             BODIES.remove(entity);
-            return false;
+            return null;
         }
-        if (entity.hasPose(Pose.SLEEPING) || isHeldUpright(entity)) {
-            return false;
-        }
-        float share = dying ? 1f - fallen(entity, partialTick) : 1f;
-        float yaw = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
-        tilt.turn(yaw, share, turn);
-        lift = tilt.lift(entity.getBbWidth(), entity.getBbHeight(), share);
-        return true;
+        return entity.hasPose(Pose.SLEEPING) || isHeldUpright(entity) ? null : tilt;
     }
 
     /**

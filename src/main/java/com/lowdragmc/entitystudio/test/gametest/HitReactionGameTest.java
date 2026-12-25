@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -204,6 +205,51 @@ public final class HitReactionGameTest {
         assertTrue(helper, "and has not got up in between: " + seen, !seen.contains(DOWN + "End"));
         assertTrue(
                 helper, "⭐ nor fallen twice: " + seen, seen.lastIndexOf(DOWN + "Fall") < seen.indexOf(DOWN + "Held"));
+        done(helper, body);
+    }
+
+    /** Held down by more than the effect, which alone says how long it has: it does not get up to fall again. */
+    @GameTest(template = "empty")
+    public static void heldByMoreThanItsEffectItGoesOnLying(GameTestHelper helper) {
+        LivingEntity body = playerLike(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        put(helper, body, StandardEffects.KNOCKDOWN, 2f);
+        system.addLooseTag(EsGameplayTags.STATE_CC_KNOCKED_DOWN);
+        List<String> seen = ticks(body, 60);
+        assertEq(helper, "⭐ lying still, its effect over", DOWN + "Held", seen.getLast());
+        assertTrue(helper, "⭐ and never up in between: " + seen, !seen.contains(DOWN + "End"));
+        system.removeLooseTag(EsGameplayTags.STATE_CC_KNOCKED_DOWN);
+        seen = ticks(body, 25);
+        assertEq(helper, "⭐ let go of, it gets up", DOWN + "End", seen.get(1));
+        assertEq(helper, "and is up", "", seen.getLast());
+        done(helper, body);
+    }
+
+    /** A flinch over an attack is not the montage a graph that names none steers. */
+    @GameTest(template = "empty")
+    public static void steeringTheMontageOfTheMomentPassesTheFlinchBy(GameTestHelper helper) {
+        LivingEntity body = playerLike(helper);
+        HitReactionComponent hit = component(body);
+        Montage flinch = ESAssets.server()
+                .get(
+                        ESAssetKinds.MONTAGE,
+                        hit.flinch(HitReactionComponent.Side.FRONT).ref());
+        Montage fall = ESAssets.server()
+                .get(
+                        ESAssetKinds.MONTAGE,
+                        montageOf(body, EsGameplayTags.STATE_CC_KNOCKED_DOWN).ref());
+        hit.setEnabled(false);
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.of(body).find(AnimationBlueprintComponent.class);
+        // whichever of the two was there first
+        blueprint.montages().setAside(blueprint.montages().play(flinch));
+        MontageInstance falling =
+                blueprint.montages().instance(blueprint.montages().play(fall));
+        int from = fall.sectionIndex("Fall");
+        blueprint.montageSetNextSection("Fall", "End", "");
+        assertEq(helper, "⭐ steered past an older flinch", fall.sectionIndex("End"), falling.nextSectionIndex(from));
+        blueprint.montages().setAside(blueprint.montages().play(flinch));
+        blueprint.montageSetNextSection("Fall", "Held", "");
+        assertEq(helper, "⭐ and a newer one", fall.sectionIndex("Held"), falling.nextSectionIndex(from));
         done(helper, body);
     }
 

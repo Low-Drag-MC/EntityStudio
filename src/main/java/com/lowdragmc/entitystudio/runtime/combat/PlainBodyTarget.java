@@ -320,9 +320,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return tags.explicitTags();
     }
 
-    /** {@link ActiveEffects#timeRemaining(GameplayTag)} of the effects on it. */
+    /** {@link ActiveEffects#timeRemaining(GameplayTag, int)} of the effects on it. */
     float secondsLeft(GameplayTag tag) {
-        return effects.timeRemaining(tag);
+        return effects.timeRemaining(tag, tags.count(tag));
     }
 
     @Override

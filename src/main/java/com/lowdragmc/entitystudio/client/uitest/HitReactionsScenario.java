@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.runtime.VanillaHitReactions;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.dev.LooksCommand;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.combat.BodyPresets;
 import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
@@ -11,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent.Side;
 import com.lowdragmc.entitystudio.runtime.entity.DefaultMounts;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -29,17 +32,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -51,10 +49,6 @@ import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.neoforge.client.event.RenderNameTagEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -81,6 +75,11 @@ public class HitReactionsScenario implements UIScenario {
     private static final String HORSE = "es.hit.horse";
     private static final String RIDER = "es.hit.rider";
     private static final List<String> BEHIND_BODIES = List.of(BEHIND, LED, HORSE, RIDER);
+    private static final String SYSTEM = "es.hit.system";
+    /** An ability system and nothing to see. */
+    private static final ResourceLocation SYSTEM_PREFAB =
+            ResourceLocation.fromNamespaceAndPath("estest", "hit_reactions_system");
+
     private static final ResourceLocation WEAPON =
             ResourceLocation.fromNamespaceAndPath("estest", "hit_reactions_weapon");
 
@@ -97,8 +96,9 @@ public class HitReactionsScenario implements UIScenario {
             if (sc.get(DIFFICULTY) instanceof Difficulty was) {
                 sc.server().setDifficulty(was, true);
             }
-            for (String key :
-                    Stream.concat(BODIES.stream(), BEHIND_BODIES.stream()).toList()) {
+            for (String key : Stream.of(BODIES, BEHIND_BODIES, List.of(SYSTEM))
+                    .flatMap(List::stream)
+                    .toList()) {
                 Integer id = sc.get(key);
                 var entity = id == null ? null : sc.level().getEntity(id);
                 if (entity != null) {
@@ -162,37 +162,90 @@ public class HitReactionsScenario implements UIScenario {
                         ctx -> BEHIND_BODIES.stream().allMatch(key -> body(ctx, key) != null)
                                 && body(ctx, RIDER).isPassenger()
                                 && ((Leashable) body(ctx, LED)).getLeashHolder() != null);
+        onAScreenToo(s);
+        s.server("one with an ability system, knocked down as it comes", sc -> {
+            Prefabs.register(SYSTEM_PREFAB, () -> {
+                AbilitySystemComponent system = new AbilitySystemComponent();
+                system.setKeepsBodyNumbers(true);
+                ESObject root = new ESObject("System");
+                root.addComponent(system);
+                return root;
+            });
+            stand(sc, SYSTEM, EntityType.HUSK, sc.player().position().add(-6, 0, 6));
+            LivingEntity body = body(sc, SYSTEM);
+            IESEntity.of(body).addESMount(new ESMount("system", SYSTEM_PREFAB, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(body);
+            LooksCommand.put(body, StandardEffects.KNOCKDOWN, 3f);
+        });
+        s.timeoutMs(5_000).waitUntil("it is here, and down", ctx -> {
+            LivingEntity body = body(ctx, SYSTEM);
+            if (body == null || !BodyTags.has(body, EsGameplayTags.STATE_CC_KNOCKED_DOWN)) {
+                return false;
+            }
+            DrawnBody seen = drawn(ctx, SYSTEM);
+            ctx.log("first seen after " + body.tickCount + " ticks: " + seen);
+            ctx.put(BEFORE, seen.highest());
+            return AbilitySystems.of(body) != null;
+        });
+        s.check("⭐ it lies there at first sight", ctx -> ctx.<Float>get(BEFORE) < 1f);
         s.server(
                 "knocked down",
                 sc -> BEHIND_BODIES.forEach(key -> LooksCommand.put(body(sc, key), StandardEffects.KNOCKDOWN, 3f)));
         s.waitMs(1_200);
         s.check("⭐ it lies already as it comes into view", ctx -> {
-            Drawn seen = drawn(ctx, BEHIND);
+            DrawnBody seen = drawn(ctx, BEHIND);
             ctx.log("first seen " + seen);
-            return seen.count > 0 && seen.highest < 1f;
+            return seen.count() > 0 && seen.highest() < 1f;
         });
         s.check("⭐ one on a lead stands, and one that is ridden", ctx -> {
-            Drawn led = drawn(ctx, LED);
-            Drawn horse = drawn(ctx, HORSE);
+            DrawnBody led = drawn(ctx, LED);
+            DrawnBody horse = drawn(ctx, HORSE);
             ctx.log("led " + led + ", ridden " + horse);
-            return led.highest > 1.2f && led.nameUpright && horse.highest > 1.5f && horse.nameUpright;
+            return led.highest() > 1.2f && led.nameUpright() && horse.highest() > 1.5f && horse.nameUpright();
         });
         s.check("⭐ its rider sways where it sits", ctx -> {
-            Drawn rider = drawn(ctx, RIDER);
+            DrawnBody rider = drawn(ctx, RIDER);
             ctx.log("rider " + rider);
-            return rider.highest > 1.5f && rider.top().length() > 0.3f;
+            return rider.highest() > 1.5f && rider.top().length() > 0.3f;
         });
         s.waitMs(3_000);
         s.check("⭐ and stands as it is seen again, once it is up", ctx -> drawn(ctx, BEHIND)
                 .isUpright());
-        s.server("gone", sc -> BEHIND_BODIES.forEach(key -> body(sc, key).discard()));
+        s.server("gone", sc -> {
+            BEHIND_BODIES.forEach(key -> body(sc, key).discard());
+            body(sc, SYSTEM).discard();
+        });
+    }
+
+    /** Drawn on a screen in the same frame, as the tick's end has it, a body goes on in the level from where it was. */
+    private static void onAScreenToo(ScenarioBuilder s) {
+        s.server("a blow", sc -> LooksCommand.flinch(body(sc, BEHIND), Side.FRONT));
+        s.timeoutMs(3_000).waitUntil("⭐ a screen that draws it too does not move it on", ctx -> {
+            LivingEntity body = body(ctx, BEHIND);
+            if (body.hurtTime == 0) {
+                return false;
+            }
+            Vector3f level = DrawnBody.of(ctx, body, 0.1f).top();
+            Vector3f screen = DrawnBody.of(ctx, body, 1f).top();
+            Vector3f sooner = DrawnBody.of(ctx, body, 0.2f).top();
+            Vector3f later = DrawnBody.of(ctx, body, 0.9f).top();
+            ctx.log("in the level " + level + ", on the screen " + screen + ", then " + sooner + ", " + later);
+            return screen.distance(level) < 0.1f && later.distance(sooner) > 0.05f;
+        });
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "over",
+                        ctx -> body(ctx, BEHIND).hurtTime == 0
+                                && drawn(ctx, BEHIND).isUpright());
+        s.waitMs(700);
+        s.check("standing", ctx -> drawn(ctx, BEHIND).isUpright());
     }
 
     private static void flinches(ScenarioBuilder s) {
         s.check("nobody leans", ctx -> {
-            Drawn husk = drawn(ctx, HUSK);
+            DrawnBody husk = drawn(ctx, HUSK);
             ctx.log("husk " + husk);
-            return husk.count > 0 && husk.isUpright() && Math.abs(husk.highest - 2.16f) < 0.05f;
+            return husk.count() > 0 && husk.isUpright() && Math.abs(husk.highest() - 2.16f) < 0.05f;
         });
         for (Side side : Side.values()) {
             String name = side.name().toLowerCase(Locale.ROOT);
@@ -273,19 +326,21 @@ public class HitReactionsScenario implements UIScenario {
     }
 
     private static void stands(ScenarioBuilder s, String how, boolean spiderToo) {
-        s.step("how the spider stands", ctx -> ctx.put(BEFORE, drawn(ctx, SPIDER).lowest));
+        s.step(
+                "how the spider stands",
+                ctx -> ctx.put(BEFORE, drawn(ctx, SPIDER).lowest()));
         s.server("knocked down", sc -> {
             LooksCommand.put(body(sc, HUSK), StandardEffects.KNOCKDOWN, 1.5f);
             LooksCommand.put(body(sc, SPIDER), StandardEffects.KNOCKDOWN, 1.5f);
         });
         s.waitMs(900);
         s.check("⭐ knocked down the husk stands, " + how, ctx -> {
-            Drawn husk = drawn(ctx, HUSK);
-            Drawn spider = drawn(ctx, SPIDER);
+            DrawnBody husk = drawn(ctx, HUSK);
+            DrawnBody spider = drawn(ctx, SPIDER);
             ctx.log("husk " + husk + ", spider " + spider);
             return husk.isUpright()
-                    && husk.highest > 2f
-                    && Math.abs(spider.lowest - ctx.<Float>get(BEFORE)) < 0.02f == spiderToo
+                    && husk.highest() > 2f
+                    && Math.abs(spider.lowest() - ctx.<Float>get(BEFORE)) < 0.02f == spiderToo
                     && BodyTags.has(body(ctx, HUSK), EsGameplayTags.STATE_CC_KNOCKED_DOWN);
         });
         s.waitMs(1_600);
@@ -385,14 +440,14 @@ public class HitReactionsScenario implements UIScenario {
                                 && bone(ctx, "head").y < 0.5f
                                 && bone(ctx, "hips").y < 0.5f);
         s.timeoutMs(3_000).waitUntil("⭐ the husk on its side, on the ground, the spider on its back", ctx -> {
-            Drawn husk = drawn(ctx, HUSK);
-            Drawn spider = drawn(ctx, SPIDER);
+            DrawnBody husk = drawn(ctx, HUSK);
+            DrawnBody spider = drawn(ctx, SPIDER);
             ctx.log("husk " + husk + ", spider " + spider);
-            return husk.highest < 1f && husk.lowest > -0.3f && spider.highest < 1.3f && spider.lowest > -0.3f;
+            return husk.highest() < 1f && husk.lowest() > -0.3f && spider.highest() < 1.3f && spider.lowest() > -0.3f;
         });
         s.waitMs(300);
         s.screenshot("knocked_down");
-        s.check("⭐ its name is where it was", ctx -> drawn(ctx, HUSK).nameUpright);
+        s.check("⭐ its name is where it was", ctx -> drawn(ctx, HUSK).nameUpright());
         s.server("hit there", sc -> LooksCommand.flinch(body(sc, WORN), Side.LEFT));
         s.timeoutMs(3_000)
                 .waitUntil(
@@ -425,7 +480,7 @@ public class HitReactionsScenario implements UIScenario {
 
         s.server("thrown up", sc -> each(sc, body -> LooksCommand.put(body, StandardEffects.KNOCKUP, 1f)));
         s.timeoutMs(3_000).waitUntil("⭐ askew in the air", ctx -> {
-            float husk = drawn(ctx, HUSK).highest;
+            float husk = drawn(ctx, HUSK).highest();
             return isPlaying(ctx, PlayerMontages.AIRBORNE) && !body(ctx, HUSK).onGround() && husk > 1f && husk < 1.9f;
         });
         s.screenshot("thrown");
@@ -452,108 +507,18 @@ public class HitReactionsScenario implements UIScenario {
                 }
                 float head = bone(ctx, "head").y;
                 ctx.log("after " + husk.deathTime + " ticks: husk " + drawn(ctx, HUSK) + ", head at " + head);
-                return drawn(ctx, HUSK).highest < 1f && head < 0.6f;
+                ctx.put(BEFORE, "seen dying");
+                return drawn(ctx, HUSK).highest() < 1f && head < 0.6f;
             });
         }
+        s.check("which was looked at", ctx -> "seen dying".equals(ctx.get(BEFORE)));
         s.timeoutMs(5_000).waitUntil("gone", ctx -> BODIES.stream().allMatch(key -> body(ctx, key) == null));
     }
 
     // ---- helpers ----
 
-    /**
-     * What Minecraft's drawing of a body hands over, from the body's own place.
-     *
-     * @param nameUpright whether its name was drawn as if nothing had tilted it, and nothing was left tilted after
-     */
-    private record Drawn(int count, float lowest, float highest, float topX, float topZ, boolean nameUpright) {
-
-        Vector3f top() {
-            return new Vector3f(topX, 0f, topZ);
-        }
-
-        boolean isUpright() {
-            return nameUpright && Math.abs(topX) < 0.35f && Math.abs(topZ) < 0.35f && lowest > -0.1f;
-        }
-    }
-
-    private static final class Corners implements VertexConsumer {
-        int count;
-        float lowest = Float.MAX_VALUE;
-        final Vector3f highest = new Vector3f(0f, -Float.MAX_VALUE, 0f);
-        /** The mean of the corners in the upper half of the model, which is where a lean shows. */
-        final Vector3f sum = new Vector3f();
-
-        int upper;
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            count++;
-            lowest = Math.min(lowest, y);
-            if (y > highest.y) {
-                highest.set(x, y, z);
-            }
-            if (y > 1.2f) {
-                upper++;
-                sum.add(x, y, z);
-            }
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv(float u, float v) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv1(int u, int v) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv2(int u, int v) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setNormal(float x, float y, float z) {
-            return this;
-        }
-    }
-
-    private static Drawn drawn(TestContext ctx, String key) {
-        LivingEntity body = body(ctx, key);
-        Corners corners = new Corners();
-        Corners ignored = new Corners();
-        MultiBufferSource into = type -> type.format() == DefaultVertexFormat.NEW_ENTITY ? corners : ignored;
-        PoseStack stack = new PoseStack();
-        Matrix4f[] named = {null};
-        Consumer<RenderNameTagEvent> name = event -> {
-            if (event.getEntity() == body) {
-                named[0] = new Matrix4f(event.getPoseStack().last().pose());
-            }
-        };
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderNameTagEvent.class, name);
-        try {
-            float partial = ctx.mc().getTimer().getGameTimeDeltaPartialTick(false);
-            ctx.mc()
-                    .getEntityRenderDispatcher()
-                    .getRenderer(body)
-                    .render(body, body.getYRot(), partial, stack, into, LightTexture.FULL_BRIGHT);
-        } finally {
-            NeoForge.EVENT_BUS.unregister(name);
-        }
-        Matrix4f still = new Matrix4f();
-        boolean upright = named[0] != null
-                && named[0].equals(still, 1e-5f)
-                && stack.clear()
-                && stack.last().pose().equals(still, 1e-5f);
-        Vector3f top = corners.upper == 0 ? new Vector3f() : corners.sum.div(corners.upper);
-        return new Drawn(corners.count, corners.lowest, corners.highest.y, top.x, top.z, upright);
+    private static DrawnBody drawn(TestContext ctx, String key) {
+        return DrawnBody.of(ctx, body(ctx, key));
     }
 
     private static Vector3f bone(TestContext ctx, String name) {
