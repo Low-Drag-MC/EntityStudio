@@ -16,12 +16,15 @@ import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
@@ -30,6 +33,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
@@ -42,6 +46,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -666,24 +671,86 @@ public final class WallWalkGameTest {
 
     /**
      * A body standing on a prefab's solid is not turned through it: flipped to fall up, its box would hang from its feet
-     * down through the floor it stood on, and it fell on under that floor. Its place is looked for against all that its
-     * sweep stops at, blocks or not.
+     * down through the floor it stood on.
      */
     @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aBodyFlippedOffAPrefabsFloorStaysOverIt(GameTestHelper helper) {
-        turnedOnASolid(helper, 0f, 1f, 0f);
+        turnedOver(helper, prefabFloor(helper), 3.5, new Vector3f(0f, 1f, 0f));
     }
 
     /** Pulled along the floor instead, it lies down on it, not half in it. */
     @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aBodyPulledAlongAPrefabsFloorLiesOnIt(GameTestHelper helper) {
-        turnedOnASolid(helper, 0f, 0f, 1f);
+        turnedOver(helper, prefabFloor(helper), 3.5, new Vector3f(0f, 0f, 1f));
     }
 
-    /** A body on a prefab's slab, its gravity turned to {@code x, y, z}: no part of it is under the slab's top. */
-    private static void turnedOnASolid(GameTestHelper helper, float x, float y, float z) {
+    @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyFlippedOffARigidBodyStaysOverIt(GameTestHelper helper) {
+        Vec3 at = helper.absoluteVec(new Vec3(3.5, 4.5, 3.5));
+        Body deck = LevelPhysics.of(helper.getLevel())
+                .createBody(new BodyDef().type(BodyType.STATIC).position(at.x, at.y, at.z));
+        deck.createShape(new ShapeDef(), Geometry.Box.of(2f, 0.25f, 2f));
+        turnedOver(helper, new Floor(() -> at.y + 0.25, deck::destroy), 3.5, new Vector3f(0f, 1f, 0f));
+    }
+
+    /** A boat on the ground: out of the ground under it, the body would still be in the boat. */
+    @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyFlippedOffABoatStaysOverIt(GameTestHelper helper) {
+        for (int x = 2; x <= 4; x++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
+            }
+        }
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 4, 3));
+        Floor floor = new Floor(() -> boat.getBoundingBox().maxY, boat::discard);
+        turnedOver(helper, floor, 3.5, new Vector3f(0f, 1f, 0f));
+    }
+
+    /** Laid down where a wall is in the way, it comes out of the wall as well as off the floor. */
+    @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyLaidDownBesideAWallComesOutOfIt(GameTestHelper helper) {
+        for (int y = 5; y <= 7; y++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(2, y, z), Blocks.STONE);
+            }
+        }
+        // pulled away from the wall, it reaches back from its feet into it
+        turnedOver(helper, prefabFloor(helper), 3.31, new Vector3f(1f, 0f, 0f));
+    }
+
+    /** What passes through everything is turned where it is. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithoutPhysicsTurnsInPlace(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(3, 3, 3), Blocks.STONE);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 4, 3));
+        MoverPrefabs.give(entity); // which gives it its size
+        Vec3 at = entity.position();
+        var target = new EntityMovementTarget(entity);
+        Vector3f up = new Vector3f(0f, 1f, 0f);
+        Vector3f down = new Vector3f(0f, -1f, 0f);
+
+        entity.noPhysics = true;
+        assertTrue(helper, "not moved", !target.fitAfterTurn(up, down));
+        assertEq(helper, "where it was", at.y, entity.getY(), 0.0);
+
+        entity.noPhysics = false;
+        assertTrue(helper, "with physics it is moved out of the block", target.fitAfterTurn(up, down));
+        assertTrue(helper, "higher, got " + (entity.getY() - at.y), entity.getY() > at.y + 1.0);
+        entity.discard();
+        helper.succeed();
+    }
+
+    /** A floor that is no block: how high its top is, and what takes it away. */
+    private record Floor(DoubleSupplier top, Runnable remove) {}
+
+    /** A slab four blocks wide whose top is at y = 4.75, a collider on a pig. */
+    private static Floor prefabFloor(GameTestHelper helper) {
         Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(3, 3, 3));
         ColliderComponent slab = ColliderGameTest.mounted(helper, carrier, c -> {
             c.setProfile(CollisionProfiles.BLOCK_ALL);
@@ -691,94 +758,238 @@ public final class WallWalkGameTest {
             c.shape().halfExtents.set(2f, 0.25f, 2f);
             c.offset().set(0f, 1.5f, 0f);
         });
-        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 5, 3));
-        MoverPrefabs.give(entity);
-        helper.runAfterDelay(20, () -> {
-            double top = slab.worldPositionAbsolute().y + 0.25;
-            assertTrue(helper, "the slab is solid", slab.hasSolid());
-            assertEq(helper, "it stands on the slab", top, entity.getY(), 1e-2);
-            entity.movement().setGravityOverride(true, new Vector3f(x, y, z).mul(MoveEnv.VANILLA_GRAVITY));
-        });
-        for (int i = 21; i < 26; i++) {
-            helper.runAfterDelay(i, () -> {
-                double top = slab.worldPositionAbsolute().y + 0.25;
-                AABB box = entity.getBoundingBox();
-                assertTrue(
-                        helper, "over the slab's top at " + top + ", its lowest at " + box.minY, box.minY > top - 1e-2);
-            });
-        }
-        helper.runAfterDelay(26, () -> {
-            assertTrue(
-                    helper,
-                    "turned",
-                    entity.movement().upDirection(new Vector3f()).dot(x, y, z) < -0.999f);
-            // out of reach of the cleaning up after a test, and in that of the next one's searches
-            entity.discard();
-            carrier.discard();
-            helper.succeed();
-        });
-    }
-
-    /** Set to push, a body on a wall pushes the crate it walks into, as one on the floor does. */
-    @GameTest(template = "empty", batch = "es_push_on_a_wall", timeoutTicks = 200)
-    @PrefixGameTestTemplate(false)
-    public static void aBodyOnAWallSetToPushPushesACrate(GameTestHelper helper) {
-        double[] went = walkIntoACrate(helper, RigidBodyInteraction.PUSHES);
-        helper.runAfterDelay(41, () -> {
-            assertTrue(helper, "the crate went ahead of it, got " + went[0], went[0] > 0.5);
-            assertTrue(helper, "and it went on behind the crate, got " + went[1], went[1] > 0.5);
-            helper.succeed();
-        });
+        return new Floor(() -> slab.worldPositionAbsolute().y + 0.25, carrier::discard);
     }
 
     /**
-     * By default the crate stops it. The crate is nudged a little all the same, by MineBox3D's stand-in for the body in
-     * the physics, which every entity has.
+     * A body standing on {@code floor} at {@code x}, its gravity turned to {@code pull}: in the five ticks after, no part
+     * of it is under the floor's top or in a block.
      */
-    @GameTest(template = "empty", batch = "es_push_on_a_wall", timeoutTicks = 200)
+    private static void turnedOver(GameTestHelper helper, Floor floor, double x, Vector3f pull) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 5, 3));
+        entity.setPos(helper.absoluteVec(new Vec3(x, 5.0, 3.5)));
+        MoverPrefabs.give(entity);
+        DoubleSupplier over = () -> entity.getBoundingBox().minY - floor.top().getAsDouble();
+        double[] lowest = {Double.POSITIVE_INFINITY};
+        boolean[] clear = {true};
+        helper.onEachTick(() -> {
+            if (entity.movement().upDirection(new Vector3f()).dot(pull) < -0.999f) {
+                lowest[0] = Math.min(lowest[0], over.getAsDouble());
+                clear[0] &= entity.level()
+                        .noCollision(entity, entity.getBoundingBox().deflate(1.0E-6));
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "standing on the floor, " + over.getAsDouble() + " over it",
+                        entity.onGround() && Math.abs(over.getAsDouble()) < 1e-2))
+                .thenExecute(() ->
+                        entity.movement().setGravityOverride(true, new Vector3f(pull).mul(MoveEnv.VANILLA_GRAVITY)))
+                .thenExecuteAfter(6, () -> {
+                    entity.discard();
+                    floor.remove().run();
+                    assertTrue(helper, "turned", lowest[0] < Double.POSITIVE_INFINITY);
+                    assertTrue(helper, "over the floor's top, its lowest at " + lowest[0], lowest[0] > -1e-2);
+                    assertTrue(helper, "in no block", clear[0]);
+                })
+                .thenSucceed();
+    }
+
+    /** Set to push, a body on a wall pushes the crate it walks into as far as one on the floor does. */
+    @GameTest(template = "empty", batch = PUSH_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateOnAWallIsPushedAsOnTheFloor(GameTestHelper helper) {
+        for (int x = -1; x <= 7; x++) {
+            for (int z = 5; z <= 6; z++) {
+                helper.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
+            }
+        }
+        StudioEntity onTheFloor = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(0, 4, 5));
+        MoverPrefabs.give(onTheFloor);
+        Shove floor = new Shove(onTheFloor, new Vector3f(0f, 1f, 0f), new Vector3f(1f, 0f, 0f));
+        Shove wall = downTheWall(helper);
+        shove(helper, RigidBodyInteraction.PUSHES, List.of(floor, wall), () -> {
+            assertTrue(helper, "the crate went ahead of it, got " + wall.crateWent(), wall.crateWent() > 0.5);
+            assertTrue(helper, "and it went on behind the crate, got " + wall.walkerWent(), wall.walkerWent() > 0.5);
+            assertEq(helper, "the crate as far as on the floor", floor.crateWent(), wall.crateWent(), 0.1);
+            assertEq(helper, "the body as far as on the floor", floor.walkerWent(), wall.walkerWent(), 0.1);
+            assertTrue(helper, "what gives way is no collision", !wall.walker.horizontalCollision);
+        });
+    }
+
+    /** By default the crate stops it. */
+    @GameTest(template = "empty", batch = PUSH_BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aBodyOnAWallIsStoppedByACrate(GameTestHelper helper) {
-        double[] went = walkIntoACrate(helper, RigidBodyInteraction.WALLS);
-        helper.runAfterDelay(41, () -> {
-            assertTrue(helper, "the crate stayed, but for a nudge, got " + went[0], went[0] < 0.25);
-            assertTrue(helper, "and the body behind it, got " + went[1], went[1] < 0.25);
-            helper.succeed();
+        Shove wall = downTheWall(helper);
+        shove(helper, RigidBodyInteraction.WALLS, List.of(wall), () -> stopped(helper, wall));
+    }
+
+    /** One held from behind would only be squeezed out sideways: a wall, as it is on the floor. */
+    @GameTest(template = "empty", batch = PUSH_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateHeldFromBehindStopsABodyOnAWall(GameTestHelper helper) {
+        Shove wall = downTheWall(helper);
+        wall.setup = () -> wall.body(BodyType.STATIC, new Vec3(0, -2 * Shove.HALF, 0), Shove.HALF, 0f);
+        shove(helper, RigidBodyInteraction.PUSHES, List.of(wall), () -> stopped(helper, wall));
+    }
+
+    @GameTest(template = "empty", batch = PUSH_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateEntitiesDoNotPushStopsABodyOnAWall(GameTestHelper helper) {
+        Shove wall = downTheWall(helper);
+        wall.setup = () -> LevelBodies.setPushedByEntities(wall.crate, false);
+        shove(helper, RigidBodyInteraction.PUSHES, List.of(wall), () -> stopped(helper, wall));
+    }
+
+    /** A block it meets no later than the crate stops it: it cannot come on, so it pushes nothing. */
+    @GameTest(template = "empty", batch = PUSH_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBlockBesideACrateStopsABodyOnAWall(GameTestHelper helper) {
+        Shove wall = downTheWall(helper);
+        helper.setBlock(new BlockPos(3, 5, 1), Blocks.STONE);
+        // half of it over the block, half beside
+        wall.walker.setPos(helper.absoluteVec(new Vec3(3.9, 7.0, 2.0)));
+        wall.setup = () -> {
+            wall.from = helper.absoluteVec(new Vec3(3.5, 5.99 - Shove.HALF, 2.02 + Shove.HALF));
+            wall.crate.setTransform(wall.from.x, wall.from.y, wall.from.z, new Quaternionf());
+        };
+        shove(helper, RigidBodyInteraction.PUSHES, List.of(wall), () -> stopped(helper, wall));
+    }
+
+    /** What it steps up onto it does not push. */
+    @GameTest(template = "empty", batch = PUSH_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnAWallStepsOverALowCrate(GameTestHelper helper) {
+        // along the wall, over a crate lower than its middle: clear of the stand-in for it as it goes over, see below
+        Shove wall = new Shove(pulledAtTheWall(helper), new Vector3f(-1f, 0f, 0f), new Vector3f(0f, 0f, 1f));
+        for (int z = 3; z <= 5; z++) {
+            for (int y = 3; y <= 5; y++) {
+                helper.setBlock(new BlockPos(4, y, z), Blocks.STONE);
+            }
+        }
+        wall.setup = () -> {
+            wall.crate.destroy();
+            // its top 0.45 off the wall: touching the wall, it would be thrown off it
+            wall.crate = wall.body(BodyType.DYNAMIC, new Vec3(0.25, -0.25, 0), 0.2f, 2000f);
+        };
+        shove(helper, RigidBodyInteraction.PUSHES, List.of(wall), () -> {
+            assertTrue(helper, "the crate stayed, got " + wall.crateWent(), Math.abs(wall.crateWent()) < 0.05);
+            assertTrue(helper, "the body went over it, got " + wall.walkerWent(), wall.walkerWent() > 1.0);
         });
     }
 
+    private static final String PUSH_BATCH = "es_push_on_a_wall";
+
+    /** The crate stayed where it was, the body behind it, and says it is against something. */
+    private static void stopped(GameTestHelper helper, Shove shove) {
+        assertTrue(helper, "the crate stayed, got " + shove.crateWent(), Math.abs(shove.crateWent()) < 0.05);
+        assertTrue(helper, "and the body behind it, got " + shove.walkerWent(), shove.walkerWent() < 0.05);
+        assertTrue(helper, "a collision", shove.walker.horizontalCollision);
+    }
+
     /**
-     * A body on the wall walks up it, a crate hanging a quarter of a block ahead, for a second.
-     *
-     * @return filled in after 40 ticks: how far the crate went, and the body past where the crate began
+     * Down it, not up: MineBox3D's stand-in for the body in the physics stands upright whichever way the body does, so
+     * going up it would be in the crate before the body is there.
      */
-    private static double[] walkIntoACrate(GameTestHelper helper, RigidBodyInteraction bodies) {
-        StudioEntity entity = pulledAtTheWall(helper);
-        entity.movement().setRigidBodies(bodies);
-        double[] went = new double[2];
-        Body[] crate = new Body[1];
-        Vec3[] from = new Vec3[1];
-        helper.runAfterDelay(15, () -> {
-            assertEq(helper, "on the wall", wallFace(helper), entity.getX(), 1e-3);
-            from[0] = entity.position().add(-0.5, entity.getBbWidth() / 2 + 0.25 + 0.4, 0);
-            crate[0] = LevelPhysics.of(helper.getLevel())
-                    .createBody(new BodyDef()
-                            .type(BodyType.DYNAMIC)
-                            .gravityScale(0f)
-                            .position(from[0].x, from[0].y, from[0].z));
-            crate[0].createShape(new ShapeDef().density(20f), Geometry.Box.of(0.4f, 0.4f, 0.4f));
-        });
-        for (int i = 20; i < 40; i++) {
-            helper.runAfterDelay(i, () -> entity.movement().addInputVector(new Vector3f(0f, 1f, 0f)));
+    private static Shove downTheWall(GameTestHelper helper) {
+        StudioEntity walker = pulledAtTheWall(helper);
+        walker.setPos(walker.position().add(0.0, 3.0, 0.0));
+        return new Shove(walker, new Vector3f(-1f, 0f, 0f), new Vector3f(0f, -1f, 0f));
+    }
+
+    /** A body that walks {@code way}, standing along {@code up}, into a weightless crate a quarter of a block ahead. */
+    private static final class Shove {
+        /** Half the crate's size. */
+        static final float HALF = 0.4f;
+
+        final StudioEntity walker;
+        final Vector3f up;
+        final Vector3f way;
+        /** Run once the crate is there. */
+        Runnable setup = () -> {};
+
+        Body crate;
+        /** Where the crate began. */
+        Vec3 from;
+
+        private final List<Body> bodies = new ArrayList<>();
+
+        Shove(StudioEntity walker, Vector3f up, Vector3f way) {
+            this.walker = walker;
+            this.up = up;
+            this.way = way;
         }
-        helper.runAfterDelay(40, () -> {
-            went[0] = crate[0].position(new Vector3d()).y - from[0].y;
-            went[1] = entity.getY() + entity.getBbWidth() / 2 - (from[0].y - 0.4);
-            EntityStudio.LOGGER.info(
-                    "[es] a body on a wall set to {}: the crate went {}, the body {}", bodies, went[0], went[1]);
-            crate[0].destroy();
-            entity.discard();
+
+        void place() {
+            double ahead = walker.getBbWidth() / 2 + 0.25 + HALF;
+            from = walker.position().add(new Vec3(new Vector3f(up).mul(0.5f))).add(new Vec3(way).scale(ahead));
+            crate = body(BodyType.DYNAMIC, Vec3.ZERO, HALF, 20f);
+            setup.run();
+        }
+
+        /** A cube, {@code off} from where the crate began. */
+        Body body(BodyType type, Vec3 off, float half, float density) {
+            Vec3 at = from.add(off);
+            Body body = LevelPhysics.of(walker.level())
+                    .createBody(new BodyDef().type(type).gravityScale(0f).position(at.x, at.y, at.z));
+            body.createShape(new ShapeDef().density(density), Geometry.Box.of(half, half, half));
+            bodies.add(body);
+            return body;
+        }
+
+        double crateWent() {
+            return crate.position(new Vector3d()).sub(from.x, from.y, from.z).dot(way.x, way.y, way.z);
+        }
+
+        /** How far its front is past where the crate's near face began. */
+        double walkerWent() {
+            return walker.position().subtract(from).dot(new Vec3(way)) + walker.getBbWidth() / 2 + HALF;
+        }
+
+        void remove() {
+            for (Body body : bodies) {
+                if (body.isValid()) {
+                    body.destroy();
+                }
+            }
+            walker.discard();
+        }
+    }
+
+    /** Once they all stand, they walk side by side for 15 ticks, and then {@code check}. */
+    private static void shove(
+            GameTestHelper helper, RigidBodyInteraction interaction, List<Shove> shoves, Runnable check) {
+        shoves.forEach(shove -> shove.walker.movement().setRigidBodies(interaction));
+        boolean[] walking = new boolean[1];
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                shoves.forEach(shove -> shove.walker.movement().addInputVector(new Vector3f(shove.way)));
+            }
         });
-        return went;
+        helper.startSequence()
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "standing", shoves.stream().allMatch(shove -> shove.walker.onGround())))
+                .thenExecute(() -> shoves.forEach(Shove::place))
+                .thenExecuteAfter(5, () -> walking[0] = true)
+                .thenExecuteAfter(15, () -> {
+                    walking[0] = false;
+                    try {
+                        for (Shove shove : shoves) {
+                            EntityStudio.LOGGER.info(
+                                    "[es] a body with its up {} set to {}: the crate went {}, the body {}",
+                                    shove.up,
+                                    interaction,
+                                    shove.crateWent(),
+                                    shove.walkerWent());
+                        }
+                        check.run();
+                    } finally {
+                        shoves.forEach(Shove::remove);
+                    }
+                })
+                .thenSucceed();
     }
 
     /**

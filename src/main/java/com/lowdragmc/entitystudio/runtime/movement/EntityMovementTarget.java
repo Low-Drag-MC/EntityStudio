@@ -113,9 +113,8 @@ public final class EntityMovementTarget implements IMovementTarget {
      * ({@code checkInsideBlocks}: honey, bubble columns, pressure plates,
      * portals); the block it lands on turning its fall round along its up ({@link #landOn}); footsteps and their
      * vibrations, measured across its up ({@link #stepSounds}); a long move through water or a web forgiving the fall so
-     * far; and the fire checks that close a move. The block under the feet is stepped on once a frame, not here
-     * ({@link #stepOnTheFloor}). And the rigid body it walks into is pushed, when its mover is set to push them
-     * ({@link MineBox3DPushes}).
+     * far; the push it gives a rigid body, for a mover set to push them ({@link MineBox3DPushes}); and the fire checks
+     * that close a move. The block under the feet is stepped on once a frame, not here ({@link #stepOnTheFloor}).
      */
     @Override
     public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
@@ -144,6 +143,9 @@ public final class EntityMovementTarget implements IMovementTarget {
             collectObstacles(box, asked, stepHeight, x0, y0, z0);
             asked = backOffFromEdge(asked, up, frame);
             OrientedMover.move(box, OBSTACLES.get(), asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
+            if (result.horizontalCollision || result.verticalCollision) {
+                MineBox3DPushes.push(entity, x0, y0, z0, box, up, asked, OBSTACLES.get(), result);
+            }
         } finally {
             releaseObstacles();
         }
@@ -159,10 +161,6 @@ public final class EntityMovementTarget implements IMovementTarget {
         out.horizontalCollision = result.horizontalCollision;
         out.verticalCollision = result.verticalCollision;
         out.onGround = result.onGround;
-        if (result.horizontalCollision || result.verticalCollision) {
-            box.offset(result.mx, result.my, result.mz);
-            MineBox3DPushes.push(entity, x0, y0, z0, box, up, asked, out.moved);
-        }
 
         touchWhatItStandsIn(vanilla, up, result, asked, false);
     }
@@ -866,11 +864,13 @@ public final class EntityMovementTarget implements IMovementTarget {
      *
      * <p>That search knows blocks alone. Where its answer is inside something else the sweeps stop at (a prefab's solid,
      * a rigid body, a boat), the box turns about its middle, which was clear, and is swept from there to its place on the
-     * same feet as far as it goes: a body flipped off a floor that is a prefab's hung head down through that floor, and
-     * fell out of the room.
+     * same feet as far as it goes.
      */
     @Override
     public boolean fitAfterTurn(Vector3fc was, Vector3fc up) {
+        if (entity.noPhysics) {
+            return false;
+        }
         double halfWidth = entity.getBbWidth() * 0.5;
         double halfHeight = entity.getBbHeight() * 0.5;
         double x0 = entity.getX();
