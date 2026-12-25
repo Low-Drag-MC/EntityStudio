@@ -1359,7 +1359,9 @@ public final class SnowSwordExample {
         attack.actions()
                 .effect(damageRef)
                 .setByCaller(CharacterExample.DAMAGE_TAG, damage)
-                .effect(StandardEffects.KNOCKBACK);
+                .effect(StandardEffects.KNOCKBACK)
+                .effect(StandardEffects.STAGGER)
+                .setByCaller(EsGameplayTags.DATA_DURATION, SnowSwordMoves.STAGGER_SECONDS);
         return NotifyEvent.state(0, start, Math.max(0.05f, length), ATTACK_TRACK, attack);
     }
 

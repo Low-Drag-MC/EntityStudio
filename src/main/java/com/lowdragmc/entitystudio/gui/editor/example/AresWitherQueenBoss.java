@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -78,6 +79,7 @@ import com.lowdragmc.entitystudio.gui.editor.team.TeamSettingsDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagRemoved;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
@@ -561,7 +563,10 @@ public final class AresWitherQueenBoss {
                                 new AbilitySetDef.Entry(abilities.get(INTRO), AbilitySpec.NO_INPUT),
                                 new AbilitySetDef.Entry(abilities.get(DEATH), AbilitySpec.NO_INPUT),
                                 new AbilitySetDef.Entry(abilities.get(TURN), AbilitySpec.NO_INPUT),
-                                new AbilitySetDef.Entry(abilities.get(BREAK), AbilitySpec.NO_INPUT)))));
+                                new AbilitySetDef.Entry(abilities.get(BREAK), AbilitySpec.NO_INPUT)),
+                        // a blow's stagger is not hers to take: what stops her is her poise, broken
+                        List.of(EffectEntry.of(StandardEffects.CC_IMMUNE_INNATE)),
+                        List.of())));
 
         String rotateRef = ComboGraphExamples.write(
                 MoveGraphResource.INSTANCE,

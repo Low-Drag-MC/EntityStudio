@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackReportEvent;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -34,6 +35,7 @@ import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -1145,6 +1147,9 @@ public class SnowSwordScenario implements UIScenario {
                 ctx.log("pig lost " + lost);
                 return Math.abs(lost - SnowSwordMoves.LIGHT_DAMAGE) < 0.01f;
             });
+            g.check(
+                    "and is staggered by it, here too",
+                    ctx -> BodyTags.has(pig(ctx), EsGameplayTags.STATE_CC_STAGGERED));
             settle(g);
             g.server("take the pig away", sc -> {
                 var pig = sc.level().getEntity(sc.<Integer>get(PIG));

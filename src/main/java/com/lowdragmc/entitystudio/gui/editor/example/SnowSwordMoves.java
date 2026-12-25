@@ -224,6 +224,12 @@ public final class SnowSwordMoves {
     public static final float HOT_SKILL_DAMAGE = 6f;
     public static final float SPECIAL_DAMAGE = 8f;
     public static final float SLASH_DAMAGE = 10f;
+    /**
+     * How long every blow staggers what it strikes: past the widest gap between two blows of a chain pressed on without
+     * a pause (0.98 s, within the fourth light stage), so a chain holds a body to its end. Of the effect's own half
+     * second nothing would show — the shove has the body in the air that long.
+     */
+    public static final float STAGGER_SECONDS = 1f;
 
     /** The blend a stage comes in with from the pose it was drawn to follow, and everything else's. */
     static final float CHAIN_BLEND_IN = 0.12f;
