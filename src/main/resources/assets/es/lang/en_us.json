@@ -1313,6 +1313,8 @@
   "es.target_actor.collision_radius.tips": "How wide the thing to be placed is, in blocks. Zero aims at a point; more searches back towards the caster for a spot where it fits.",
   "es.target_actor.collision_height": "Collision Height",
   "es.target_actor.collision_height.tips": "How tall the thing to be placed is, in blocks. More than twice the radius is a capsule, less a sphere.",
+  "es.target_actor.ground_under_bodies": "Ground Under Bodies",
+  "es.target_actor.ground_under_bodies.tips": "Looks for the ground through living bodies: aiming at one gives the ground under it. Off, the way down stops on whatever is below, a body's back too.",
   "es.target_actor.radius": "Radius",
   "es.target_actor.radius.tips": "How far from where the aim starts a body is taken, in blocks.",
   "es.ui.template": "UI",

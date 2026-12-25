@@ -927,6 +927,62 @@ public final class TargetActorGameTest {
         helper.succeed();
     }
 
+    /**
+     * Aimed at a body, Unreal's way down stops on its back; with Ground Under Bodies it goes on to the ground under it,
+     * at the same place over the ground, for a point and for a shape alike.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aGroundTraceAimedAtABodyMayBeTheGroundUnderIt(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        Sheep sheep = sheep(helper, new BlockPos(1, 2, 4));
+        try {
+            // from high up, down onto the sheep's back
+            f.body().setPos(f.body().position().add(0, 3, 0));
+            Vec3 eye = f.body().getEyePosition();
+            Vec3 back = new Vec3(sheep.getX(), sheep.getBoundingBox().maxY, sheep.getZ());
+            Vec3 way = back.subtract(eye);
+            look(f.body(), (float) Math.toDegrees(Math.atan2(-way.x, way.z)), (float)
+                    Math.toDegrees(Math.atan2(-way.y, Math.hypot(way.x, way.z))));
+            targetClass = SERVER_GROUND_TRACE;
+            confirmation = ConfirmationType.CUSTOM;
+            double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            for (float radius : new float[] {0f, 0.1f}) {
+                for (boolean under : new boolean[] {false, true}) {
+                    values = Map.of(
+                            "startLocation",
+                            TargetingLocation.literal(eye),
+                            "maxRange",
+                            20f,
+                            "collisionRadius",
+                            radius,
+                            "groundUnderBodies",
+                            under);
+                    f.run().callCustomScriptEvent("aim", null);
+                    GroundTraceTargetActor actor = (GroundTraceTargetActor) task.targetActor();
+                    actor.tick(0.05f);
+                    Vec3 at = actor.position();
+                    String said = "radius " + radius + ", under bodies " + under + ": " + at + " / " + sheep.position();
+                    double off = Math.hypot(at.x - sheep.getX(), at.z - sheep.getZ());
+                    if (under) {
+                        assertTrue(
+                                helper, "⭐ the ground under it, " + said, Math.abs(at.y - floor) < 0.05 && off < 0.4);
+                    } else if (radius == 0f) {
+                        assertTrue(helper, "on its back, " + said, Math.abs(at.y - back.y) < 0.05 && off < 0.4);
+                    } else {
+                        assertTrue(helper, "short of it, " + said, Math.abs(at.y - floor) < 0.05 && off > 0.45);
+                    }
+                    f.run().confirmTaskByInstanceName(TASK_NAME, true);
+                }
+            }
+        } finally {
+            cleanUp(helper, f, sheep);
+        }
+        helper.succeed();
+    }
+
     /** A ground trace whose search for a spot the test asks directly. */
     private static final class Probe extends GroundTraceTargetActor {
         static final String TYPE = "estest_probe_target_actor";

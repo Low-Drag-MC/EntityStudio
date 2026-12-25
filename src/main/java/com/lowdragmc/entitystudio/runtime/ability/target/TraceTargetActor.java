@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -96,20 +98,41 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
      * blocks still ends the trace, as Unreal's does. Nothing met reads as a miss at the end.
      */
     protected HitResult lineTraceWithFilter(Level level, Vec3 start, Vec3 end, @Nullable Entity ignored) {
-        var query = Collision.trace(level, start, end).byProfile(traceProfile());
-        if (ignored != null) {
-            query.ignore(ignored);
-        }
-        return firstPassing(query.multi(), start, end);
+        return lineTraceWithFilter(level, start, end, ignored, null);
+    }
+
+    /** The same, meeting only the entities {@code met} says: any other is gone through as if it were not there. */
+    protected HitResult lineTraceWithFilter(
+            Level level, Vec3 start, Vec3 end, @Nullable Entity ignored, @Nullable Predicate<Entity> met) {
+        return firstPassing(Collision.trace(level, start, end), ignored, met, start, end);
     }
 
     /** Unreal's {@code SweepWithFilter}: the same with a shape, whose hits include what it starts inside. */
     protected HitResult sweepWithFilter(Level level, Vec3 start, Vec3 end, EsShape shape, @Nullable Entity ignored) {
-        var query = Collision.sweep(level, shape, Collision.NO_TURN, start, end)
-                .byProfile(traceProfile())
-                .findInitialOverlaps(true);
+        return sweepWithFilter(level, start, end, shape, ignored, null);
+    }
+
+    /** The same, meeting only the entities {@code met} says: any other is gone through as if it were not there. */
+    protected HitResult sweepWithFilter(
+            Level level,
+            Vec3 start,
+            Vec3 end,
+            EsShape shape,
+            @Nullable Entity ignored,
+            @Nullable Predicate<Entity> met) {
+        TraceQuery sweep =
+                Collision.sweep(level, shape, Collision.NO_TURN, start, end).findInitialOverlaps(true);
+        return firstPassing(sweep, ignored, met, start, end);
+    }
+
+    private HitResult firstPassing(
+            TraceQuery query, @Nullable Entity ignored, @Nullable Predicate<Entity> met, Vec3 start, Vec3 end) {
+        query.byProfile(traceProfile());
         if (ignored != null) {
             query.ignore(ignored);
+        }
+        if (met != null) {
+            query.filter(met);
         }
         return firstPassing(query.multi(), start, end);
     }

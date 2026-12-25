@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.function.Predicate;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -49,6 +50,13 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     @Configurable(name = "es.target_actor.collision_height", tips = "es.target_actor.collision_height.tips")
     @ExposeOnSpawn
     protected float collisionHeight;
+    /**
+     * Whether the ground is looked for through living bodies: aimed at one, the spot is the ground under it. Not
+     * Unreal's, whose trace down stops on whatever is below — a big body aimed at is stood on.
+     */
+    @Configurable(name = "es.target_actor.ground_under_bodies", tips = "es.target_actor.ground_under_bodies.tips")
+    @ExposeOnSpawn
+    protected boolean groundUnderBodies;
 
     @Nullable
     private EsShape collisionShape;
@@ -68,6 +76,10 @@ public class GroundTraceTargetActor extends TraceTargetActor {
 
     public void setCollisionHeight(float height) {
         this.collisionHeight = height;
+    }
+
+    public void setGroundUnderBodies(boolean under) {
+        this.groundUnderBodies = under;
     }
 
     public boolean lastTraceWasGood() {
@@ -114,7 +126,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
         Vec3 downFrom = hit.location().subtract(pullBack);
         Vec3 downTo = new Vec3(downFrom.x, downFrom.y - DOWN, downFrom.z);
         downFrom = new Vec3(downFrom.x, downFrom.y + collisionHeightOffset, downFrom.z);
-        hit = lineTraceWithFilter(level, downFrom, downTo, source);
+        hit = lineTraceWithFilter(level, downFrom, downTo, source, metOnTheWayDown());
 
         lastTraceWasGood = true;
         if (collisionShape != null) {
@@ -162,12 +174,12 @@ public class GroundTraceTargetActor extends TraceTargetActor {
         for (double lerp = collisionRadius / movement2D; lerp < 1.0; lerp += lerpIncrement) {
             Vec3 start = originalEnd.subtract(movement.scale(lerp));
             Vec3 end = new Vec3(start.x, start.y - DOWN, start.z);
-            HitResult local = sweepWithFilter(level, start, end, collisionShape, source);
+            HitResult local = sweepWithFilter(level, start, end, collisionShape, source, metOnTheWayDown());
             if (local.startPenetrating()) {
                 drawShape(level, start, DebugDraw.RED);
                 continue;
             }
-            if (!local.blocking() || Body.ownerOf(local.entity()) instanceof LivingEntity) {
+            if (!local.blocking() || isLiving(local.entity())) {
                 drawShape(level, local.location(), DEBUG_YELLOW);
                 continue; // "Off the map, or hit an actor"
             }
@@ -175,6 +187,15 @@ public class GroundTraceTargetActor extends TraceTargetActor {
             return local;
         }
         return null;
+    }
+
+    @Nullable
+    private Predicate<Entity> metOnTheWayDown() {
+        return groundUnderBodies ? entity -> !isLiving(entity) : null;
+    }
+
+    private static boolean isLiving(@Nullable Entity entity) {
+        return Body.ownerOf(entity) instanceof LivingEntity;
     }
 
     /** Unreal's {@code bDebug} shapes here: black where the aim landed, then red / yellow / green per step tried. */

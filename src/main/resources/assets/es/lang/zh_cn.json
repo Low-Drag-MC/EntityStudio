@@ -1301,6 +1301,8 @@
   "es.target_actor.collision_radius.tips": "要放置的东西有多宽，单位为格。为零时瞄准一个点；大于零时会朝施法者方向往回搜索，找一个放得下的位置。",
   "es.target_actor.collision_height": "碰撞高度",
   "es.target_actor.collision_height.tips": "要放置的东西有多高，单位为格。大于半径的两倍时为胶囊体，否则为球体。",
+  "es.target_actor.ground_under_bodies": "穿过身体找地面",
+  "es.target_actor.ground_under_bodies.tips": "向下找地面时穿过活的身体：瞄着一个生物，得到的是它脚下的地面。关闭时，向下会停在碰到的任何东西上，包括生物的背。",
   "es.target_actor.radius": "半径",
   "es.target_actor.radius.tips": "离瞄准起点多远以内的身体会被选中，单位为格。",
   "es.ui.template": "UI",
