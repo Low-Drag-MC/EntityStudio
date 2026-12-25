@@ -48,12 +48,14 @@ import net.minecraft.client.CameraType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -242,6 +244,8 @@ public class BodySurfaceScenario implements UIScenario {
         s.server("bodies in front", sc -> {
             var player = sc.player();
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), 180f, 0f);
+            // what an earlier scenario had it pick up would give some off beside a hidden hand
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
             command(sc, "es mount @s " + ESMount.BODY + " " + PlayerPrefab.ID_STRING);
             Vec3 at = player.position();
             sc.put(PIG, stand(sc, EntityType.PIG, at.add(-2, 0, -5)));

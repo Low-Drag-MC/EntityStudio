@@ -7,10 +7,12 @@ import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.client.uitest.DrawnBody;
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HUDScenario;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
 import com.lowdragmc.entitystudio.client.uitest.WorldUIPixels;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor;
@@ -44,6 +46,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
@@ -54,6 +57,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>Everything a multi-process scenario needs from a client, behind one class name.</b>
@@ -837,6 +841,30 @@ public final class EsMpClient {
     public static AnimationBlueprintComponent blueprintOf(TestContext ctx, String username) {
         var player = playerNamed(ctx, username);
         return player == null ? null : EsUiTest.blueprintOf(player);
+    }
+
+    /** What plays here on the body {@code entity} wears, by asset, and none for one that is not here. */
+    public static List<String> montagesOn(@Nullable Entity entity) {
+        var blueprint = EsUiTest.blueprintOf(entity);
+        return blueprint == null
+                ? List.of()
+                : blueprint.montages().instances().stream()
+                        .filter(MontageInstance::isActive)
+                        .map(instance -> instance.montage().name())
+                        .toList();
+    }
+
+    /**
+     * Where the upper half of what Minecraft draws of {@code entity} is, from over its feet, and in {@code y} how high
+     * its top is ({@link DrawnBody}); null for one that is not here.
+     */
+    @Nullable
+    public static Vector3f drawnTop(TestContext ctx, @Nullable Entity entity) {
+        if (!(entity instanceof LivingEntity body)) {
+            return null;
+        }
+        DrawnBody drawn = DrawnBody.of(ctx, body);
+        return drawn.top().setComponent(1, drawn.highest());
     }
 
     public static float graphFloat(TestContext ctx, String username, String variable) {
