@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.google.common.collect.MapMaker;
+import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
@@ -11,7 +12,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -36,10 +41,17 @@ import org.joml.Quaternionf;
  * of has a {@link HitReactionComponent} for this: Minecraft's own drawing is cancelled for it, and a cancelled event
  * does not get here.
  *
+ * <p>Not for an entity type tagged {@link #NO_TILT}, by a pack or another mod; how far, or not at all, is each player's
+ * ({@link ESClientConfig#vanillaHitTilt}).
+ *
  * <p>A body nothing has happened to costs a look at its hurt time and at whether it holds a tag.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class VanillaHitReactions {
+
+    /** Entity types it leaves as they stand, whatever hits them: none by default. */
+    public static final TagKey<EntityType<?>> NO_TILT = TagKey.create(
+            Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "no_hit_tilt"));
 
     /** The states it shows, the first held over the others: the order of a new {@link HitReactionComponent}'s rows. */
     private static final List<GameplayTag> STATES = List.of(
@@ -159,10 +171,15 @@ public final class VanillaHitReactions {
         GameplayTag state = BodyTags.first(entity, STATES, Function.identity());
         double now = entity.tickCount + (double) partialTick;
         Body body = BODIES.isEmpty() ? null : BODIES.get(entity);
+        if (body == null && !hurt && state == null) {
+            return false;
+        }
+        float strength = ESClientConfig.vanillaHitTilt();
+        if (strength <= 0f || entity.getType().is(NO_TILT)) {
+            BODIES.remove(entity);
+            return false;
+        }
         if (body == null) {
-            if (!hurt && state == null) {
-                return false;
-            }
             body = new Body();
             // one that came into view as it lies there has been lying for a while
             body.at = now - (state == null ? 0 : BodyTags.ticksSinceTold(entity));
@@ -172,7 +189,7 @@ public final class VanillaHitReactions {
         boolean dying = entity.isDeadOrDying();
         if (!dying) {
             // a dying body has lost its tags, and falls over from where it is
-            rest(entity, body, state);
+            rest(entity, body, state, strength);
         }
         // drawn again in the frame, for a shadow map or on a screen (at the tick's end there), it is moved on once
         if (now > body.at) {
@@ -180,7 +197,7 @@ public final class VanillaHitReactions {
             body.at = now;
         }
         if (hurt && entity.hurtTime > body.hurtTime) {
-            hit(entity, body);
+            hit(entity, body, strength);
         }
         body.hurtTime = entity.hurtTime;
         if (tilt.isUpright() && entity.hurtTime == 0) {
@@ -205,8 +222,8 @@ public final class VanillaHitReactions {
         return entity.isVehicle() || (entity instanceof Leashable leashed && leashed.getLeashHolder() != null);
     }
 
-    private static void hit(LivingEntity entity, Body body) {
-        float size = Math.min(1f, FULL_SIZE / Math.max(entity.getBbHeight(), entity.getBbWidth()));
+    private static void hit(LivingEntity entity, Body body, float strength) {
+        float size = strength * Math.min(1f, FULL_SIZE / Math.max(entity.getBbHeight(), entity.getBbWidth()));
         float angle = EsDamage.angleFrom(entity.getLastDamageSource(), entity) * Mth.DEG_TO_RAD;
         if (Float.isNaN(angle)) {
             body.tilt.push(0f, (entity.tickCount & 1) == 0 ? 1f : -1f, SHAKE * size);
@@ -217,12 +234,13 @@ public final class VanillaHitReactions {
         body.tilt.push(body.ahead, body.right, FLINCH * size);
     }
 
-    private static void rest(LivingEntity entity, Body body, @Nullable GameplayTag state) {
+    /** Only a lean is as strong as it is set to: a body half knocked down is neither standing nor lying. */
+    private static void rest(LivingEntity entity, Body body, @Nullable GameplayTag state, float strength) {
         float roll = 0f;
         float lean = 0f;
         if (EsGameplayTags.STATE_CC_STAGGERED.equals(state) || (state != null && entity.isPassenger())) {
             // a rider sways where it sits: rolled about its feet, it would lie through what it rides
-            lean = STAGGERED;
+            lean = STAGGERED * strength;
         } else if (EsGameplayTags.STATE_CC_AIRBORNE.equals(state)) {
             roll = THROWN;
         } else if (EsGameplayTags.STATE_CC_KNOCKED_DOWN.equals(state)) {

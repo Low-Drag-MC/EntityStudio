@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.runtime.VanillaHitReactions;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.dev.LooksCommand;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.combat.BodyPresets;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent.Side;
 import com.lowdragmc.entitystudio.runtime.entity.DefaultMounts;
@@ -18,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -28,14 +32,19 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
@@ -97,6 +106,10 @@ public class HitReactionsScenario implements UIScenario {
                 }
             }
         });
+        s.teardown("bodies tilt as made", ctx -> {
+            ESClientConfig.setVanillaHitTilt(1.0);
+            leaveOut(List.of());
+        });
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.untilEntitiesTick(s, 8);
         s.server("bodies in front, facing south", sc -> {
@@ -123,6 +136,7 @@ public class HitReactionsScenario implements UIScenario {
         s.waitMs(500);
 
         flinches(s);
+        turnedDown(s);
         wielding(s);
         givenByKind(s);
         down(s);
@@ -215,6 +229,80 @@ public class HitReactionsScenario implements UIScenario {
         s.timeoutMs(3_000)
                 .waitUntil("⭐ and is back", ctx -> drawn(ctx, HUSK).top().distance(ctx.<Vector3f>get(BEFORE)) < 0.01f);
         s.waitMs(600);
+    }
+
+    /** As far as this player has it set, and not at all for a kind a pack leaves out. */
+    private static void turnedDown(ScenarioBuilder s) {
+        farthest(s, "as made", 1.0);
+        farthest(s, "at half", 0.5);
+        s.check("⭐ half as far at half", ctx -> {
+            float share = ctx.<Float>get("at half") / ctx.<Float>get("as made");
+            ctx.log("of it " + share);
+            return share > 0.3f && share < 0.7f;
+        });
+        farthest(s, "at 0", 0.0);
+        // Minecraft swings its arms a little as it is hit
+        s.check("⭐ not at all at 0", ctx -> ctx.<Float>get("at 0") < 0.05f);
+        stands(s, "at 0", true);
+        s.step("as made, and the husk's kind left out", ctx -> {
+            ESClientConfig.setVanillaHitTilt(1.0);
+            leaveOut(List.of(EntityType.HUSK));
+        });
+        farthest(s, "left out", 1.0);
+        s.check("⭐ not at all, left out", ctx -> ctx.<Float>get("left out") < 0.05f);
+        stands(s, "left out", false);
+        s.step("no kind left out", ctx -> leaveOut(List.of()));
+    }
+
+    /** How far the husk leans at most from a blow in front of it, under {@code key}. */
+    private static void farthest(ScenarioBuilder s, String key, double strength) {
+        s.step("where it is, " + key, ctx -> {
+            ESClientConfig.setVanillaHitTilt(strength);
+            ctx.put(BEFORE, drawn(ctx, HUSK).top());
+            ctx.put(key, 0f);
+        });
+        s.server("a blow", sc -> LooksCommand.flinch(body(sc, HUSK), Side.FRONT));
+        s.timeoutMs(3_000).waitUntil("the blow is here", ctx -> body(ctx, HUSK).hurtTime > 0);
+        s.timeoutMs(3_000).waitUntil("watched until it is over", ctx -> {
+            float moved = drawn(ctx, HUSK).top().distance(ctx.<Vector3f>get(BEFORE));
+            ctx.put(key, Math.max(ctx.<Float>get(key), moved));
+            return body(ctx, HUSK).hurtTime == 0;
+        });
+        s.step("how far", ctx -> ctx.log(key + ": " + ctx.<Float>get(key)));
+        s.waitMs(700);
+    }
+
+    private static void stands(ScenarioBuilder s, String how, boolean spiderToo) {
+        s.step("how the spider stands", ctx -> ctx.put(BEFORE, drawn(ctx, SPIDER).lowest));
+        s.server("knocked down", sc -> {
+            LooksCommand.put(body(sc, HUSK), StandardEffects.KNOCKDOWN, 1.5f);
+            LooksCommand.put(body(sc, SPIDER), StandardEffects.KNOCKDOWN, 1.5f);
+        });
+        s.waitMs(900);
+        s.check("⭐ knocked down the husk stands, " + how, ctx -> {
+            Drawn husk = drawn(ctx, HUSK);
+            Drawn spider = drawn(ctx, SPIDER);
+            ctx.log("husk " + husk + ", spider " + spider);
+            return husk.isUpright()
+                    && husk.highest > 2f
+                    && Math.abs(spider.lowest - ctx.<Float>get(BEFORE)) < 0.02f == spiderToo
+                    && BodyTags.has(body(ctx, HUSK), EsGameplayTags.STATE_CC_KNOCKED_DOWN);
+        });
+        s.waitMs(1_600);
+    }
+
+    private static void leaveOut(List<EntityType<?>> kinds) {
+        var registry = BuiltInRegistries.ENTITY_TYPE;
+        Map<TagKey<EntityType<?>>, List<Holder<EntityType<?>>>> tags = new HashMap<>();
+        registry.getTags()
+                .forEach(
+                        tag -> tags.put(tag.getFirst(), tag.getSecond().stream().toList()));
+        tags.put(
+                VanillaHitReactions.NO_TILT,
+                kinds.stream()
+                        .<Holder<EntityType<?>>>map(EntityType::builtInRegistryHolder)
+                        .toList());
+        registry.bindTags(tags);
     }
 
     /** A weapon beside the body with one side of its own: that one is played, and of the others the body's. */

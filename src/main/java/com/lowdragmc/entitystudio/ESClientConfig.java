@@ -34,6 +34,7 @@ public final class ESClientConfig {
     private static final ModConfigSpec.ConfigValue<String> WORLD_BARS_STYLE;
     private static final ModConfigSpec.IntValue WORLD_BARS_DISTANCE;
     private static final ModConfigSpec.DoubleValue WORLD_BARS_LINGER;
+    private static final ModConfigSpec.DoubleValue VANILLA_HIT_TILT;
 
     /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
     private static final int DEFAULT_BUDGET_MIB = 64;
@@ -136,6 +137,15 @@ public final class ESClientConfig {
                         "fading out.")
                 .defineInRange("worldBarsLinger", 4.0, 0.5, 60.0);
         builder.pop();
+        builder.comment("What bodies do when they are hit").push("hitReactions");
+        VANILLA_HIT_TILT = builder.comment(
+                        "How far a body Minecraft draws (a vanilla mob, another mod's, a player in the vanilla model)",
+                        "leans away from a hit and while it is staggered: 1 as made, less for less of it. 0 leaves",
+                        "every one standing as it is, knocked down or thrown in the air too. Only what this screen",
+                        "shows. A body drawn by an ES prefab is not touched: its Hit Reaction component says.",
+                        "A pack leaves single mobs out with the entity type tag es:no_hit_tilt.")
+                .defineInRange("vanillaHitTilt", 1.0, 0.0, 1.5);
+        builder.pop();
         SPEC = builder.build();
     }
 
@@ -211,6 +221,20 @@ public final class ESClientConfig {
         } catch (IllegalStateException | NullPointerException ignored) {
             return 4f;
         }
+    }
+
+    /** How far a body Minecraft draws leans when it is hit or staggered, 1 as made; 0 for never tilting one. */
+    public static float vanillaHitTilt() {
+        try {
+            return VANILLA_HIT_TILT.get().floatValue();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return 1f; // not loaded yet
+        }
+    }
+
+    /** Sets {@link #vanillaHitTilt} for this session, as editing the file would: a scenario's switch. */
+    public static void setVanillaHitTilt(double strength) {
+        VANILLA_HIT_TILT.set(strength);
     }
 
     /** Whether a prefab arriving here has what it uses later loaded in the background (doc 66 §5.3). */
