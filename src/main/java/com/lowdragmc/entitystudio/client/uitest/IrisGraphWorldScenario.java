@@ -316,6 +316,8 @@ public class IrisGraphWorldScenario implements UIScenario {
             String shown = SHOWN.get(i);
             Vector3f color = expected(ctx.mc().level, shown);
             MaterialData reference = IrisGraphSurfaceScenario.unlit(color.x, color.y, color.z);
+            // one that blends the pack does not draw as well, as it does not the graph: its bloom is then the same
+            MaterialData unlit = reference.withBlend(com.lowdragmc.entitystudio.core.material.BlendMode.TRANSLUCENT);
             MaterialData graph = MaterialData.defaultMaterial("").withShader(GRAPH + shown);
             sphere(ctx, root, sphere, shown, at(i, true), graphs ? graph : reference.withShader(BuiltinShaders.LIT_ID));
             sphere(
@@ -324,7 +326,7 @@ public class IrisGraphWorldScenario implements UIScenario {
                     sphere,
                     shown + UNLIT,
                     at(i, false),
-                    graphs ? graph.withShader(GRAPH + shown + UNLIT) : reference);
+                    graphs ? graph.withShader(GRAPH + shown + UNLIT) : unlit);
         }
         var player = ctx.mc().player;
         ctx.put(

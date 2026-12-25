@@ -196,45 +196,52 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
     }
 
     /**
-     * Half way out a rim light hardly glows, so it is as light there as in the middle, where it does not at all. A glow
-     * that replaced what is under it rather than adding to it would show as a black ring.
+     * Half way out a rim light hardly glows, so it is as light there as in the middle, where it does not at all; and so
+     * is the rim itself, or lighter, but on a white body in a pack that has it glow instead of being white. A glow that
+     * replaced what is under it rather than adding to it would show as a black ring.
      */
     private static boolean glowAdds(TestContext ctx, String when) {
         int[] drawn = ctx.get(DRAWN);
-        boolean[] all = new boolean[drawn.length];
-        Arrays.fill(all, true);
         Vec3 origin = ctx.<PrefabInstance>get(PLACED).root().levelPosition(1f);
         boolean adds = true;
-        for (int row = 0; row < 2; row++) {
-            Vec3 centre = origin.add(new Vec3(at(COLUMNS.indexOf(RIM_LIGHT), row)));
-            boolean[] half = PackScenes.within(ctx, all, centre, RADIUS * 0.4);
-            boolean[] ring = PackScenes.within(ctx, all, centre, RADIUS * 0.55);
-            for (int i = 0; i < ring.length; i++) {
-                ring[i] &= !half[i];
-            }
-            double middle = PackScenes.luminance(drawn, PackScenes.within(ctx, all, centre, RADIUS * 0.15));
-            double around = PackScenes.luminance(drawn, ring);
+        for (String body : List.of("before the sky", "before the wall", "on white")) {
+            boolean white = body.equals("on white");
+            int row = body.equals("before the sky") ? 0 : 1;
+            Vec3 centre = origin.add(new Vec3(white ? WHITE_AT : at(COLUMNS.indexOf(RIM_LIGHT), row)));
+            double middle = PackScenes.luminance(drawn, ring(ctx, drawn.length, centre, 0, 0.15));
+            double half = PackScenes.luminance(drawn, ring(ctx, drawn.length, centre, 0.4, 0.55));
+            double rim = PackScenes.luminance(drawn, ring(ctx, drawn.length, centre, 0.6, 0.75));
             // at night next to nothing is lit
-            boolean ok = middle < 12 || around > middle * 0.85;
+            boolean ok = middle < 12 || half > middle * 0.85 && rim > middle * (white ? 0.6 : 0.85);
             ctx.log(String.format(
-                    "%s, rim light before the %s: %.1f half way out, %.1f in the middle%s",
-                    when, row == 0 ? "sky" : "wall", around, middle, ok ? "" : ", BLACKED OUT"));
+                    "%s, rim light %s: %.1f in the middle, %.1f half way out, %.1f at the rim%s",
+                    when, body, middle, half, rim, ok ? "" : ", BLACKED OUT"));
             adds &= ok;
         }
         return adds;
     }
 
+    /** What is between two shares of a sphere's radius, which are a quarter more on the screen. */
+    private static boolean[] ring(TestContext ctx, int pixels, Vec3 centre, double from, double to) {
+        boolean[] all = new boolean[pixels];
+        Arrays.fill(all, true);
+        boolean[] ring = PackScenes.within(ctx, all, centre, RADIUS * to);
+        if (from > 0) {
+            boolean[] inside = PackScenes.within(ctx, all, centre, RADIUS * from);
+            for (int i = 0; i < ring.length; i++) {
+                ring[i] &= !inside[i];
+            }
+        }
+        return ring;
+    }
+
     /** The rim of the white one glows in the rim light's colour, not in the body's. */
     private static boolean glowKeepsItsColor(TestContext ctx) {
         int[] drawn = ctx.get(DRAWN);
-        boolean[] all = new boolean[drawn.length];
-        Arrays.fill(all, true);
         Vec3 centre = ctx.<PrefabInstance>get(PLACED).root().levelPosition(1f).add(new Vec3(WHITE_AT));
-        boolean[] ring = PackScenes.within(ctx, all, centre, RADIUS * 0.75);
-        boolean[] inside = PackScenes.within(ctx, all, centre, RADIUS * 0.6);
+        boolean[] ring = ring(ctx, drawn.length, centre, 0.6, 0.75);
         double blueOverRed = 0;
         for (int i = 0; i < ring.length; i++) {
-            ring[i] &= !inside[i];
             if (ring[i]) {
                 blueOverRed += PackScenes.blue(drawn[i]) - PackScenes.red(drawn[i]);
             }
