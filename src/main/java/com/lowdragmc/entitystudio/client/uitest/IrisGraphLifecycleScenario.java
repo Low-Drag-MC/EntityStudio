@@ -168,6 +168,8 @@ public class IrisGraphLifecycleScenario implements UIScenario {
                     ctx.log(watched());
                     return lateFrames > 0;
                 })
+                .timeoutMs(30_000)
+                .waitUntil("the light on it at rest", ctx -> atRest(ctx))
                 .step("how it looks, and the programs there are", ctx -> {
                     ctx.put(BASE, mean(ctx));
                     remember(ctx);
