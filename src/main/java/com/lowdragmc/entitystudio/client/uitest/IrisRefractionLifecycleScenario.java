@@ -14,6 +14,8 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.irisshaders.iris.Iris;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -21,6 +23,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -153,20 +156,37 @@ public class IrisRefractionLifecycleScenario implements UIScenario {
 
     /** Off to a dimension, which a pack draws with other programs and in other buffers. */
     private static void there(ScenarioBuilder s, String where, ResourceKey<Level> dimension) {
-        // what is new there is made as the lamps are put into it
         s.timeoutMs(60_000)
                 .server("off, " + where, sc -> {
                     lampsInTheNether(sc, false);
                     travel(sc.player(), dimension, sc.get(HOME));
-                    lampsInTheNether(sc, dimension == Level.NETHER);
                 })
                 .timeoutMs(60_000)
                 .waitUntil(
                         "arrived, " + where,
-                        ctx -> ctx.mc().level != null && ctx.mc().level.dimension() == dimension)
+                        ctx -> ctx.mc().level != null
+                                && ctx.mc().level.dimension() == dimension
+                                && acrossTheWall(ctx).allMatch(ctx.mc().level::isLoaded))
+                // of lamps put into a chunk before it is sent, no light may ever arrive
+                .server("the lamps, " + where, sc -> lampsInTheNether(sc, dimension == Level.NETHER))
+                .timeoutMs(60_000)
+                .waitUntil(
+                        "the wall in light, " + where,
+                        ctx -> dimension != Level.NETHER
+                                || acrossTheWall(ctx)
+                                        .allMatch(at -> ctx.mc().level.getBrightness(LightLayer.BLOCK, at) == 15))
                 .settleMs(3000)
                 .step("the same " + where, IrisRefractionLifecycleScenario::place);
         around(s, where);
+    }
+
+    private static Stream<BlockPos> acrossTheWall(TestContext ctx) {
+        BlockPos wall = wall(ctx.requirePlayer().blockPosition());
+        return IntStream.rangeClosed(-6, 6).mapToObj(wall::east);
+    }
+
+    private static BlockPos wall(BlockPos eye) {
+        return eye.south((int) RefractionScenes.WALL_AT - 1);
     }
 
     private static void place(TestContext ctx) {
@@ -203,7 +223,7 @@ public class IrisRefractionLifecycleScenario implements UIScenario {
         }
         sc.put(LIT, lit);
         BlockPos eye = BlockPos.containing(overTheRoof(home));
-        BlockPos wall = eye.south((int) RefractionScenes.WALL_AT - 1);
+        BlockPos wall = wall(eye);
         var nether = sc.server().getLevel(Level.NETHER);
         fill(nether, wall.offset(-6, -3, 0), wall.offset(6, 6, 0), lit ? Blocks.LIGHT : Blocks.AIR);
         // some packs trace the light, and find only lamps that can be seen

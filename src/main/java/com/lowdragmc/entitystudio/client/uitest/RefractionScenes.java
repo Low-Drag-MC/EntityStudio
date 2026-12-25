@@ -423,9 +423,9 @@ final class RefractionScenes {
      */
     record Strength(double times, double likeness, double still) {
 
-        boolean right(double within) {
-            // a pack that burns some of it out leaves less of a likeness, but none at all to any other bend
-            return likeness > 0.4 && likeness > still + 0.2 && Math.abs(times - 1) <= within;
+        /** @param alike at the least: a pack that burns some of it out leaves less, but none at all to any other bend */
+        boolean right(double within, double alike) {
+            return likeness > alike && likeness > still + alike / 2 && Math.abs(times - 1) <= within;
         }
 
         @Override
@@ -602,6 +602,12 @@ final class RefractionScenes {
      * @param ballWithin the share a ball may be off
      */
     static boolean eachMoved(TestContext ctx, int[] before, int[] now, double within, double ballWithin) {
+        return eachMoved(ctx, before, now, within, ballWithin, 0.4);
+    }
+
+    /** @param ballAlike how much of what is behind a ball is to be made out in it at the least, of 1 */
+    static boolean eachMoved(
+            TestContext ctx, int[] before, int[] now, double within, double ballWithin, double ballAlike) {
         Lens lens = Lens.of(ctx);
         boolean all = true;
         for (Map.Entry<String, Flat> entry : FLAT.entrySet()) {
@@ -623,7 +629,7 @@ final class RefractionScenes {
         }
         for (Map.Entry<String, Vector3f> ball : BALLS.entrySet()) {
             Strength strength = strength(before, now, lens, ball.getValue(), ballRadius(ball.getKey()), IOR);
-            boolean is = strength.right(ballWithin);
+            boolean is = strength.right(ballWithin, ballAlike);
             ctx.log(String.format(Locale.ROOT, "%s %-8s %s", is ? "  " : "! ", ball.getKey(), strength));
             all &= is;
         }

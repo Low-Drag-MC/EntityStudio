@@ -211,7 +211,7 @@ public class RefractionEditorScenario implements UIScenario {
                 shift,
                 right,
                 strength));
-        return shift.is(right, 0, 1) && strength.right(0.05);
+        return shift.is(right, 0, 1) && strength.right(0.05, 0.4);
     }
 
     private static boolean panelsStay(TestContext ctx) {

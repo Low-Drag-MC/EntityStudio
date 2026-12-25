@@ -14,10 +14,12 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.compat.iris.IrisCompat;
+import net.irisshaders.iris.Iris;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 
 /**
  * <b>What is seen through a surface that refracts is moved under every pack</b>: the picture is bent once the pack is
@@ -185,7 +187,10 @@ public class IrisRefractionScenario implements UIScenario {
     }
 
     private static boolean eachMoved(TestContext ctx) {
-        return RefractionScenes.eachMoved(ctx, ctx.get(BARE), EsUiTest.screenSnapshot(), WITHIN, 0.1);
+        // RRe36 shows what is drawn into its picture far too bright in the Nether
+        boolean fades = OfIris.packName().startsWith("RRe36") && ctx.mc().level.dimension() == Level.NETHER;
+        return RefractionScenes.eachMoved(
+                ctx, ctx.get(BARE), EsUiTest.screenSnapshot(), WITHIN, 0.1, fades ? 0.15 : 0.4);
     }
 
     private static GameRules.BooleanValue daylight(ServerContext sc) {
@@ -197,6 +202,11 @@ public class IrisRefractionScenario implements UIScenario {
 
         private static int pending() {
             return PackVariants.pending();
+        }
+
+        /** Not the pack but why there is none, without one. */
+        private static String packName() {
+            return Iris.getCurrentPackName();
         }
     }
 }
