@@ -113,12 +113,13 @@ public final class PrefabRenderWalk {
     }
 
     /**
-     * Whether anything in this tree is drawn in {@code pass}: an enabled renderer set to be drawn there, on an enabled,
-     * visible object. What decides whether a first-person pass is worth running at all — most bodies show nothing from
-     * inside, and those cost this walk and no more.
+     * Whether anything in this tree is drawn in {@code pass}: an enabled renderer set to be drawn there, on an enabled
+     * object. What decides whether a first-person pass is worth running at all — most bodies show nothing from inside,
+     * and those cost this walk and no more. One that is hidden ({@link ESObject#setVisible}) counts: what shows it again
+     * may be a component that only runs while the body is drawn.
      */
     public static boolean anyIn(ESObject object, PerspectivePass pass) {
-        if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
+        if (!object.isEnabled() || !object.hasComponentsInSubtree()) {
             return false;
         }
         List<ESComponent> components = object.components();

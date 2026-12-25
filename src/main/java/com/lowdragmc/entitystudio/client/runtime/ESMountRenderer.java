@@ -307,9 +307,9 @@ public final class ESMountRenderer {
     }
 
     /**
-     * Whether any mount the loop above would draw has something to draw in {@code pass}: what decides whether the
-     * body looked out of is drawn in first person at all ({@link FirstPersonBody}). Most bodies show nothing from
-     * inside, and they cost this walk and no more.
+     * Whether any mount the loop above would draw has a renderer set to be drawn in {@code pass}, hidden or not: what
+     * decides whether the body looked out of is drawn in first person at all ({@link FirstPersonBody}). Most bodies
+     * show nothing from inside, and they cost this walk and no more.
      */
     public static boolean drawsAnyIn(IESEntity studio, PerspectivePass pass) {
         ESEntityRuntime handle = ESEntityRuntime.of(studio.esSelf());

@@ -178,6 +178,13 @@ public class FirstPersonScenario implements UIScenario {
             g.check("it is drawn, so it animates", ctx -> runtime(ctx).drawnRecently());
             g.check("the body below the eyes is in the picture", ctx -> moved(ctx, HIDDEN_DOWN) > SEEN);
             g.screenshot("fp_01_world_down");
+            g.step(
+                    "hide the mesh, as an invisible player's is",
+                    ctx -> mesh(ctx).owner().setVisible(false));
+            g.settleMs(400)
+                    .check("the body still runs, or nothing on it could show the mesh again", ctx -> runtime(ctx)
+                            .drawnRecently())
+                    .step("show it again", ctx -> mesh(ctx).owner().setVisible(true));
         });
 
         s.group("First-person layer: the body over everything, at its own field of view", g -> {
