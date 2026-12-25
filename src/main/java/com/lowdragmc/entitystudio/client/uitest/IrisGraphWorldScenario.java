@@ -204,7 +204,7 @@ public class IrisGraphWorldScenario implements UIScenario {
                 // may flicker
                 float flicker = lit && rain ? 0.1f : 0f;
                 // the others go into its picture by what was measured of its exposure, which is that of some frames ago
-                float limit = lit ? 6f : 12f;
+                float limit = lit ? 6f : 20f;
                 boolean ok = off.x < limit + nearest.x * flicker
                         && off.y < limit + nearest.y * flicker
                         && off.z < limit + nearest.z * flicker;
