@@ -32,6 +32,9 @@ import org.joml.Vector3f;
  * starts, finds what the player is looking at; the aim is then redrawn from the start towards that point. So the range
  * is measured from the caster, not from the camera, and a third-person camera still puts the target under the
  * crosshair.
+ *
+ * <p>Not Unreal's: the camera's ray is followed from beside the caster on. Unreal follows it from the camera, so
+ * somebody standing between a shoulder camera and the caster takes the aim, and it lands behind the caster's back.
  */
 public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
 
@@ -208,8 +211,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
 
     /**
      * Where the aim goes — Unreal's {@code AimWithPlayerController}: along the view the player sees the crosshair in
-     * ({@link PlayerViewPoints}) — a shoulder camera's, in third person — to what lies under it, then from
-     * {@code traceStart} to that.
+     * ({@link PlayerViewPoints}) — a shoulder camera's, in third person — to what lies under it past the caster, then
+     * from {@code traceStart} to that.
      *
      * <p>With no player steering the body, Unreal {@code check}s and crashes (doc 41 §17.10.4 #4); ours aims along the
      * body's own look instead, which is what "the controller's view" is for a body nobody controls.
@@ -225,7 +228,9 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
         if (clipped != null) {
             viewEnd = clipped;
         }
-        HitResult hit = lineTraceWithFilter(source.level(), viewStart, viewEnd, source);
+        double beside = source.getEyePosition().subtract(viewStart).dot(viewDir);
+        Vec3 from = viewStart.add(viewDir.scale(Mth.clamp(beside, 0, viewStart.distanceTo(viewEnd))));
+        HitResult hit = lineTraceWithFilter(source.level(), from, viewEnd, source);
         boolean useTraceResult = hit.blocking() && traceStart.distanceToSqr(hit.location()) <= maxRange * maxRange;
         Vec3 adjustedEnd = useTraceResult ? hit.location() : viewEnd;
         Vec3 adjustedAimDir = adjustedEnd.subtract(traceStart);

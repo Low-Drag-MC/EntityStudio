@@ -812,6 +812,27 @@ public final class TargetActorGameTest {
                     "⭐ traced from where the aim starts, not from the camera",
                     aimed.traceStart().distanceTo(eye) < 1e-6);
 
+            Sheep behind = sheep(helper, new BlockPos(2, 2, 0));
+            try {
+                controller.setClientCamera(
+                        new PlayerViewPoints.LocalCamera(new Vector3f(-1f, 0f, -1.48f), new Vector3f(0f, 0f, 1f)));
+                assertTrue(
+                        helper,
+                        "the other is under the crosshair first, behind the caster: " + behind.getBoundingBox(),
+                        behind.getBoundingBox()
+                                .clip(PlayerViewPoints.of(pig).origin(), eye.add(-1, 0, 0))
+                                .isPresent());
+                f.run().callCustomScriptEvent("aim", null);
+                HitResult past = VALID.get(VALID.size() - 1).hitResult(0);
+                assertTrue(
+                        helper,
+                        "⭐ who stands between the camera and the caster does not take the aim — "
+                                + (past == null ? null : past.entity() + " towards " + past.traceEnd()),
+                        past != null && past.entity() == sheep);
+            } finally {
+                behind.discard();
+            }
+
             controller.setClientCamera(null);
             assertTrue(
                     helper,
