@@ -192,6 +192,13 @@ public final class IrisCompat {
         BRIDGE.unlockDepthColorIfLocked();
     }
 
+    /** Before our own programs blend: see Photon's, for a pack may have left another blend function set. */
+    public static void settleBlendFunc() {
+        if (isUsingShaderPack()) {
+            com.lowdragmc.photon.client.compat.iris.IrisCompat.settleBlendFunc();
+        }
+    }
+
     /// Degradations
 
     /** Records something the pack wanted that we approximate; logged the first time per pack. */

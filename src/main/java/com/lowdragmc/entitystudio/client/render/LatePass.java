@@ -761,6 +761,7 @@ public final class LatePass {
 
     private static void drawQueued(List<QueuedDraw> queued, int sceneColor, int sceneDepth) {
         SceneTextures.set(sceneColor, sceneDepth);
+        IrisCompat.settleBlendFunc();
         flushing = true;
         try {
             queued.sort(ORDER);
