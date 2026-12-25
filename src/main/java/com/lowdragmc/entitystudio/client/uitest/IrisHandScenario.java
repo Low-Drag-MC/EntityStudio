@@ -257,17 +257,25 @@ public class IrisHandScenario implements UIScenario {
                 .step("the graph", ctx -> show(ctx, WORLD));
         PackScenes.waitUntilStill(s, "the graph looking " + towards)
                 .screenshot("25_world_normal_" + towards.toLowerCase(Locale.ROOT))
+                .step("photograph the graph", ctx -> ctx.put(GRAPH, EsUiTest.screenSnapshot()))
+                .step("the colour again", ctx -> show(ctx, towards));
+        PackScenes.waitUntilStill(s, "the colour looking " + towards + " again")
                 .check("a world normal is the world's looking " + towards, ctx -> {
-                    int[] frame = EsUiTest.screenSnapshot();
+                    int[] after = EsUiTest.screenSnapshot();
                     boolean all = true;
                     for (boolean lit : new boolean[] {true, false}) {
-                        Vector3f drawn = block(ctx, frame, lit);
-                        Vector3f expected = block(ctx, ctx.get(REFERENCE), lit);
+                        Vector3f drawn = block(ctx, ctx.get(GRAPH), lit);
+                        // a pack's exposure may still move, from the one to the other
+                        Vector3f before = block(ctx, ctx.get(REFERENCE), lit);
+                        Vector3f later = block(ctx, after, lit);
                         ctx.log("looking " + towards + (lit ? ", lit" : ", unlit") + ": drawn " + drawn + ", expected "
-                                + expected);
-                        Vector3f off = new Vector3f(drawn).sub(expected).absolute();
-                        // a normal of another space is off by a hundred, a pack's exposure that still moves by twenty
-                        all &= Math.max(off.x, Math.max(off.y, off.z)) < 30f;
+                                + before + ", later " + later);
+                        for (int c = 0; c < 3; c++) {
+                            float least = Math.min(before.get(c), later.get(c)),
+                                    most = Math.max(before.get(c), later.get(c));
+                            // a normal of another space is off by a hundred
+                            all &= drawn.get(c) > least - 15 && drawn.get(c) < most + 15;
+                        }
                     }
                     return all;
                 });
