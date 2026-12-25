@@ -486,7 +486,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         }
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
         boolean climbs = mover != null && mover.hasGameplayTag(MoverTags.IS_CLIMBING, true);
-        BaseState state = baseState(body, dt, vy, horizontal, climbs);
+        // hand over hand sideways too, along what its mover climbs
+        float climb = climbs && Math.abs(vy) < horizontal ? horizontal : vy;
+        BaseState state = baseState(body, dt, vy, horizontal, climbs, climb);
         float pt = FrameTime.partialTicks();
         // as drawn, between ticks: the head, which turns with the camera, is measured from it
         float bodyRot = facing(instance, body, state, dt, pt);
@@ -511,8 +513,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, base, legs.ordinal());
         put(instance, speed, horizontal);
         put(instance, direction, lastDirection);
-        // hand over hand along a wall its mover climbs, as fast as it goes there
-        float climb = climbs && Math.abs(vy) < horizontal ? horizontal : vy;
         put(instance, rate, rate(state, horizontal, climb));
         put(instance, leftHanded, body.getMainArm() == HumanoidArm.LEFT ? 1f : 0f);
 
@@ -612,12 +612,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * their own player alone ({@code ClientboundPlayerAbilitiesPacket}). Another player who may fly, off the ground and
      * out of water, is taken as flying once it has hung in the air for {@link #HOVER_TIME}, until it lands.
      */
-    private boolean flying(Player player, boolean grounded, float vy, float dt) {
+    private boolean flying(Player player, boolean grounded, boolean climbing, float vy, float dt) {
         if (!player.level().isClientSide() || player.isLocalPlayer()) {
             return player.getAbilities().flying;
         }
         boolean mayFly = player.isCreative() || player.isSpectator();
-        if (!mayFly || grounded || player.isInWater() || player.onClimbable() || player.isFallFlying()) {
+        if (!mayFly || grounded || player.isInWater() || climbing || player.isFallFlying()) {
             hovering = 0f;
             seenFlying = false;
             return false;
@@ -648,10 +648,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * @param climbs whether its mover's mode climbs ({@link MoverTags#IS_CLIMBING}): whatever that mode climbs, which
-     *               vanilla knows nothing of, and sideways too
+     * @param climbs whether its mover climbs ({@link MoverTags#IS_CLIMBING}), be it something vanilla does not know as
+     *               climbable
+     * @param climb  how fast it climbs, if it does, blocks a second; negative going down
      */
-    private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal, boolean climbs) {
+    private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal, boolean climbs, float climb) {
         // in every state, so the one after a landing, a ladder, a boat or water knows whether the body is still
         stillTime = horizontal >= STILL_SPEED ? 0f : stillTime + dt;
         boolean grounded = grounded(body);
@@ -691,7 +692,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (body.isFallFlying()) {
             return BaseState.GLIDE;
         }
-        if (!climbs && body instanceof Player player && flying(player, grounded, vy, dt)) {
+        boolean climbing = climbs || body.onClimbable();
+        if (body instanceof Player player && flying(player, grounded, climbing, vy, dt) && !climbs) {
             return BaseState.FLY;
         }
         if (body.isVisuallySwimming()) {
@@ -700,14 +702,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (body.isInWater() && !grounded) {
             return BaseState.SWIM_IDLE;
         }
-        if ((climbs || body.onClimbable()) && !grounded) {
+        if (climbing && !grounded) {
             // held, not falling: off it onto the ground, the body stands rather than lands
-            airTime = climbs ? 0f : airTime;
-            boolean along = climbs && horizontal > CLIMBING_SPEED && Math.abs(vy) < horizontal;
-            if (along || vy > CLIMBING_SPEED) {
+            airTime = 0f;
+            if (climb > CLIMBING_SPEED) {
                 return BaseState.CLIMB_UP;
             }
-            return vy < -CLIMBING_SPEED ? BaseState.CLIMB_DOWN : BaseState.CLIMB_IDLE;
+            return climb < -CLIMBING_SPEED ? BaseState.CLIMB_DOWN : BaseState.CLIMB_IDLE;
         }
         if (!grounded && (jumpTimer > 0f || airTime > FALL_DELAY)) {
             return jumpTimer > 0f ? BaseState.JUMP_START : BaseState.JUMP_AIR;

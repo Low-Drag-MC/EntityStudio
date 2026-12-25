@@ -1075,7 +1075,10 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** On a ladder, off the ground: up at vanilla's 0.1176 a tick it climbs up, down at 0.15 down, still it holds on. */
+    /**
+     * On a ladder, off the ground: up at vanilla's 0.1176 a tick it climbs up, down at 0.15 down, still it holds on.
+     * Down it stands, however long it was on it: it did not fall.
+     */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void onALadderTheBodyClimbsUpOrDownOrHolds(GameTestHelper helper) {
@@ -1090,18 +1093,20 @@ public final class PlayerPrefabGameTest {
             player.setPos(player.getX(), player.getY() + 0.5, player.getZ());
             move(player, instance, 0.0, 0.1176, 0.0);
             assertEq(helper, "going up, it climbs up", CLIMB_UP, lastBase(instance));
-            move(player, instance, 0.0, 0.0, 0.0);
+            ticks(player, instance, 20);
             assertEq(helper, "still, it holds on", CLIMB_IDLE, lastBase(instance));
             move(player, instance, 0.0, -0.15, 0.0);
             assertEq(helper, "going down, it climbs down", CLIMB_DOWN, lastBase(instance));
+            player.setOnGround(true);
+            ticks(player, instance, 1);
+            assertEq(helper, "down, it stands", STAND, lastBase(instance));
         });
         helper.succeed();
     }
 
     /**
-     * Its mover climbing something that is no block of the level, as a mod's climbing mode would: it climbs up, sideways
-     * and down and holds on as on a ladder, and stands once down, with no landing. On a mob: a mock player cannot wear
-     * the mover's mount.
+     * Its mover climbing something that is no block of the level, as a mod's climbing mode would: as on a ladder, and
+     * sideways too. On a mob: a mock player cannot wear the mover's mount.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1126,7 +1131,7 @@ public final class PlayerPrefabGameTest {
             assertEq(helper, "going down, it climbs down", CLIMB_DOWN, lastBase(instance));
             body.setOnGround(true);
             move(body, instance, 0.0, 0.0, 0.0);
-            assertTrue(helper, "down, it does not land as from a fall", lastBase(instance) != JUMP_LAND);
+            assertEq(helper, "down, it stands", STAND, lastBase(instance));
         } finally {
             tree.destroy();
             body.discard();
