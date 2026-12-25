@@ -17,15 +17,20 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * <b>{@code es:unlit} under a shader pack</b> (design doc 85): drawn by our own program after the pack, lit by nothing,
  * so as bright at night as by day where an {@code es:lit} sphere beside it is not; in its own colour, not added onto the
- * sky behind it; casting a shadow all the same; and cut out below one tenth of alpha, as without a pack.
+ * sky behind it; casting a shadow all the same; cut out below one tenth of alpha, as without a pack; and seen through
+ * stained glass, where the pack draws it.
  *
  * <p>Each sphere is measured over the pixels it covers, found by photographing the same frame without it: a pack's
  * exposure and tone curve move everything, the frame without the sphere moves with them.
@@ -78,6 +83,11 @@ public class IrisUnlitScenario implements UIScenario {
         PackScenes.restoreTimeOnTeardown(s);
         ShaderGraphScenario.takeBackWhatWasWritten(s);
         s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
+        s.teardownServer("and the glass", sc -> {
+            if (sc.get(PackScenes.SUBJECT_AT) != null) {
+                glass(sc, false);
+            }
+        });
         PackScenes.requirePack(s);
 
         s.step("author an es:lit white sphere, an es:unlit green one, and one nearly transparent between them", ctx -> {
@@ -179,6 +189,28 @@ public class IrisUnlitScenario implements UIScenario {
                     return day[7] - day[8] < day[3] / 10;
                 }));
 
+        s.server("noon, stained glass before them", sc -> {
+            PackScenes.command(sc, "time set " + DAY);
+            glass(sc, true);
+        });
+        PackScenes.waitUntilStill(s, "both behind the glass");
+        s.step("photograph both", ctx -> ctx.put(BOTH, EsUiTest.screenSnapshot()))
+                .screenshot("unlit_behind_glass");
+        PackScenes.change(s, "take the unlit one away", ctx -> PackScenes.visible(ctx, UNLIT, false))
+                .step("photograph without it", ctx -> ctx.put(NO_UNLIT, EsUiTest.screenSnapshot()));
+        PackScenes.change(s, "bring it back, take the lit one away", ctx -> {
+                    PackScenes.visible(ctx, UNLIT, true);
+                    PackScenes.visible(ctx, LIT, false);
+                })
+                .check("the unlit one is seen through the glass where the lit one is", ctx -> {
+                    int[] both = ctx.get(BOTH);
+                    int lit = PackScenes.count(PackScenes.mask(ctx, both, EsUiTest.screenSnapshot(), LIT, RADIUS));
+                    int unlit = PackScenes.count(PackScenes.mask(ctx, both, ctx.get(NO_UNLIT), UNLIT, RADIUS));
+                    ctx.log("through the glass the unlit one changes " + unlit + " pixels, the lit one " + lit);
+                    return unlit > 1000 || unlit > lit / 2;
+                })
+                .server("no glass", sc -> glass(sc, false));
+
         PackScenes.change(s, "a hologram alone, which writes no depth", ctx -> {
                     PackScenes.visible(ctx, LIT, false);
                     PackScenes.visible(ctx, UNLIT, false);
@@ -195,6 +227,14 @@ public class IrisUnlitScenario implements UIScenario {
                             && IrisDrawCall.shadowDrawsLastFrame() == 0;
                 });
         EsUiTest.clearSubjects(s);
+    }
+
+    /** A pane of it two blocks before the spheres, as wide as the picture there. */
+    private static void glass(ServerContext sc, boolean there) {
+        BlockPos at = BlockPos.containing(sc.<Vec3>get(PackScenes.SUBJECT_AT)).offset(0, 0, -2);
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-8, -4, 0), at.offset(8, 6, 0))) {
+            sc.level().setBlockAndUpdate(pos, (there ? Blocks.WHITE_STAINED_GLASS : Blocks.AIR).defaultBlockState());
+        }
     }
 
     /**

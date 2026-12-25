@@ -193,6 +193,7 @@ public final class ShaderPrograms {
                 BuiltinShaders.UNLIT,
                 ShaderProgram.builder(own("es_unlit"))
                         .pack(ShaderProgram.PackProgram.OWN, null)
+                        .wholeUnderPack()
                         .build());
         register(
                 BuiltinShaders.LIT_DECAL,

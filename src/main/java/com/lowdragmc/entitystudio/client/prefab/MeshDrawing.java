@@ -724,10 +724,11 @@ public final class MeshDrawing {
         if (onTheGpu && !shadowPass) {
             queueRefractions(passes, gpuMesh, section, sectionPalette, sectionSlot, pose, light, instanced, customData);
         }
-        if (onTheGpu
-                && !shadowPass
-                && (LatePass.takes(passes.get(0))
-                        || LatePass.takesOurs() && !IrisDrawCall.takes(skinned, sectionSlot))) {
+        boolean packTakesIt = onTheGpu && (!LatePass.takesOurs() || IrisDrawCall.takes(skinned, sectionSlot));
+        if (packTakesIt && !shadowPass) {
+            passes = withStandIns(passes);
+        }
+        if (onTheGpu && !shadowPass && (!packTakesIt || LatePass.takes(passes.get(0)))) {
             queueLate(
                     passes,
                     gpuMesh,
@@ -1066,6 +1067,37 @@ public final class MeshDrawing {
         return passes.size();
     }
 
+    /**
+     * {@code passes} with what a pack drawing the level draws right under those of ours that have one ({@link
+     * DrawMaterial#standIn}). The same list when none has; none of a section that is all ours, nor over a pass that
+     * waits, over which the pack draws only what it lights.
+     */
+    private static List<DrawMaterial> withStandIns(List<DrawMaterial> passes) {
+        if (!LatePass.takesOurs()
+                || !IrisCompat.drawsLevel()
+                || passes.get(0).standIn() == null && LatePass.takes(passes.get(0))
+                || IrisCompat.unlitShader() == null) {
+            return passes;
+        }
+        int from = firstWaiting(passes);
+        List<DrawMaterial> with = null;
+        for (int p = 0; p < passes.size(); p++) {
+            DrawMaterial pass = passes.get(p);
+            DrawMaterial under = p < from ? pass.standIn() : null;
+            if (under != null && with == null) {
+                with = new ArrayList<>(passes.size() + 1);
+                with.addAll(passes.subList(0, p));
+            }
+            if (under != null) {
+                with.add(under);
+            }
+            if (with != null) {
+                with.add(pass);
+            }
+        }
+        return with == null ? passes : with;
+    }
+
     private static boolean anyCastsShadow(List<DrawMaterial> passes) {
         for (int p = 0; p < passes.size(); p++) {
             if (passes.get(p).castsShadow()) {
@@ -1220,7 +1252,7 @@ public final class MeshDrawing {
                 customData);
         int last = kept.get(kept.size() - 1).order();
         boolean covered = false;
-        boolean overBlended = false;
+        boolean after = false;
         for (int p = 0, k = 0; p < passes.size(); p++) {
             DrawMaterial pass = passes.get(p);
             boolean ours = k == kept.size() || kept.get(k) != pass;
@@ -1235,7 +1267,8 @@ public final class MeshDrawing {
             if (overPack && late.depthTest() == ShaderDescription.DepthTest.EQUAL) {
                 for (int under = 0; under < p; under++) {
                     if (passes.get(under).writesDepthUnderPack()) {
-                        LatePass.queue(body, passes.get(under).depthFor(late.order()), lift, false);
+                        LatePass.queue(body, passes.get(under).depthFor(late.order()), lift, true);
+                        after = true;
                     }
                 }
             }
@@ -1243,19 +1276,20 @@ public final class MeshDrawing {
                 DrawMaterial cover = kept.get(over);
                 if (!cover.blends()) {
                     LatePass.Lift above = LatePass.Lift.hiding(last, cover.order());
-                    LatePass.queue(body, cover.depthFor(late.order()), above, false);
+                    LatePass.queue(body, cover.depthFor(late.order()), above, true);
+                    after = true;
                 }
             }
             covered = true; // the rest of what they go over too, all of it farther from the camera than their depth
-            LatePass.queue(body, late, lift, overBlended);
-            overBlended |= !late.depthWrite();
+            LatePass.queue(body, late, lift, after || overPack && late.blends());
+            after |= overPack || !late.depthWrite();
             for (int over = k;
                     overPack && !late.blends() && late.writesDepthUnderPack() && over < kept.size();
                     over++) {
                 DrawMaterial blended = kept.get(over);
                 if (blended.blends()) {
                     boolean glowsApart = lateGlow(blended, passes.indexOf(blended) >= from) != null;
-                    LatePass.queue(body, blended.onDepthUnder(glowsApart), lift, false);
+                    LatePass.queue(body, blended.onDepthUnder(glowsApart), lift, true);
                 }
             }
         }

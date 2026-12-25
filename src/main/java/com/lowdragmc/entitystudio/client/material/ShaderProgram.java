@@ -235,8 +235,8 @@ public final class ShaderProgram {
     }
 
     /**
-     * Whether a pack's program loses nothing of this shader: all it does is its main texture × tint, lit as
-     * an entity, so drawing it with the pack's entity program is not a degradation worth telling anyone.
+     * Whether a pack's program loses nothing of this shader: all it does is its main texture × tint, lit as an entity or
+     * not at all, so drawing it with the pack's program for that is not a degradation worth telling anyone.
      */
     public boolean wholeUnderPack() {
         return wholeUnderPack;
@@ -268,8 +268,9 @@ public final class ShaderProgram {
         GLINT,
         /**
          * None of the pack's: our own program, drawn after the pack has lit the frame into a target laid over it, its
-         * depth tested and written against the pack's (doc 77 §3.4), so not seen through the pack's water and glass. Its
-         * shadow is the pack's shadow program's.
+         * depth tested and written against the pack's (doc 77 §3.4), so not seen through the pack's water and glass, but
+         * for one that does not blend and is {@linkplain #wholeUnderPack() whole} under a pack: there it is seen as
+         * {@link #UNLIT} draws it. Its shadow is the pack's shadow program's.
          */
         OWN,
         /**

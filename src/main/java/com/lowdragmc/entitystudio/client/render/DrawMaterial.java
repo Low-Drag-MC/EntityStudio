@@ -194,6 +194,9 @@ public final class DrawMaterial {
     @Nullable
     private DrawMaterial onDepth;
 
+    @Nullable
+    private DrawMaterial standIn;
+
     private final boolean refracts;
     private final boolean refractionPass;
 
@@ -515,6 +518,28 @@ public final class DrawMaterial {
             case ENTITIES -> waitsUnderPack() && IrisCompat.waitingEntityShader() == null;
             case UNLIT, GLINT -> false;
         };
+    }
+
+    /**
+     * What the pack draws right under this pass, which is {@linkplain #ownUnderPack ours} and goes over its picture: the
+     * same with its program for what glows. Behind its water and glass, where ours is hidden, that is what is seen, and
+     * its reflections and its blur by distance find the object there. Null for one that blends, which would show twice,
+     * and for one that program {@linkplain ShaderProgram#wholeUnderPack cannot stand in for}.
+     */
+    @Nullable
+    public DrawMaterial standIn() {
+        if (packKind != ShaderProgram.PackProgram.OWN
+                || !program.wholeUnderPack()
+                || blends()
+                || !writesDepthUnderPack()) {
+            return null;
+        }
+        if (standIn == null) {
+            Derived made = new Derived(this);
+            made.packKind = ShaderProgram.PackProgram.UNLIT;
+            standIn = new DrawMaterial(made);
+        }
+        return standIn;
     }
 
     /**

@@ -92,7 +92,7 @@ public final class LatePass {
 
         /** Whether that depth is one nothing under it has left already. */
         boolean leavesDepth() {
-            return writesDepth() && material.depthTest() != ShaderDescription.DepthTest.EQUAL;
+            return writesDepth() && !lift.any() && material.depthTest() != ShaderDescription.DepthTest.EQUAL;
         }
 
         /** The depth of its pass alone, in its place. */
@@ -162,6 +162,13 @@ public final class LatePass {
     private static final int OWN_STEP = 4;
 
     /**
+     * How much nearer again, in clip space, all is drawn that goes over what the pack drew: a pack can draw what glows,
+     * which stands in for ours ({@link DrawMaterial#standIn}), nearer than the rest by half as much, that way. A
+     * centimetre at fifty blocks.
+     */
+    private static final float PAST_GLOWING = 2e-5f;
+
+    /**
      * How far a pass is pulled over those of its section the pack drew: a polygon offset.
      *
      * @param pixels as far as the surface comes nearer over that many: a pack that smooths its edges over the frames
@@ -192,11 +199,16 @@ public final class LatePass {
         boolean any() {
             return units > 0;
         }
+
+        /** Whether it is over what a pack drew, not over a pass of ours alone. */
+        boolean overPack() {
+            return pixels > 0;
+        }
     }
 
     /**
-     * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in pass
-     * order. Those in the hands after all of the level's, in front of which they are.
+     * Depth writers with nothing of their section under them here first, then the rest of ours over the pack's, then
+     * what blends over both; each in pass order. Those in the hands after all of the level's, in front of which they are.
      */
     private static final int WRITE_DEPTH = 0;
 
@@ -234,6 +246,9 @@ public final class LatePass {
 
     private static boolean flushing;
     private static Lift lift = Lift.NONE;
+    /** The projection to put back once nothing over the pack's is drawn any more, or null. */
+    @Nullable
+    private static Matrix4f unlifted;
     /** What the flush draws into: the main target, or a layer that goes over a pack's picture. */
     private static int framebuffer;
     /** That layer, or null. */
@@ -318,15 +333,15 @@ public final class LatePass {
     /**
      * Queues a pass to draw late.
      *
-     * @param overBlended whether one of the section's under it, drawn here as well, writes no depth: it goes after that
-     *                    one, which would be drawn over it
+     * @param after whether it goes after another of its section drawn here: one under it that writes no depth and would
+     *              be drawn over it, or a depth it is to be tested against; for a depth itself, true
      */
-    public static void queue(Body body, DrawMaterial material, Lift lift, boolean overBlended) {
-        queue(body, material, lift, overBlended, LateUnderPack.waits(material));
+    public static void queue(Body body, DrawMaterial material, Lift lift, boolean after) {
+        queue(body, material, lift, after, LateUnderPack.waits(material));
     }
 
-    private static void queue(Body body, DrawMaterial material, Lift lift, boolean overBlended, boolean waits) {
-        int phase = lift.any() ? OVER_PACK : material.depthWrite() && !overBlended ? WRITE_DEPTH : BLEND;
+    private static void queue(Body body, DrawMaterial material, Lift lift, boolean after, boolean waits) {
+        int phase = material.depthWrite() && !after ? WRITE_DEPTH : lift.any() ? OVER_PACK : BLEND;
         QUEUE.add(queued(body, material, lift, phase, waits));
     }
 
@@ -747,18 +762,36 @@ public final class LatePass {
             for (int phase = 0; phase < 2 * PHASES; phase++) {
                 drawPhase(queued, phase);
                 if (lift.any()) {
-                    lift = Lift.NONE;
-                    RenderSystem.polygonOffset(0f, 0f);
-                    RenderSystem.disablePolygonOffset();
+                    lift(Lift.NONE);
                 }
             }
         } finally {
             flushing = false;
-            lift = Lift.NONE;
-            RenderSystem.polygonOffset(0f, 0f);
-            RenderSystem.disablePolygonOffset();
+            lift(Lift.NONE);
             SceneTextures.clear();
             queued.clear();
+        }
+    }
+
+    /** The polygon offset itself is {@link #afterApply}'s to set, of each draw. */
+    private static void lift(Lift now) {
+        lift = now;
+        if (now.any()) {
+            RenderSystem.enablePolygonOffset();
+        } else {
+            RenderSystem.polygonOffset(0f, 0f);
+            RenderSystem.disablePolygonOffset();
+        }
+        if (now.overPack() == (unlifted != null)) {
+            return;
+        }
+        if (now.overPack()) {
+            unlifted = RenderSystem.getProjectionMatrix();
+            Matrix4f nearer = new Matrix4f(unlifted);
+            RenderSystem.setProjectionMatrix(nearer.m32(nearer.m32() - PAST_GLOWING), VertexSorting.DISTANCE_TO_ORIGIN);
+        } else {
+            RenderSystem.setProjectionMatrix(unlifted, VertexSorting.DISTANCE_TO_ORIGIN);
+            unlifted = null;
         }
     }
 
@@ -771,15 +804,14 @@ public final class LatePass {
             if (draw.phase() != phase) {
                 continue;
             }
-            if (draw.lift().any() && (last == null || !draw.goesWith(last))) {
+            if ((draw.lift().any() || lift.any()) && (last == null || !draw.goesWith(last))) {
                 if (batched > 0) {
                     flushBatched();
                     batched = 0;
                 }
-                lift = draw.lift();
-                RenderSystem.enablePolygonOffset(); // how far, afterApply says
-                last = draw;
+                lift(draw.lift());
             }
+            last = draw;
             int counted = draw.material().isDepthOnly() ? 0 : 1;
             if (canBatch && draw.instanced()) {
                 InstanceBatcher.enqueue(
