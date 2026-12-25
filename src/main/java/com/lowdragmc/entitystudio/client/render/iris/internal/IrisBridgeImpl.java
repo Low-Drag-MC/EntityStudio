@@ -26,6 +26,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.lwjgl.opengl.GL20;
 
 /**
  * The only EntityStudio class, with what it makes and asks in this package ({@link GraphSurfaceProgramsImpl}, {@link
@@ -33,6 +34,10 @@ import org.joml.Quaternionf;
  * {@code IrisCompat}, once, and only when Iris is on the classpath.
  */
 public final class IrisBridgeImpl implements IrisBridge {
+
+    private int alphaProgram = -1;
+    private int alphaGeneration = -1;
+    private int alphaLocation = -1;
 
     @Override
     public boolean isModInstalled() {
@@ -164,8 +169,8 @@ public final class IrisBridgeImpl implements IrisBridge {
     /**
      * {@code ShaderKey.ENTITIES_EYES_TRANS}: the program Iris draws vanilla's {@code eyes} render type with, full-bright,
      * compiled against {@code IrisVertexFormats.ENTITY} as the entity keys are. The {@code _TRANS} key for opaque
-     * materials too: the same program as {@code ENTITIES_EYES}, but cutting out below one tenth as the entity keys do,
-     * where the other cuts only at zero.
+     * materials too: the same program as {@code ENTITIES_EYES}, but cutting out below one tenth unless the pack's
+     * properties say otherwise, as the entity keys do, where the other cuts only at zero.
      */
     @Override
     @Nullable
@@ -191,6 +196,35 @@ public final class IrisBridgeImpl implements IrisBridge {
     @Override
     public void releaseProgramBlend() {
         BlendModeStorage.restoreBlend();
+    }
+
+    @Override
+    public void cutOutBelow(ShaderInstance applied, float alpha) {
+        if (applied.getUniform("ColorModulator") != null) {
+            // Iris keeps what is greater than its reference, our programs what is no less than theirs
+            setAlphaReference(applied, alpha - 1e-4f);
+        }
+    }
+
+    @Override
+    public void cutOutAsBefore(ShaderInstance applied) {
+        if (applied.getUniform("ColorModulator") != null) {
+            // Iris sends a value only when it is another than the last it sent
+            setAlphaReference(applied, CapturedRenderingState.INSTANCE.getCurrentAlphaTest());
+        }
+    }
+
+    /** The uniform Iris gives every program it adds an alpha test to; a pack that turned the test off has none. */
+    private void setAlphaReference(ShaderInstance applied, float reference) {
+        int generation = pipelineGeneration();
+        if (alphaProgram != applied.getId() || alphaGeneration != generation) {
+            alphaProgram = applied.getId();
+            alphaGeneration = generation;
+            alphaLocation = GL20.glGetUniformLocation(alphaProgram, "iris_currentAlphaTest");
+        }
+        if (alphaLocation >= 0) {
+            GL20.glUniform1f(alphaLocation, reference);
+        }
     }
 
     /** The key Iris's own {@code iris$overrideGlintShader} returns for every vanilla glint render type. */

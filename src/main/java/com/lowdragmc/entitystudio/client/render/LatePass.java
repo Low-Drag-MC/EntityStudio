@@ -90,9 +90,14 @@ public final class LatePass {
             return phase % PHASES == WRITE_DEPTH;
         }
 
-        /** Whether that depth is one nothing under it has left already. */
+        /**
+         * Whether that depth is one nothing under it is sure to have left: a pack's program for what glows may leave out
+         * what is nearly black.
+         */
         boolean leavesDepth() {
-            return writesDepth() && !lift.any() && material.depthTest() != ShaderDescription.DepthTest.EQUAL;
+            return writesDepth()
+                    && (!lift.any() || material.standIn() != null)
+                    && material.depthTest() != ShaderDescription.DepthTest.EQUAL;
         }
 
         /** The depth of its pass alone, in its place. */

@@ -162,6 +162,16 @@ public final class IrisCompat {
         BRIDGE.releaseProgramBlend();
     }
 
+    /** See {@link IrisBridge#cutOutBelow}. */
+    public static void cutOutBelow(ShaderInstance applied, float alpha) {
+        BRIDGE.cutOutBelow(applied, alpha);
+    }
+
+    /** See {@link IrisBridge#cutOutAsBefore}. */
+    public static void cutOutAsBefore(ShaderInstance applied) {
+        BRIDGE.cutOutAsBefore(applied);
+    }
+
     @Nullable
     public static ShaderInstance glintShader() {
         return BRIDGE.glintShader();

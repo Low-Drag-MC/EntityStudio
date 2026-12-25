@@ -173,6 +173,14 @@ public class IrisSceneColorScenario implements UIScenario {
                     Thing.EFFECT,
                     BEHIND,
                     Seen.NOT),
+            // some packs draw nothing of what glows where it is nearly black
+            new Meeting(
+                    "Dark",
+                    new Vector3f(-ACROSS[0], 0f, AT),
+                    () -> IrisGraphSurfaceScenario.unlit(0.02f, 0.02f, 0.02f),
+                    Thing.EFFECT,
+                    BEHIND,
+                    Seen.NOT),
             // before the wall: a bright sky glows over what has no surface around it
             new Meeting("Opaque", at(1, false, false), PLAIN, Thing.OPAQUE_EFFECT, BEFORE, Seen.WHOLE),
             new Meeting("Opaque", at(0, true, false), PLAIN, Thing.OPAQUE_EFFECT, BEHIND, Seen.NOT),

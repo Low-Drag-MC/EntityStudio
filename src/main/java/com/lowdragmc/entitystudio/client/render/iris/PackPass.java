@@ -105,6 +105,14 @@ record PackPass(
         return material.packKind() == ShaderProgram.PackProgram.UNLIT;
     }
 
+    /**
+     * Whether the pack's program for what glows draws a material here, which keeps its own blend and cut-out. A glow
+     * takes that program's: additive, unless the pack names another.
+     */
+    private boolean standsIn() {
+        return fullBright() && !shadow && !material.isPackGlow();
+    }
+
     /** What the graph's surface reads of the draw, or null for a program of the pack's own. */
     @Nullable
     GraphSurfaceUniforms surface() {
@@ -167,9 +175,9 @@ record PackPass(
             colorModulator.set(material.r(), material.g(), material.b(), material.a());
         }
         shader.apply();
-        if (fullBright() && !shadow && !material.isPackGlow()) {
-            // a glow keeps the pack's blend for glowing eyes, additive unless the pack names another
+        if (standsIn()) {
             IrisCompat.releaseProgramBlend();
+            IrisCompat.cutOutBelow(shader, material.cutoff());
         }
         IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
     }
@@ -177,6 +185,9 @@ record PackPass(
     void end() {
         Minecraft minecraft = Minecraft.getInstance();
         IrisPbrBindings.restore();
+        if (standsIn()) {
+            IrisCompat.cutOutAsBefore(shader);
+        }
         shader.clear();
         if (spriteMatrix()) {
             RenderSystem.resetTextureMatrix();

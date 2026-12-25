@@ -21,7 +21,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -70,27 +72,39 @@ final class PackScenes {
         });
     }
 
-    /**
-     * Keeps the pack's entity program for {@link #entityProgramReads}. The pack hands its programs out only while it
-     * draws the level, so a step between frames cannot ask for it.
-     */
+    /** Keeps the pack's entity program for {@link #entityProgramReads}. */
     static void captureEntityProgram(ScenarioBuilder s) {
-        int[] program = new int[1];
+        captureProgram(
+                s,
+                "entity program",
+                () -> IrisCompat.entityShader(false),
+                (ctx, program) -> ctx.put(ENTITY_PROGRAM, program.getId()));
+    }
+
+    /**
+     * Asks for one of the pack's programs and hands it to {@code keep}. The pack hands them out only while it draws the
+     * level, so a step between frames cannot ask.
+     */
+    static void captureProgram(
+            ScenarioBuilder s,
+            String what,
+            Supplier<ShaderInstance> ask,
+            BiConsumer<TestContext, ShaderInstance> keep) {
+        ShaderInstance[] program = new ShaderInstance[1];
         Consumer<RenderLevelStageEvent> listener = event -> {
-            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && program[0] == 0) {
-                ShaderInstance entity = IrisCompat.entityShader(false);
-                program[0] = entity == null ? 0 : entity.getId();
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && program[0] == null) {
+                program[0] = ask.get();
             }
         };
-        s.teardown("stop listening for the pack's program", ctx -> NeoForge.EVENT_BUS.unregister(listener));
+        s.teardown("stop listening for the pack's " + what, ctx -> NeoForge.EVENT_BUS.unregister(listener));
         s.step(
-                        "listen for the pack's entity program",
+                        "listen for the pack's " + what,
                         ctx -> NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, listener))
                 .timeoutMs(5_000)
-                .waitUntil("a frame of the pack's names it", ctx -> program[0] != 0)
+                .waitUntil("a frame of the pack's names it", ctx -> program[0] != null)
                 .step("keep it", ctx -> {
                     NeoForge.EVENT_BUS.unregister(listener);
-                    ctx.put(ENTITY_PROGRAM, program[0]);
+                    keep.accept(ctx, program[0]);
                 });
     }
 

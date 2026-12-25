@@ -204,6 +204,18 @@ public interface IrisBridge {
     default void releaseProgramBlend() {}
 
     /**
+     * Has the pack's program just applied discard below {@code alpha}, 0 for nothing, in the place of the limit Iris
+     * gave it: a tenth, or what the pack's own properties say. {@link #cutOutAsBefore} once the draws are done.
+     *
+     * <p>Nothing changes for a program that tests alpha by itself, or one that reads no tint: that puts out an alpha of
+     * its own making, not the material's.
+     */
+    default void cutOutBelow(ShaderInstance applied, float alpha) {}
+
+    /** Puts back the limit {@link #cutOutBelow} replaced, the program still applied. */
+    default void cutOutAsBefore(ShaderInstance applied) {}
+
+    /**
      * The pack's program for the enchantment glint — {@code ShaderKey.GLINT}, {@code gbuffers_armor_glint},
      * the one Iris swaps in for every vanilla glint render type. None in the shadow pass: vanilla's glint
      * never casts a shadow, and Iris has no key for one.
