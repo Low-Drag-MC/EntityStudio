@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.material;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderCompiler;
 import com.lowdragmc.entitystudio.client.render.ESVertexFormats;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
@@ -173,8 +174,8 @@ public final class ShaderPrograms {
         base("FogEnd", UniformSpec.floats(1f));
         base("FogColor", UniformSpec.floats(0f, 0f, 0f, 0f));
         base("FogShape", UniformSpec.ints(0));
-        base("AlphaCutoff", UniformSpec.floats(0.1f));
-        base("EmissionMode", UniformSpec.ints(0));
+        base(ESShaderCompiler.ALPHA_CUTOFF, UniformSpec.floats(0.1f));
+        base(ESShaderCompiler.EMISSION_MODE, UniformSpec.ints(0));
         base("PoolBase", UniformSpec.ints(0));
         base("InstanceStride", UniformSpec.ints(5));
         base("InstanceBase", UniformSpec.ints(0));

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderCompiler;
 import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
@@ -283,128 +284,77 @@ public final class DrawMaterial {
         this.batchKey = new BatchKey(this);
     }
 
-    /**
-     * The glow of {@code base}, added over it as vanilla adds a spider's eyes over the spider. Writes no depth and casts
-     * no shadow; its alpha is the base's tint's.
-     *
-     * @param late drawn by {@code base}'s own program ({@link #lateGlow()}), which works the glow out itself from
-     *             {@code base}'s texture and tint; the pack's is given the glow's texture and colour
-     */
-    private DrawMaterial(
-            DrawMaterial base, ResolvedTexture texture, boolean masked, float r, float g, float b, boolean late) {
-        boolean surface = base.packKind == ShaderProgram.PackProgram.SURFACE;
+    /** A pass drawn over another's, of the same material: a glow, a depth alone, what bends the picture behind it. */
+    private DrawMaterial(Derived made) {
+        DrawMaterial base = made.base;
         this.material = base.material;
         this.shader = base.shader;
         this.program = base.program;
         this.layout = base.layout;
         this.textures = base.textures;
-        this.packTexture = texture;
+        this.packTexture = made.packTexture;
         this.packNormal = null;
         this.packSpecular = null;
-        this.r = r;
-        this.g = g;
-        this.b = b;
+        this.r = made.r;
+        this.g = made.g;
+        this.b = made.b;
         this.a = base.a;
-        this.blend = BlendMode.ADDITIVE;
+        this.blend = made.blend;
         this.twoSided = base.twoSided;
-        this.cutoff = late || surface ? base.cutoff : BLEND_FLOOR;
+        this.cutoff = made.cutoff;
         this.backThenFront = false;
         this.overlay = true;
         this.packItem = base.packItem;
-        this.order = base.order;
+        this.order = made.order;
         this.fixed = base.fixed;
-        this.packKind = late
-                ? ShaderProgram.PackProgram.OWN
-                : surface ? ShaderProgram.PackProgram.SURFACE : ShaderProgram.PackProgram.UNLIT;
-        this.samplesScene = false;
-        this.depthWrite = false;
-        this.glowPass = true;
-        this.glowOverWhole = late || surface ? base.depthTest != ShaderDescription.DepthTest.EQUAL : base.coversWhole();
-        this.glowMasked = masked;
-        this.baseBlends = base.blends();
-        this.depthOnly = false;
-        this.withoutGlow = false;
-        this.depthTest = base.depthTest;
+        this.packKind = made.packKind;
+        this.samplesScene = made.samplesScene;
+        this.depthWrite = made.depthOnly;
+        this.glowPass = made.glowPass;
+        this.glowOverWhole = made.glowOverWhole;
+        this.glowMasked = made.glowMasked;
+        this.baseBlends = !made.depthOnly && base.blends();
+        this.depthOnly = made.depthOnly;
+        this.withoutGlow = made.withoutGlow;
+        this.depthTest = made.depthTest;
         this.refracts = false;
-        this.refractionPass = false;
+        this.refractionPass = made.refractionPass;
         this.batchKey = new BatchKey(this);
     }
 
-    /** {@code base} once more: its depth alone ({@link #depthFor}, {@link #depthAlone}), or {@link #onDepthUnder}. */
-    private DrawMaterial(DrawMaterial base, int order, float cutoff, boolean depthOnly, boolean withoutGlow) {
-        this.material = base.material;
-        this.shader = base.shader;
-        this.program = base.program;
-        this.layout = base.layout;
-        this.textures = base.textures;
-        this.packTexture = base.packTexture;
-        this.packNormal = null;
-        this.packSpecular = null;
-        this.r = base.r;
-        this.g = base.g;
-        this.b = base.b;
-        this.a = base.a;
-        this.blend = depthOnly ? BlendMode.OPAQUE : base.blend;
-        this.twoSided = base.twoSided;
-        this.cutoff = cutoff;
-        this.backThenFront = false;
-        this.overlay = true;
-        this.packItem = base.packItem;
-        this.order = order;
-        this.fixed = base.fixed;
-        this.packKind = base.packKind;
-        this.samplesScene = base.samplesScene;
-        this.depthWrite = depthOnly;
-        this.glowPass = false;
-        this.glowOverWhole = false;
-        this.glowMasked = false;
-        this.baseBlends = blends();
-        this.depthOnly = depthOnly;
-        this.withoutGlow = withoutGlow;
-        this.depthTest = depthOnly ? ShaderDescription.DepthTest.LEQUAL : ShaderDescription.DepthTest.EQUAL;
-        this.refracts = false;
-        this.refractionPass = false;
-        this.batchKey = new BatchKey(this);
-    }
+    /** What may set a pass made of another apart from it: the other's until it is changed. */
+    private static final class Derived {
+        final DrawMaterial base;
+        ResolvedTexture packTexture;
+        float r;
+        float g;
+        float b;
+        BlendMode blend;
+        float cutoff;
+        int order;
+        ShaderProgram.PackProgram packKind;
+        boolean samplesScene;
+        ShaderDescription.DepthTest depthTest;
+        boolean glowPass;
+        boolean glowOverWhole;
+        boolean glowMasked;
+        boolean depthOnly;
+        boolean withoutGlow;
+        boolean refractionPass;
 
-    /** How {@code base} moves what is seen through it ({@link #refraction()}). */
-    private DrawMaterial(DrawMaterial base) {
-        this.material = base.material;
-        this.shader = base.shader;
-        this.program = base.program;
-        this.layout = base.layout;
-        this.textures = base.textures;
-        this.packTexture = base.packTexture;
-        this.packNormal = null;
-        this.packSpecular = null;
-        this.r = base.r;
-        this.g = base.g;
-        this.b = base.b;
-        this.a = base.a;
-        this.blend = base.blend;
-        this.twoSided = base.twoSided;
-        this.cutoff = base.cutoff;
-        this.backThenFront = false;
-        this.overlay = true;
-        this.packItem = base.packItem;
-        this.order = base.order;
-        this.fixed = base.fixed;
-        this.packKind = ShaderProgram.PackProgram.OWN;
-        this.samplesScene = program.samplesScene(ShaderPrograms.Purpose.REFRACTION);
-        this.depthWrite = false;
-        this.glowPass = false;
-        this.glowOverWhole = false;
-        this.glowMasked = false;
-        this.baseBlends = true;
-        this.depthOnly = false;
-        this.withoutGlow = false;
-        // never equal: another program than the surface's need not put it at exactly the same depth
-        this.depthTest = base.depthTest == ShaderDescription.DepthTest.ALWAYS
-                ? ShaderDescription.DepthTest.ALWAYS
-                : ShaderDescription.DepthTest.LEQUAL;
-        this.refracts = false;
-        this.refractionPass = true;
-        this.batchKey = new BatchKey(this);
+        Derived(DrawMaterial base) {
+            this.base = base;
+            this.packTexture = base.packTexture;
+            this.r = base.r;
+            this.g = base.g;
+            this.b = base.b;
+            this.blend = base.blend;
+            this.cutoff = base.cutoff;
+            this.order = base.order;
+            this.packKind = base.packKind;
+            this.samplesScene = base.samplesScene;
+            this.depthTest = base.depthTest;
+        }
     }
 
     /**
@@ -707,7 +657,7 @@ public final class DrawMaterial {
         float cutoff = packKind == ShaderProgram.PackProgram.ENTITIES || packKind == ShaderProgram.PackProgram.UNLIT
                 ? Math.min(this.cutoff, BLEND_FLOOR)
                 : this.cutoff;
-        DrawMaterial made = new DrawMaterial(this, order, cutoff, true, false);
+        DrawMaterial made = depthOnly(order, cutoff);
         made.depth = depth;
         depth = made;
         return made;
@@ -716,9 +666,19 @@ public final class DrawMaterial {
     /** This pass's depth alone, exactly as our own program leaves it with its colour. */
     DrawMaterial depthAlone() {
         if (depthAlone == null) {
-            depthAlone = new DrawMaterial(this, order, cutoff, true, false);
+            depthAlone = depthOnly(order, cutoff);
         }
         return depthAlone;
+    }
+
+    private DrawMaterial depthOnly(int order, float cutoff) {
+        Derived made = new Derived(this);
+        made.order = order;
+        made.cutoff = cutoff;
+        made.blend = BlendMode.OPAQUE;
+        made.depthOnly = true;
+        made.depthTest = ShaderDescription.DepthTest.LEQUAL;
+        return new DrawMaterial(made);
     }
 
     /**
@@ -729,8 +689,10 @@ public final class DrawMaterial {
      */
     public DrawMaterial onDepthUnder(boolean withoutGlow) {
         if (onDepth == null || onDepth.withoutGlow != withoutGlow) {
-            DrawMaterial base = withoutGlow ? withGlowApart() : this;
-            onDepth = new DrawMaterial(base, order, base.cutoff, false, withoutGlow);
+            Derived made = new Derived(withoutGlow ? withGlowApart() : this);
+            made.withoutGlow = withoutGlow;
+            made.depthTest = ShaderDescription.DepthTest.EQUAL;
+            onDepth = new DrawMaterial(made);
         }
         return onDepth;
     }
@@ -750,7 +712,15 @@ public final class DrawMaterial {
     /** What this pass, which {@linkplain #refracts refracts}, draws into the offsets the picture is bent by. */
     public DrawMaterial refraction() {
         if (refraction == null) {
-            refraction = new DrawMaterial(this);
+            Derived made = new Derived(this);
+            made.packKind = ShaderProgram.PackProgram.OWN;
+            made.samplesScene = program.samplesScene(ShaderPrograms.Purpose.REFRACTION);
+            made.refractionPass = true;
+            if (depthTest != ShaderDescription.DepthTest.ALWAYS) {
+                // never equal: another program than the surface's need not put it at exactly the same depth
+                made.depthTest = ShaderDescription.DepthTest.LEQUAL;
+            }
+            refraction = new DrawMaterial(made);
         }
         return refraction;
     }
@@ -811,7 +781,7 @@ public final class DrawMaterial {
         GraphSurface surface = packSurface();
         if (surface != null) {
             if (surface.lit() && surface.emits()) {
-                glow = new DrawMaterial(this, packTexture, false, r, g, b, false);
+                glow = glow(packTexture, false, r, g, b, false);
             }
             return glow;
         }
@@ -830,12 +800,41 @@ public final class DrawMaterial {
         for (int i = 0; i < params.length; i++) {
             if (params[i].name().equals(textureParam)) {
                 boolean masked = TextureSourceResolvers.fixed(material.texture(textureParam));
-                glow = new DrawMaterial(
-                        this, textures[i], masked, color.component(0), color.component(1), color.component(2), false);
+                glow = glow(textures[i], masked, color.component(0), color.component(1), color.component(2), false);
                 return glow;
             }
         }
         return null;
+    }
+
+    /**
+     * This pass's glow, added over it as vanilla adds a spider's eyes over the spider. Writes no depth and casts no
+     * shadow; its alpha is this one's tint's.
+     *
+     * @param late drawn by this pass's own program ({@link #lateGlow()}), which works the glow out itself from its
+     *             texture and tint; the pack's is given the glow's texture and colour
+     */
+    private DrawMaterial glow(ResolvedTexture texture, boolean masked, float r, float g, float b, boolean late) {
+        boolean surface = packKind == ShaderProgram.PackProgram.SURFACE;
+        Derived made = new Derived(this);
+        made.packTexture = texture;
+        made.r = r;
+        made.g = g;
+        made.b = b;
+        made.blend = BlendMode.ADDITIVE;
+        made.packKind = late
+                ? ShaderProgram.PackProgram.OWN
+                : surface ? ShaderProgram.PackProgram.SURFACE : ShaderProgram.PackProgram.UNLIT;
+        made.samplesScene = false;
+        made.glowPass = true;
+        made.glowMasked = masked;
+        if (late || surface) {
+            made.glowOverWhole = depthTest != ShaderDescription.DepthTest.EQUAL;
+        } else {
+            made.glowOverWhole = coversWhole();
+            made.cutoff = BLEND_FLOOR;
+        }
+        return new DrawMaterial(made);
     }
 
     /**
@@ -862,7 +861,7 @@ public final class DrawMaterial {
     public DrawMaterial lateGlow() {
         DrawMaterial pack = packGlow();
         if (lateGlow == null && pack != null) {
-            lateGlow = new DrawMaterial(withGlowApart(), packTexture, false, r, g, b, true);
+            lateGlow = withGlowApart().glow(packTexture, false, r, g, b, true);
         }
         return lateGlow;
     }
@@ -1206,11 +1205,11 @@ public final class DrawMaterial {
                 default -> uniform.set(value.component(0), value.component(1), value.component(2), value.component(3));
             }
         }
-        Uniform alphaCutoff = instance.getUniform("AlphaCutoff");
+        Uniform alphaCutoff = instance.getUniform(ESShaderCompiler.ALPHA_CUTOFF);
         if (alphaCutoff != null) {
             alphaCutoff.set(cutoff);
         }
-        Uniform emissionMode = instance.getUniform("EmissionMode");
+        Uniform emissionMode = instance.getUniform(ESShaderCompiler.EMISSION_MODE);
         if (emissionMode != null) {
             emissionMode.set(glowPass ? 1 : withoutGlow ? -1 : 0);
         }

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -20,6 +22,16 @@ class LatePassBodyTest {
 
         assertEquals(1f, first.palette().matrix(0).m30());
         assertEquals(2f, second.palette().matrix(0).m30());
+    }
+
+    @Test
+    void theSectionsOfABodyShareOnePose() {
+        SkinPalette shared = new SkinPalette(mesh());
+        LatePass.Body first = body(shared, 1f);
+        LatePass.Body second = body(shared, 1f);
+
+        assertSame(first.palette(), second.palette());
+        assertNotSame(shared, first.palette());
     }
 
     private static LatePass.Body body(SkinPalette shared, float x) {

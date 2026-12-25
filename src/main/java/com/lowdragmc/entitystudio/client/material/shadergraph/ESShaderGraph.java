@@ -133,6 +133,12 @@ public class ESShaderGraph extends RenderTypeGraph {
         return new ESShaderCompiler(this);
     }
 
+    /** So its author is told what a pack leaves out of it. */
+    @Override
+    public boolean drawnWithShaderPackPrograms() {
+        return true;
+    }
+
     /** Ours are: by their own program, over the frame the pack has lit ({@code LatePass}). */
     @Override
     protected boolean drawsSceneReadersUnderShaderPacks() {

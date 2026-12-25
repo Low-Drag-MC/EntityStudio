@@ -86,6 +86,8 @@ public class RefractionLifecycleScenario implements UIScenario {
                 })
                 .settleMs(1500)
                 .step("the graphs, and the wall alone", ctx -> {
+                    // what the scenarios before this one left in them would be gone at a later count
+                    ESRenderCaches.releaseAll();
                     rememberWindow(ctx);
                     RefractionScenes.registerGraphs();
                     place(ctx);

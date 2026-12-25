@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
@@ -39,9 +40,15 @@ public final class SkinPalette {
         version = of.version;
     }
 
-    /** One of its own with the matrices this holds now. */
-    public SkinPalette copy() {
-        return new SkinPalette(this);
+    /**
+     * The matrices this holds now, kept from what is filled in later. One while no bone moves, so the sections of a body
+     * share it; not to be filled itself.
+     */
+    public SkinPalette snapshot() {
+        if (snapshot == null || snapshot.version != version) {
+            snapshot = new SkinPalette(this);
+        }
+        return snapshot;
     }
 
     public int size() {
@@ -95,4 +102,7 @@ public final class SkinPalette {
 
     private final Matrix4f scratch = new Matrix4f();
     private int version;
+
+    @Nullable
+    private SkinPalette snapshot;
 }

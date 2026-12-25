@@ -38,6 +38,7 @@ import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentRefractionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.TangentNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.RenderEnvironmentSwitchNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
@@ -512,22 +513,47 @@ public final class ShaderGraphGameTest {
             ESShaderGraph graph = emptyGraph();
             graph.setSettings(settings(blend, RenderTypeGraph.Settings.DepthTest.LEQUAL, true, true));
             addBlock(graph, fragment(graph), FragmentRefractionBlock.class);
-            GraphLogger log = new GraphLogger();
-            graph.onGraphChanged(log);
-            List<String> warnings = log.getEntries().stream()
-                    .filter(entry -> entry.message().getContents() instanceof TranslatableContents contents
-                            && contents.getKey().startsWith("rendertypegraph.warn.refraction"))
-                    .map(entry -> ((TranslatableContents) entry.message().getContents()).getKey())
-                    .toList();
             assertEq(
                     helper,
                     blend + " warns of",
                     blend == RenderTypeGraph.Settings.BlendMode.OPAQUE
                             ? List.of("rendertypegraph.warn.refraction_opaque")
                             : List.of(),
-                    warnings);
+                    warnings(graph, "rendertypegraph.warn.refraction"));
         }
         helper.succeed();
+    }
+
+    /** The editor's checks read a graph's shader pack side too, as a pack draws graphs of ours. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatAPackDrawsIsCheckedToo(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        graph.setSettings(graph.getSettings().withShadingModel(RenderTypeGraph.Settings.ShadingModel.LIT));
+        NodeModel mixed = addNode(graph, VertexColorNode.class);
+        option(mixed, "mode", VertexColorNode.MODE_MIX_LIGHT);
+        NodeModel color = addNode(graph, RenderEnvironmentSwitchNode.class);
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(color, "out"));
+        assertEq(helper, "nothing lights itself", List.of(), warnings(graph, "rendertypegraph.warn.lights_twice"));
+
+        wire(graph, color, "shaderPack", out(mixed, "out"));
+        assertEq(
+                helper,
+                "lit once by the graph and once by the pack",
+                List.of("rendertypegraph.warn.lights_twice"),
+                warnings(graph, "rendertypegraph.warn.lights_twice"));
+        helper.succeed();
+    }
+
+    /** The keys of the editor's warnings of {@code graph} that start with {@code prefix}. */
+    private static List<String> warnings(ESShaderGraph graph, String prefix) {
+        GraphLogger log = new GraphLogger();
+        graph.onGraphChanged(log);
+        return log.getEntries().stream()
+                .filter(entry -> entry.message().getContents() instanceof TranslatableContents contents
+                        && contents.getKey().startsWith(prefix))
+                .map(entry -> ((TranslatableContents) entry.message().getContents()).getKey())
+                .toList();
     }
 
     private static void refractBy(ESShaderGraph graph, PortModel ior) {
