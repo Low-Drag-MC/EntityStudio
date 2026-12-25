@@ -84,6 +84,17 @@ public interface Rideable {
     }
 
     /**
+     * Whether the body is saved with the one player riding it, as vanilla saves a horse or a boat: taken out of the
+     * level as they leave, and put back as they return. False for what belongs to its place and is only sat in (a
+     * turret, a ferris wheel): saved with the level whoever rides it, and left standing there, empty, as they leave.
+     *
+     * <p>The server's question. In a stack, only the body at the bottom is asked, for all of it.
+     */
+    default boolean savedWithPlayer(Entity vehicle) {
+        return true;
+    }
+
+    /**
      * Not vanilla's, whose riders sit upright: how a rider is turned as it sits, tilt included, in the level. Read by
      * the rider's own mover after {@link #positionRider}, so a prefab on the rider leans with what it rides. Asked of
      * whatever the rider rides, whichever class it is.

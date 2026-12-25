@@ -196,4 +196,9 @@ public final class StudioBody {
         Rideable rideable = Rideable.of(entity);
         return rideable == null ? null : rideable.dismountLocation(entity, passenger);
     }
+
+    public boolean savedWithPlayer() {
+        Rideable rideable = Rideable.of(entity);
+        return rideable == null || rideable.savedWithPlayer(entity);
+    }
 }

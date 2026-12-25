@@ -139,6 +139,12 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
         return answer != null ? answer : super.getDismountLocationForPassenger(passenger);
     }
 
+    /** As {@link StudioEntity#hasExactlyOnePlayerPassenger}. */
+    @Override
+    public boolean hasExactlyOnePlayerPassenger() {
+        return super.hasExactlyOnePlayerPassenger() && body.savedWithPlayer();
+    }
+
     // ---- what a spawn says about it, as StudioEntity's ----
 
     /** Sent to no player — see {@link StudioEntity#setServerOnly}. */

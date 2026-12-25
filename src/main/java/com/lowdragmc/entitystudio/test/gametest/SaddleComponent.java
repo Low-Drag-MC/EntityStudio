@@ -29,6 +29,9 @@ public final class SaddleComponent extends ESComponent implements Rideable {
     /** Degrees a rider leans to its side as it sits, for a test reading the rider's mover; 0 sits it upright. */
     public float lean;
 
+    /** Whether the body stays in the level as the one player riding it leaves ({@link Rideable#savedWithPlayer}). */
+    public boolean stays;
+
     /** How often each notice came, for a test that it did. */
     public int added, removed, turned;
 
@@ -82,6 +85,11 @@ public final class SaddleComponent extends ESComponent implements Rideable {
     @Override
     public Vec3 dismountLocation(Entity vehicle, LivingEntity passenger) {
         return vehicle.position().add(2, 0, 0);
+    }
+
+    @Override
+    public boolean savedWithPlayer(Entity vehicle) {
+        return !stays;
     }
 
     @Nullable

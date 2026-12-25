@@ -23,6 +23,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
@@ -294,18 +295,121 @@ public final class RidingGameTest {
         helper.succeed();
     }
 
+    /**
+     * A body is saved with the one player riding it, as vanilla saves a boat: out of the level's save and into theirs,
+     * and gone from the level as they leave. On either class of prefab body.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyLeavesWithTheOnePlayerRidingIt(GameTestHelper helper) {
+        leavesWithItsPlayer(helper, car(helper, new BlockPos(2, 2, 3)));
+        leavesWithItsPlayer(helper, body(helper, ESEntities.STUDIO_LIVING.get(), new BlockPos(5, 2, 3), false));
+        helper.succeed();
+    }
+
+    private static void leavesWithItsPlayer(GameTestHelper helper, Entity body) {
+        assertTrue(helper, "saved with the level while nobody rides it", body.shouldBeSaved());
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "a player gets on", player.startRiding(body));
+            assertTrue(helper, "no longer saved with the level", !body.shouldBeSaved());
+            assertTrue(helper, "but with the player", savedVehicle(player));
+        } finally {
+            leave(helper, player);
+        }
+        assertTrue(helper, "gone as they leave", helper.getLevel().getEntity(body.getUUID()) == null);
+    }
+
+    /**
+     * Unless its {@link Rideable} keeps it in the level: saved there whoever rides it, left out of the player's own
+     * save — the body would be put back a second time from it — and standing there empty as they leave.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyItsRideableKeepsStaysAsItsPlayerLeaves(GameTestHelper helper) {
+        staysAsItsPlayerLeaves(helper, car(helper, new BlockPos(2, 2, 3)));
+        staysAsItsPlayerLeaves(helper, body(helper, ESEntities.STUDIO_LIVING.get(), new BlockPos(5, 2, 3), false));
+        helper.succeed();
+    }
+
+    private static void staysAsItsPlayerLeaves(GameTestHelper helper, Entity body) {
+        saddle(body).stays = true;
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "a player gets on", player.startRiding(body));
+            assertTrue(helper, "still saved with the level", body.shouldBeSaved());
+            assertTrue(helper, "and not with the player", !savedVehicle(player));
+        } finally {
+            leave(helper, player);
+        }
+        assertEq(helper, "there as they have left", body, helper.getLevel().getEntity(body.getUUID()));
+        assertTrue(helper, "nobody on it", body.getPassengers().isEmpty());
+    }
+
+    /**
+     * Of bodies riding one another vanilla saves all or none with the player, asking the one at the bottom: a pig
+     * ridden on a body that stays, stays with it; a body that would stay goes with the boat it stands in.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theBodyAtTheBottomSaysWhetherAStackStays(GameTestHelper helper) {
+        StudioEntity car = car(helper, new BlockPos(2, 2, 3));
+        saddle(car).stays = true;
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 1));
+        assertTrue(helper, "the pig gets on the car", pig.startRiding(car));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "a player on the pig", player.startRiding(pig, true));
+            assertTrue(helper, "the car is saved with the level", car.shouldBeSaved());
+            assertTrue(helper, "nothing with the player", !savedVehicle(player));
+        } finally {
+            leave(helper, player);
+        }
+        assertEq(helper, "the pig still on the car", List.of(pig), car.getPassengers());
+        assertEq(helper, "in the level", pig, helper.getLevel().getEntity(pig.getUUID()));
+
+        StudioEntity carried = car(helper, new BlockPos(5, 2, 3));
+        saddle(carried).stays = true;
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(5, 2, 1));
+        assertTrue(helper, "a car gets in a boat", carried.startRiding(boat, true));
+        ServerPlayer other = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "a player in the car", other.startRiding(carried));
+            assertTrue(helper, "the boat is saved with them", savedVehicle(other));
+        } finally {
+            leave(helper, other);
+        }
+        assertTrue(helper, "the boat gone", helper.getLevel().getEntity(boat.getUUID()) == null);
+        assertTrue(helper, "and the car in it", helper.getLevel().getEntity(carried.getUUID()) == null);
+        helper.succeed();
+    }
+
     // ---- fixtures
+
+    /** Whether what {@code player} rides is in the player's own save. */
+    private static boolean savedVehicle(ServerPlayer player) {
+        return player.saveWithoutId(new CompoundTag()).contains("RootVehicle");
+    }
+
+    /** As their client disconnects: still riding, unlike {@link #remove}. */
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        helper.getLevel().getServer().getPlayerList().remove(player);
+    }
 
     /** A car: a mover steered by a player's input, ridden as {@link SaddleComponent} answers. */
     private static StudioEntity car(GameTestHelper helper, BlockPos at) {
         return car(helper, at, true);
     }
 
-    /** @param moved whether a mover drives it; without, it is a body vanilla places */
     private static StudioEntity car(GameTestHelper helper, BlockPos at, boolean moved) {
+        return body(helper, ESEntities.STUDIO_ENTITY.get(), at, moved);
+    }
+
+    /** @param moved whether a mover drives it; without, it is a body vanilla places */
+    private static <T extends Entity> T body(GameTestHelper helper, EntityType<T> type, BlockPos at, boolean moved) {
         SaddleComponent.register();
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        T car = helper.spawn(type, at);
         MoverPrefabs.giveBody(car, () -> {
             ESObject root = new ESObject("Car");
             if (moved) {

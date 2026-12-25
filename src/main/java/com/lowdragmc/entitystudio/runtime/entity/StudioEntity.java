@@ -310,6 +310,12 @@ public class StudioEntity extends Entity implements StudioBodied {
         return answer != null ? answer : super.getDismountLocationForPassenger(passenger);
     }
 
+    /** Vanilla asks this only to save a body with the player riding it instead of with the level. */
+    @Override
+    public boolean hasExactlyOnePlayerPassenger() {
+        return super.hasExactlyOnePlayerPassenger() && body.savedWithPlayer();
+    }
+
     /** Nothing of its own: its mounts' saved state is an attachment ({@link MountStates}), as on any entity. */
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {}
