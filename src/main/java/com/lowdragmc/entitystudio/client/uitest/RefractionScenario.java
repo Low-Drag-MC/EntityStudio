@@ -66,8 +66,14 @@ public class RefractionScenario implements UIScenario {
             RefractionScenes.unregisterGraphs();
         });
         EsUiTest.clearSubjects(s);
+        PackScenes.restoreTimeOnTeardown(s);
         s.setGameMode(GameType.SPECTATOR)
-                .server("in the air", sc -> {
+                // in the evening the light changes by a step within the checks
+                .server("in the air at noon", sc -> {
+                    if (sc.get(PackScenes.DAY_TIME) == null) {
+                        sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
+                    }
+                    sc.level().setDayTime(6000);
                     var player = sc.player();
                     player.connection.teleport(player.getX(), player.getY() + 60, player.getZ(), 0f, 0f);
                 })
