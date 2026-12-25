@@ -315,6 +315,8 @@ public class PhysicsExampleScenario implements UIScenario {
                 .check(
                         "still held, taken from code",
                         ctx -> view(ctx).preview().simulation().isGrabbing())
+                // let go of on its way up, it would swing back on what speed it has, gravity or none
+                .waitUntil("held still up there", PhysicsExampleScenario::pendantStill)
                 .step("no gravity; let go", ctx -> {
                     var simulation = view(ctx).preview().simulation();
                     simulation.setGravity(false);
