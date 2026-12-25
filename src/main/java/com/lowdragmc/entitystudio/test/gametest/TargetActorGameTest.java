@@ -833,6 +833,23 @@ public final class TargetActorGameTest {
                 behind.discard();
             }
 
+            Sheep beside = sheep(helper, new BlockPos(2, 2, 1));
+            try {
+                assertTrue(
+                        helper,
+                        "the crosshair's line passes the caster inside another: " + beside.getBoundingBox(),
+                        beside.getBoundingBox().contains(eye.add(-1, 0, 0)));
+                f.run().callCustomScriptEvent("aim", null);
+                HitResult past = VALID.get(VALID.size() - 1).hitResult(0);
+                assertTrue(
+                        helper,
+                        "⭐ nor does who stands right beside the caster — "
+                                + (past == null ? null : past.entity() + " towards " + past.traceEnd()),
+                        past != null && past.entity() == sheep);
+            } finally {
+                beside.discard();
+            }
+
             controller.setClientCamera(null);
             assertTrue(
                     helper,
