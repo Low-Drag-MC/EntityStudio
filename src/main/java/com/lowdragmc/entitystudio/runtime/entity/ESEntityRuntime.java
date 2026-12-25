@@ -230,11 +230,6 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Where a tree not mounted to drive the entity comes among the others: the {@link ESMount#BODY} first, as the prefab
-     * that is the entity rather than something hung on it, then mount order. Not the order the trees were built in,
-     * which a body mounted again, or one built late on one side, moves behind what is hung on it.
-     */
-    /**
      * Whether what {@link #find} answers off {@code tree} is its answer however the components on the other trees are
      * switched: the tree is mounted to drive the entity, or is the body and none is. An answer from further down may be
      * standing in for one switched off, which no epoch tells of.
@@ -257,6 +252,11 @@ public final class ESEntityRuntime {
         return ESMount.BODY.equals(id) && !anyControls;
     }
 
+    /**
+     * Where a tree not mounted to drive the entity comes among the others: the {@link ESMount#BODY} first, as the prefab
+     * that is the entity rather than something hung on it, then mount order. Not the order the trees were built in,
+     * which a body mounted again, or one built late on one side, moves behind what is hung on it.
+     */
     private static int observerRank(@Nullable ESMounts mounts, String id) {
         if (ESMount.BODY.equals(id)) {
             return -1;
@@ -1466,7 +1466,10 @@ public final class ESEntityRuntime {
         failedFrom.clear();
         ticking.clear();
         replicating = List.of();
+        rpcSlots = List.of();
+        rpcKeys = new int[0];
         builtShape = Integer.MIN_VALUE;
+        rpcBuiltShape = Integer.MIN_VALUE;
         // or a runtime that is re-used after being emptied would skip the reconcile that rebuilds it
         reconciled = null;
     }
@@ -1550,11 +1553,9 @@ public final class ESEntityRuntime {
     private List<ESComponent> rpcSlots = List.of();
 
     /**
-     * What a remote call names each of {@link #rpcSlots} by ({@code ESRpc}), parallel to it: the mount and the prefab
-     * its tree was built from, the component's type and calls, and which of how many such components in that tree it
-     * is. Never the entity's other mounts: the two sides build and drop a tree ticks apart, and a call to a component
-     * both have must not be lost to a weapon only one of them has yet. How many is part of it because "the second" of
-     * a tree that has gained one on this side alone may be another component.
+     * What a remote call names each of {@link #rpcSlots} by, parallel to it: its mount and prefab, its type and calls,
+     * and which of how many such in its tree it is. Nothing of the entity's other mounts, whose trees the two sides
+     * build and drop ticks apart. How many, as "the second" of a tree that gained one on one side may be another.
      */
     private int[] rpcKeys = new int[0];
 
@@ -1797,7 +1798,7 @@ public final class ESEntityRuntime {
 
     /**
      * Whether this copy has asked with the trees it has. The same ones would take the reply no better (an entity whose
-     * prefab this client lacks would ask three times a minute for ever); others are worth asking again with.
+     * prefab this client lacks would ask once a second for ever); others are worth asking again with.
      */
     private boolean resyncAsked;
 

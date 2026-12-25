@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -45,9 +46,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Authorisation is a property of the message. The server accepts a call only from the connection whose player owns
  * the entity ({@link ESEntityRuntime#owningPlayer}: Unreal's {@code GetNetOwningPlayer}, walked over the relationships
- * Minecraft has), and only for a component on a mount with {@code CONTROL}, the rule the movement channel applies to
- * an input packet ({@code MoveNetwork.input}). Unreal's {@code ShouldCallRemoteFunction} requires {@code bNetOwner};
- * this is what owner means here. A validator that says no drops the call with a log line and does not disconnect.
+ * Minecraft has), on a component of any of its mounts. Unreal's {@code ShouldCallRemoteFunction} requires
+ * {@code bNetOwner}; this is what owner means here. A validator that says no drops the call with a log line and does
+ * not disconnect.
  *
  * <p>Owning is not being: a player may act through the body they drive and the entity they own, so a rideable
  * scripted entity hands its rider the right to make its server calls. Whether a body should be ownable is the body's
@@ -247,36 +248,21 @@ public final class ESRpc {
         PacketDistributor.sendToServer(payload);
     }
 
-    // ---- receiving ----
-
     // ---- calls that arrived before this side had a tree to land them on ----
 
     /**
-     * One call, waiting for the entity's tree.
-     *
-     * <p>Packets are handled before the entity tick, and the tree a call addresses is built by the entity tick — the
-     * fact the state channel's inbox is built around ({@code ESEntityRuntime.inbox}). The two sides build their trees
-     * independently from the replicated mount list, so a client whose tick lands first runs its {@code Begin Play},
-     * sends a Server RPC, and the server would drop it for want of a tree it is about to build. Not a theory: the
-     * multi-process suite lost a call this way in about one run in three. The same for a prefab put on a body that has
-     * others: the calls to its components wait, and what is called on the body after them waits behind them, so calls
-     * run in the order they were made.
-     *
-     * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks, then dropped with a warning.
+     * A call waiting for its entity's next tick, which builds the tree it is for: packets are handled before it, and
+     * each side builds its trees from the replicated mount list on its own, so a client whose tick lands first runs its
+     * {@code Begin Play} and calls a component the server has yet to build. What is called on the entity after it waits
+     * behind it, so calls run in the order they were made. One that still finds no component then is dropped with a
+     * warning.
      */
-    private record Pending(
-            byte[] message, @Nullable ServerPlayer sender, Level level, int attemptsLeft, int ticksLeft) {}
+    private record Pending(byte[] message, @Nullable ServerPlayer sender, Level level, int ticksLeft) {}
 
-    /** Two of the entity's ticks: the tree is built by the first one after the call arrives. */
-    private static final int PENDING_ATTEMPTS = 2;
     /** Of one entity's. Small on purpose — this is a one-tick gap, not a queue. Oldest goes first, as the inbox does. */
     private static final int MAX_PENDING = 32;
 
-    /**
-     * How many level ticks a held call may wait for its entity's tree. A tree is built on the
-     * entity's next tick; an entity that never ticks with a tree — a player with no mounts who
-     * sent a call anyway — would otherwise hold its message, and its sender, for good.
-     */
+    /** How many level ticks a call is held for an entity that does not tick, which would keep its sender for good. */
     private static final int PENDING_TTL_TICKS = 40;
 
     private static final Map<Integer, List<Pending>> PENDING_SERVER = new HashMap<>();
@@ -296,14 +282,12 @@ public final class ESRpc {
                     MAX_PENDING);
             calls.removeFirst();
         }
-        calls.add(new Pending(message, sender, entity.level(), PENDING_ATTEMPTS, PENDING_TTL_TICKS));
+        calls.add(new Pending(message, sender, entity.level(), PENDING_TTL_TICKS));
     }
 
-    /**
-     * Ages what is held on one side by a level tick and drops what has waited too long — the
-     * entity's own tick delivers a call whose tree arrived; this is for the tree that never does.
-     */
-    public static void expirePending(boolean clientSide) {
+    /** Ages what is held for {@code level}'s entities by one of its ticks and drops what has waited too long. */
+    public static void expirePending(Level level) {
+        boolean clientSide = level.isClientSide;
         var pending = pendingFor(clientSide);
         if (pending.isEmpty()) {
             return;
@@ -314,6 +298,9 @@ public final class ESRpc {
             var list = entry.getValue();
             for (int i = list.size() - 1; i >= 0; i--) {
                 Pending call = list.get(i);
+                if (call.level() != level) {
+                    continue;
+                }
                 if (call.ticksLeft() <= 1) {
                     list.remove(i);
                     warnOnce(
@@ -322,14 +309,7 @@ public final class ESRpc {
                             entry.getKey(),
                             PENDING_TTL_TICKS);
                 } else {
-                    list.set(
-                            i,
-                            new Pending(
-                                    call.message(),
-                                    call.sender(),
-                                    call.level(),
-                                    call.attemptsLeft(),
-                                    call.ticksLeft() - 1));
+                    list.set(i, new Pending(call.message(), call.sender(), level, call.ticksLeft() - 1));
                 }
             }
             if (list.isEmpty()) {
@@ -355,9 +335,9 @@ public final class ESRpc {
         for (Pending call : waiting) {
             try {
                 if (call.sender() != null) {
-                    receiveOnServer(call.message(), call.sender(), call.attemptsLeft() - 1);
+                    receiveOnServer(call.message(), call.sender(), true);
                 } else {
-                    receiveOnClient(call.message(), entity.level(), call.attemptsLeft() - 1);
+                    receiveOnClient(call.message(), entity.level(), true);
                 }
             } catch (RuntimeException e) {
                 // as receiveAll: here it would go out through the entity's tick and end the game
@@ -386,6 +366,8 @@ public final class ESRpc {
         }
     }
 
+    // ---- receiving ----
+
     /**
      * A call that came up from a client. Accepted only from the player who owns the entity
      * ({@link ESEntityRuntime#owningPlayer}), on a component of any of its mounts; everything else is dropped with one
@@ -393,7 +375,7 @@ public final class ESRpc {
      * drives the body is not asked — a skin's ability system (the built-in player's) takes its owner's calls too.
      */
     public static void receiveOnServer(byte[] message, ServerPlayer sender) {
-        receiveOnServer(message, sender, PENDING_ATTEMPTS);
+        receiveOnServer(message, sender, false);
     }
 
     /**
@@ -426,7 +408,8 @@ public final class ESRpc {
         warnOnce("rpc-unreadable:" + from, "an rpc from {} could not be read and was dropped: {}", from, e.toString());
     }
 
-    private static void receiveOnServer(byte[] message, ServerPlayer sender, int attemptsLeft) {
+    /** @param waited whether it was held already, and is dropped rather than held again */
+    private static void receiveOnServer(byte[] message, ServerPlayer sender, boolean waited) {
         ESStateBytes in = ESStateBytes.reading(message);
         int entityId = in.varInt();
         Entity entity = sender.serverLevel().getEntity(entityId);
@@ -445,13 +428,14 @@ public final class ESRpc {
                     entityId);
             return;
         }
-        if (attemptsLeft > 1 && othersWait(entity)) {
+        if (!waited && othersWait(entity)) {
             hold(entity, message, sender);
             return;
         }
-        Target target = resolve(in, entity, "server", attemptsLeft);
+        boolean mayWait = !waited && mayTakeMoreSoon(entity);
+        Target target = resolve(in, entity, "server", mayWait);
         if (target == null) {
-            if (attemptsLeft > 1 && mayTakeMoreSoon(ESEntityRuntime.of(entity))) {
+            if (mayWait) {
                 hold(entity, message, sender);
             }
             return;
@@ -471,23 +455,24 @@ public final class ESRpc {
 
     /** A call that came down from the server: a client rpc for this player, or a multicast. */
     public static void receiveOnClient(byte[] message, Level level) {
-        receiveOnClient(message, level, PENDING_ATTEMPTS);
+        receiveOnClient(message, level, false);
     }
 
-    private static void receiveOnClient(byte[] message, Level level, int attemptsLeft) {
+    private static void receiveOnClient(byte[] message, Level level, boolean waited) {
         ESStateBytes in = ESStateBytes.reading(message);
         int entityId = in.varInt();
         Entity entity = level.getEntity(entityId);
         if (entity == null) {
             return; // gone before the call arrived; nothing to run it on
         }
-        if (attemptsLeft > 1 && othersWait(entity)) {
+        if (!waited && othersWait(entity)) {
             hold(entity, message, null);
             return;
         }
-        Target target = resolve(in, entity, "client", attemptsLeft);
+        boolean mayWait = !waited && mayTakeMoreSoon(entity);
+        Target target = resolve(in, entity, "client", mayWait);
         if (target == null) {
-            if (attemptsLeft > 1 && mayTakeMoreSoon(ESEntityRuntime.of(entity))) {
+            if (mayWait) {
                 hold(entity, message, null);
             }
             return;
@@ -503,17 +488,17 @@ public final class ESRpc {
         execute(target.component, target.definition, values, RpcInvocation.remote(target.definition.kind(), null));
     }
 
-    /** Whether calls to a body wait for its next tick: it has no tree, or one that has not begun play in one. */
-    private static boolean takesNoneYet(@Nullable ESEntityRuntime runtime) {
-        return runtime == null || runtime.isStandingBy();
-    }
-
     /**
      * Whether a component a body does not have may be there after its next tick. Decided by what this side has yet to
-     * build alone, never by the message: a client naming components nobody has makes the server hold nothing.
+     * build alone, never by the message: a client naming components nobody has makes the server hold nothing. With no
+     * runtime yet, the server knows whether one is coming; a client may hear a call before it hears of the mount.
      */
-    private static boolean mayTakeMoreSoon(@Nullable ESEntityRuntime runtime) {
-        return takesNoneYet(runtime) || runtime.isBehindItsMounts();
+    private static boolean mayTakeMoreSoon(Entity entity) {
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return entity.level().isClientSide || IESEntity.of(entity).hasESContent();
+        }
+        return runtime.isStandingBy() || runtime.isBehindItsMounts();
     }
 
     /** Whether calls to {@code entity} wait already, for a later one to go behind. */
@@ -525,19 +510,17 @@ public final class ESRpc {
 
     /** Key and index — the component and the call they name, or null with a reason logged unless it may wait. */
     @Nullable
-    private static Target resolve(ESStateBytes in, Entity entity, String side, int attemptsLeft) {
+    private static Target resolve(ESStateBytes in, Entity entity, String side, boolean mayWait) {
         int key = in.i32();
         int rpcIndex = in.varInt();
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        if (takesNoneYet(runtime)) {
-            // warned only once the waiting is over: a call that arrives a tick before its tree is normal and held
-            // (Pending); one still homeless after the entity has ticked is a real loss and must reach the log.
+        if (runtime == null || runtime.isStandingBy()) {
             // Keyed without the entity id (here and below): the set is never cleared, ids are never reused, and one
             // prefab failing the same way on every entity would grow it for the life of the process
-            if (attemptsLeft <= 1) {
+            if (!mayWait) {
                 warnOnce(
                         "rpc-no-tree:" + entity.getType() + ":" + side,
-                        "rpc for entity {} dropped on the {}: still no tree after waiting a tick",
+                        "rpc for entity {} dropped on the {}: it has no tree",
                         entity.getId(),
                         side);
             }
@@ -545,7 +528,7 @@ public final class ESRpc {
         }
         ESComponent component = runtime.rpcComponent(key);
         if (component == null) {
-            if (attemptsLeft <= 1 || !mayTakeMoreSoon(runtime)) {
+            if (!mayWait) {
                 // dropped, as Unreal drops an rpc on an object it cannot find, but warned: a script that resolves on
                 // one side only (a reference the server cannot read, a graph that failed to load) loses every call to
                 // it, and a debug line would hide that. Once per set of components here, not per key sent: a client
@@ -568,13 +551,12 @@ public final class ESRpc {
         ESRpcSchema<ESComponent> schema = component.rpcSchema();
         if (rpcIndex < 0 || rpcIndex >= schema.size()) {
             warnOnce(
-                    "rpc-index:" + component.type() + ":" + rpcIndex + ":" + side,
-                    "rpc {} of {} dropped on the {} for component {}: the component declares a "
-                            + "different set of calls here",
-                    rpcIndex,
-                    schema.size(),
+                    "rpc-index:" + component.type() + ":" + side,
+                    "rpc for component {} dropped on the {}: {} is not one of its {} calls",
+                    component.type(),
                     side,
-                    component.type());
+                    rpcIndex,
+                    schema.size());
             return null;
         }
         return new Target(component, schema.get(rpcIndex));

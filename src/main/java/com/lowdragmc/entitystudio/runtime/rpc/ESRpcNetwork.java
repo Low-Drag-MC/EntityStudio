@@ -21,7 +21,6 @@ public final class ESRpcNetwork {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        // 2: a call names its component by key, not by the body's shape and a slot
         event.registrar("2").playBidirectional(ESRpcPayload.TYPE, ESRpcPayload.STREAM_CODEC, ESRpcNetwork::receive);
     }
 

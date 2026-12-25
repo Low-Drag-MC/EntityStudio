@@ -93,7 +93,7 @@ public final class ESRpcSchema<T> {
         return index < 0 ? null : definitions.get(index);
     }
 
-    /** Every name, kind and parameter list folded into one number — what the message carries. */
+    /** Every name, kind and parameter list folded into one number — part of what a call names its component by. */
     public int digest() {
         return digest;
     }

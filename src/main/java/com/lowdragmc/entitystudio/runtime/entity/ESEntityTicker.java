@@ -153,7 +153,7 @@ public final class ESEntityTicker {
         // after every entity has had its say: changes are collected per entity and sent once per player
         ESStateSync.flush(event.getLevel());
         // a remote call held for a tree that never comes is aged out, not left for good
-        ESRpc.expirePending(event.getLevel().isClientSide);
+        ESRpc.expirePending(event.getLevel());
         StudioProfiler.onLevelTick(
                 event.getLevel().isClientSide, event.getLevel().getGameTime());
         // after every body's own tick, which is what runs the effects on it
