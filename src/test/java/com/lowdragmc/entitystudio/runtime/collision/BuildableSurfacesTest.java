@@ -184,6 +184,9 @@ class BuildableSurfacesTest {
         assertTrue(read.holds(CELL, Direction.UP, SupportType.FULL, 10_000));
         assertTrue(read.holds(other, Direction.EAST, SupportType.CENTER, 50 + SurfaceSupports.GRACE - 1));
         assertFalse(read.holds(other, Direction.EAST, SupportType.CENTER, 50 + SurfaceSupports.GRACE));
+        assertFalse(
+                read.holds(other, Direction.EAST, SupportType.CENTER, 10),
+                "the clock went back: due, not held till 70");
         read.changed(first, 0);
         assertEquals(2, read.staleCount(), "owners came back with their cells");
     }

@@ -68,6 +68,15 @@ public final class SurfaceSupports extends SavedData {
         Mark(UUID owner) {
             this.owner = owner;
         }
+
+        /**
+         * Whether its surface changed and {@link #GRACE} is over. One that changed later than {@code now} is due too: the
+         * clock went back (a crash between this record's save and the level's, a backup), and waiting for that time to come
+         * again would hold up every cell behind it.
+         */
+        boolean isDue(long now) {
+            return staleSince != FRESH && (now < staleSince || now - staleSince >= GRACE);
+        }
     }
 
     private final Long2ObjectOpenHashMap<Mark> byCell = new Long2ObjectOpenHashMap<>();
@@ -188,7 +197,7 @@ public final class SurfaceSupports extends SavedData {
             return false;
         }
         int bits = bits(face, type);
-        return (mark.faces & bits) == bits && (mark.staleSince == FRESH || now - mark.staleSince < GRACE);
+        return (mark.faces & bits) == bits && !mark.isDue(now);
     }
 
     /** {@code owner}'s surfaces changed or went: every cell they held is looked at again. */
@@ -338,7 +347,7 @@ public final class SurfaceSupports extends SavedData {
                 stale.removeFirstLong();
                 continue;
             }
-            if (now - mark.staleSince < GRACE) {
+            if (!mark.isDue(now)) {
                 break; // the earliest first: the rest are younger still
             }
             BlockPos pos = BlockPos.of(cell);
