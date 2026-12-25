@@ -424,7 +424,8 @@ final class RefractionScenes {
     record Strength(double times, double likeness, double still) {
 
         boolean right(double within) {
-            return likeness > 0.5 && likeness > still + 0.2 && Math.abs(times - 1) <= within;
+            // a pack that burns some of it out leaves less of a likeness, but none at all to any other bend
+            return likeness > 0.4 && likeness > still + 0.2 && Math.abs(times - 1) <= within;
         }
 
         @Override

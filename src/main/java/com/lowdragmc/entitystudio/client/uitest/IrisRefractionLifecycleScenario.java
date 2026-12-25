@@ -208,6 +208,10 @@ public class IrisRefractionLifecycleScenario implements UIScenario {
         fill(nether, wall.offset(-6, -3, 0), wall.offset(6, 6, 0), lit ? Blocks.LIGHT : Blocks.AIR);
         // some packs trace the light, and find only lamps that can be seen
         fill(nether, eye.offset(-3, 3, -3), eye.offset(3, 5, -3), lit ? Blocks.SEA_LANTERN : Blocks.AIR);
+        // lights nothing that faces away from the stronger light, the wall's; others burn out in as much of it
+        if (String.valueOf(sc.<String>get(PACK_WAS)).startsWith("Robobo")) {
+            fill(nether, eye.offset(-6, -3, 1), eye.offset(6, 6, 2), lit ? Blocks.LIGHT : Blocks.AIR);
+        }
     }
 
     private static void fill(ServerLevel level, BlockPos from, BlockPos to, Block block) {

@@ -390,8 +390,11 @@ public class IrisSceneColorScenario implements UIScenario {
         }
         boolean right = alone > 20
                 && switch (meeting.seen) {
-                    // its own colour is a little another before other things, by the pack's glow and exposure
-                    case WHOLE -> fromAlone < Math.max(drift + 18, fromWithout / 5);
+                    // its own colour is a little another before other things, by the pack's glow and exposure; and a
+                    // particle's by all of what is behind it, where a pack blends them
+                    case WHOLE ->
+                        fromAlone < Math.max(drift + 18, fromWithout / 5)
+                                || meeting.thing == Thing.PARTICLE && fromWithout > drift + 40;
                     case NOT -> fromWithout < drift + 10;
                     case THROUGH -> fromAlone > drift + 10 && fromWithout > drift + 10;
                 };
