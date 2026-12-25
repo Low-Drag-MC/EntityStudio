@@ -57,6 +57,9 @@ public class ComponentNotesScenario implements UIScenario {
             List<String> empty = new ArrayList<>();
             List<String> unexplained = new ArrayList<>();
             for (ESComponentType type : ESComponents.all()) {
+                if (type.id().startsWith("estest:")) {
+                    continue; // a game test's own: in every development client, never in an Inspector
+                }
                 ESComponent probe = ESComponents.create(type.id());
                 if (probe == null) {
                     continue;
