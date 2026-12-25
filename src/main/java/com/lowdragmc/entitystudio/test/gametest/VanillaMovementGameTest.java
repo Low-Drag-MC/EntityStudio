@@ -512,6 +512,31 @@ public final class VanillaMovementGameTest {
         helper.succeed();
     }
 
+    /**
+     * A player the server puts far away is sent the chunks there as their client accepts, without the report of where
+     * it stands that vanilla's sends next: a client driven by a mover leaves that out, and moves only once it has them.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whoAcceptsATeleportIsSentTheChunksThere(GameTestHelper helper) {
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.connection.teleport(player.getX() + 600, player.getY(), player.getZ(), 0f, 0f);
+            assertTrue(
+                    helper,
+                    "out of sight of where they were",
+                    !player.getChunkTrackingView().contains(player.chunkPosition()));
+            RidingGameTest.answerTeleport(helper, player);
+            assertTrue(
+                    helper,
+                    "the chunks there are sent",
+                    player.getChunkTrackingView().contains(player.chunkPosition()));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** Settles {@code pig} on its feet, jumps, and says how far the jump's first tick rose it. */
     private static float firstTickOfAJump(GameTestHelper helper, Pig pig) {
         CharacterMovementComponent mover = MoverPrefabs.give(pig);

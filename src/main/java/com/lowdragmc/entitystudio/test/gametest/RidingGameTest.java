@@ -354,7 +354,7 @@ public final class RidingGameTest {
      * Answers the last teleport the server sent {@code player}, as their client would: until it is, the server ignores
      * every move they send. The id is read off the packet that went out, not counted.
      */
-    private static void answerTeleport(GameTestHelper helper, ServerPlayer player) {
+    static void answerTeleport(GameTestHelper helper, ServerPlayer player) {
         EmbeddedChannel channel =
                 (EmbeddedChannel) player.connection.getConnection().channel();
         int id = -1;
