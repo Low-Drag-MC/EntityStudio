@@ -221,7 +221,7 @@ public final class Simulations {
         List<PreMounts.Issue> leftOut = new ArrayList<>();
         if (mode == SimulationMode.PLAY) {
             player.setGameMode(GameType.SURVIVAL);
-            ESObject root = playedAs == null ? null : read(playedAs);
+            ESObject root = playedAs == null ? null : Prefabs.onServer(playedAs);
             if (root != null) {
                 for (ESMount mount : played(playedAs, root, options.wornAs(), leftOut)) {
                     IESEntity.of(player).addESMount(mount);
@@ -230,7 +230,7 @@ public final class Simulations {
         } else {
             player.setGameMode(GameType.SPECTATOR);
             if (!edited && mode != SimulationMode.WATCH) {
-                place(sandbox, placed(prefab, read(prefab), leftOut), mode == SimulationMode.PLACE_LIVING);
+                place(sandbox, placed(prefab, Prefabs.onServer(prefab), leftOut), mode == SimulationMode.PLACE_LIVING);
             }
         }
         SimulationNetwork.tellStarted(player, snapshot, leftOut);
@@ -341,13 +341,6 @@ public final class Simulations {
         }
     }
 
-    @Nullable
-    private static ESObject read(ResourceLocation prefab) {
-        return Prefabs.has(prefab)
-                ? Prefabs.instantiate(prefab)
-                : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
-    }
-
     /**
      * What Play as Player puts on the player for {@code prefab} (doc 76 §9.20): its Pre-mounts that hold, in order,
      * then it under its own id, worn as the editor asked for this run, else as {@code /es mount} without flags would
@@ -422,7 +415,7 @@ public final class Simulations {
         BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
         return put(
                 sandbox,
-                placedAlive(read(mount.prefab())),
+                placedAlive(Prefabs.onServer(mount.prefab())),
                 new Vec3(at.x, floor.getY(), at.z),
                 facing(at, viewer),
                 List.of(mount));

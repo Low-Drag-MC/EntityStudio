@@ -77,9 +77,15 @@ public record ESMounts(List<ESMount> mounts) {
         return mount.hidesHostRender() && !isReplaced(mount);
     }
 
+    /** Whether the mount under {@code id} is to have a tree: it is one of these, and not {@link #isReplaced}. */
+    public boolean builds(String id) {
+        ESMount mount = find(id);
+        return mount != null && !isReplaced(mount);
+    }
+
     /**
      * Whether {@code mount}, one of these, stands for the entity in vain: it gives way ({@link ESMountFlags#FALLBACK}),
-     * and one that does not stands for it too.
+     * and one that does not stands for it too. Its tree, if it had one, goes with the entity's next tick.
      */
     public boolean isReplaced(ESMount mount) {
         if (!mount.givesWay() || !mount.standsForHost()) {

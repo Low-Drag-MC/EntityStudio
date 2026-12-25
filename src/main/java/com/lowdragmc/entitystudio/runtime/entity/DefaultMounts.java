@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
@@ -56,7 +54,9 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
  *   <li>{@code id}: the mount id, {@value #DEFAULT_ID} unsaid. A type given several by several packs or tags wears them
  *       all; of two under one id, the one read later.
  *   <li>{@code flags}: how it is worn, as {@code /es mount} is told; unsaid, as the prefab's root says.
- *   <li>{@code "remove": ["#c:bosses"]} beside {@code values}, in a pack read later, takes everything given so far away.
+ *   <li>{@code "remove": ["#c:bosses"]} beside {@code values}, in a pack read later, takes away everything given so far,
+ *       that file's own values too: to give another prefab instead, give it under the same id. {@code values} is there
+ *       even if empty.
  * </ul>
  *
  * <p>Each always gives way to the entity's other mounts ({@link ESMountFlags#FALLBACK}): a character given to a whole
@@ -125,9 +125,7 @@ public final class DefaultMounts {
         }
 
         private int unasked() {
-            ESObject root = Prefabs.has(prefab)
-                    ? Prefabs.instantiate(prefab)
-                    : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
+            ESObject root = Prefabs.onServer(prefab);
             if (root == null) {
                 WarnOnce.warn(
                         "default-mounts-" + prefab,
@@ -225,8 +223,9 @@ public final class DefaultMounts {
         }
     }
 
+    /** All that is given gives way: the same prefab put on by hand does not. */
     private static boolean isAsGiven(ESMount worn, ESMount given) {
-        return worn != null && worn.prefab().equals(given.prefab());
+        return worn != null && worn.givesWay() && worn.prefab().equals(given.prefab());
     }
 
     private static boolean gives(Level level) {

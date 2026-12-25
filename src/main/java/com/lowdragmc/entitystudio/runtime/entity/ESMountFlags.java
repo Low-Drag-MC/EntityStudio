@@ -92,9 +92,9 @@ public final class ESMountFlags {
      * <ul>
      *   <li>One hung on the entity: where the entity uses one component of a kind (an ability system, an animation
      *       blueprint) and another mount has one too, that one is used.
-     *   <li>One worn as the entity itself ({@link #CONTROL}, {@link #HIDE_HOST_RENDER}): it goes as a whole, neither
-     *       driving nor drawn, once another is worn so ({@link ESMounts#isReplaced}) — a zombie given a character of
-     *       its own is that character. Not for what is only hung on it: a sword's blueprint is no body's.
+     *   <li>One worn as the entity itself ({@link #CONTROL}, {@link #HIDE_HOST_RENDER}): it goes as a whole, its
+     *       tree not built, while another is worn so ({@link ESMounts#isReplaced}) — a zombie given a character of its
+     *       own is that character. Not for what is only hung on it: a sword's blueprint is no body's.
      * </ul>
      */
     public static final int FALLBACK = 1 << 5;

@@ -226,6 +226,20 @@ public final class DefaultMountsGameTest {
                 "⭐ what is worn already is left",
                 COAT,
                 worn.esMount("hat").prefab());
+        worn.removeESMount("hat");
+        DefaultMounts.settle(body, List.of());
+
+        // the very prefab that is given, put on by hand in its place
+        DefaultMounts.settle(body, List.of(entry("hat", HAT, null)));
+        worn.addESMount(new ESMount("hat", HAT, ESMountFlags.NONE));
+        DefaultMounts.settle(body, List.of(entry("hat", HAT, null)));
+        assertEq(
+                helper,
+                "⭐ worn as it was put on",
+                ESMountFlags.NONE,
+                worn.esMount("hat").flags());
+        DefaultMounts.settle(body, List.of());
+        assertTrue(helper, "⭐ and not taken for the pack's", worn.esMount("hat") != null);
         body.discard();
         helper.succeed();
     }
@@ -355,6 +369,16 @@ public final class DefaultMountsGameTest {
         ESLevelRuntime.tick(golem);
         assertEq(helper, "⭐ all of it gone", attack, power(system), EPS);
         assertEq(helper, "on both sides", attack, value(golem, Attributes.ATTACK_DAMAGE), EPS);
+
+        // past what the system's own goes to, and back: netherite on what stands firm already
+        ResourceLocation plate = ResourceLocation.fromNamespaceAndPath("estest", "plate");
+        golem.getAttribute(Attributes.KNOCKBACK_RESISTANCE)
+                .addTransientModifier(new AttributeModifier(plate, 0.4d, AttributeModifier.Operation.ADD_VALUE));
+        ESLevelRuntime.tick(golem);
+        golem.getAttribute(Attributes.KNOCKBACK_RESISTANCE).removeModifier(plate);
+        ESLevelRuntime.tick(golem);
+        assertEq(helper, "⭐ as firm as before it", 1f, system.attribute(AttributeSets.KNOCKBACK_RESISTANCE), EPS);
+        assertEq(helper, "⭐ and the golem", 1f, value(golem, Attributes.KNOCKBACK_RESISTANCE), EPS);
 
         golem.getAttribute(Attributes.MAX_HEALTH).setBaseValue(150d);
         ESLevelRuntime.tick(golem);
@@ -579,13 +603,27 @@ public final class DefaultMountsGameTest {
         PrefabInstance body = runtime.instance(ESMount.BODY);
         assertTrue(helper, "⭐ the other put on: drawn as that", runtime.bodyTree() == body);
         assertTrue(helper, "⭐ and its blueprint", isBlueprintOf(body, runtime));
-        ESMounts mounts = ESMounts.of(golem);
-        assertTrue(helper, "⭐ the first neither drawn nor driving", !mounts.draws(worn.esMount("look")));
-        assertTrue(helper, "nor holding the golem's own AI", !mounts.suppressesHostAi());
+        assertTrue(helper, "⭐ nothing left of the first", runtime.instance("look") == null && look.isDestroyed());
+        assertTrue(helper, "which is worn all the same", worn.esMount("look") != null);
+        assertTrue(helper, "nor holding the golem's own AI", !ESMounts.of(golem).suppressesHostAi());
+
+        // both there from the start
+        CompoundTag saved = golem.saveWithoutId(new CompoundTag());
+        IronGolem loaded = EntityType.IRON_GOLEM.create(helper.getLevel());
+        loaded.load(saved);
+        ESLevelRuntime.tick(loaded);
+        ESEntityRuntime again = ESEntityRuntime.of(loaded);
+        assertTrue(
+                helper,
+                "⭐ loaded, it is not built either",
+                again.instance("look") == null && again.bodyTree() == again.instance(ESMount.BODY));
+        loaded.discard();
 
         worn.removeESMount(ESMount.BODY);
         ESLevelRuntime.tick(golem);
-        assertTrue(helper, "⭐ and back", runtime.bodyTree() == look);
+        look = runtime.instance("look");
+        assertTrue(helper, "⭐ and back", look != null && runtime.bodyTree() == look);
+        assertTrue(helper, "⭐ with its blueprint", isBlueprintOf(look, runtime));
         golem.discard();
         helper.succeed();
     }

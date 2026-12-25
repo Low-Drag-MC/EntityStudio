@@ -690,7 +690,9 @@ public final class VanillaAttributeBridge {
      *
      * <p>For a system that keeps the body's numbers ({@link AbilitySystemComponent#keepsBodyNumbers}) the
      * {@link Unit#VALUE} links too, where the first time — for one that loaded with no body — takes the place of the
-     * sets' number: a zombie strikes for its 3, not for the 3 on top of ours.
+     * sets' number: a zombie strikes for its 3, not for the 3 on top of ours. Those are agreed on within our attribute's
+     * bounds, as our base is held to them: what is worn past a knockback resistance of 1 and taken off again took
+     * nothing of ours with it.
      */
     public static void reconcileTotals(AbilitySystemComponent system, LivingEntity living) {
         AttributeContainer attributes = system.attributes();
@@ -708,6 +710,9 @@ public final class VanillaAttributeBridge {
                 continue;
             }
             float theirs = totals.others(i).of(instance).theirs(instance);
+            if (kept) {
+                theirs = attributes.def(link.ours()).clamp(theirs);
+            }
             float was = agreed[i];
             if (theirs == was) {
                 continue;
@@ -741,7 +746,8 @@ public final class VanillaAttributeBridge {
             AttributeInstance instance =
                     keeps(link) && attributes.has(link.ours()) ? living.getAttribute(link.theirs()) : null;
             if (instance != null) {
-                agreed[i] = system.totals().others(i).of(instance).theirs(instance);
+                float theirs = system.totals().others(i).of(instance).theirs(instance);
+                agreed[i] = attributes.def(link.ours()).clamp(theirs);
                 attributes.setBase(link.ours(), agreed[i]);
             }
         }

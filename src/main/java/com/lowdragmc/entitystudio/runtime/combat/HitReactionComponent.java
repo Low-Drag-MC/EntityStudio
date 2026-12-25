@@ -255,7 +255,7 @@ public class HitReactionComponent extends ESComponent {
     }
 
     private boolean lends(HitReactionComponent other) {
-        return other != this && other.isActive() && !other.tree().givesWay();
+        return other != this && other.isActive() && !other.tree().yields();
     }
 
     @Nullable

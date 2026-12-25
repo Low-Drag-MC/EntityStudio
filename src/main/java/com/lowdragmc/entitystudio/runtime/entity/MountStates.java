@@ -76,7 +76,7 @@ public final class MountStates {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         boolean restored = false;
         for (String mountId : List.copyOf(pending.getAllKeys())) {
-            if (mounts == null || mounts.find(mountId) == null) {
+            if (mounts == null || !mounts.builds(mountId)) {
                 pending.remove(mountId);
                 continue;
             }

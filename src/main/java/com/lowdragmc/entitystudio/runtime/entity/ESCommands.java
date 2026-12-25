@@ -116,10 +116,7 @@ public final class ESCommands {
         }
         final int flags;
         if (asked == ESObject.WORN_AS_AUTO) {
-            ESObject root = Prefabs.has(prefab)
-                    ? Prefabs.instantiate(prefab)
-                    : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
-            flags = ESMountFlags.unasked(root);
+            flags = ESMountFlags.unasked(Prefabs.onServer(prefab));
         } else {
             flags = asked;
         }
@@ -620,9 +617,8 @@ public final class ESCommands {
                     "  '" + mount.id() + "' " + ESMountFlags.describe(mount.flags()) + " -> " + mount.prefab());
             boolean drives = worn.drives(mount);
             if (worn.isReplaced(mount)) {
-                line.append("\n      not drawn, not driving: gives way to another mount worn as the body");
-            }
-            if (instance == null) {
+                line.append("\n      not built: gives way to another mount worn as the body");
+            } else if (instance == null) {
                 line.append("\n      NO TREE — the server could not read that prefab, or it has " + "not ticked yet");
             } else {
                 line.append("\n      tree: ")
@@ -637,7 +633,7 @@ public final class ESCommands {
                                         ? "none"
                                         : mover.type() + " (" + mover.modeId() + ", "
                                                 + String.format("%.2f", mover.horizontalSpeed()) + " b/s)");
-                if (mover != null && !drives && !worn.isReplaced(mount)) {
+                if (mover != null && !drives) {
                     // worn as a skin: the mover runs but vanilla still moves the body, so its facing is not the body's
                     line.append(" (not driving: worn without control)");
                 }

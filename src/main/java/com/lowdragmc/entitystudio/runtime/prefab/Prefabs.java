@@ -91,6 +91,12 @@ public final class Prefabs {
         return tree == null ? null : ImportedIds.assign(tree, "builtin|" + id);
     }
 
+    /** The prefab under {@code id} as the server has it, a built-in or its library's; null for neither. To be read. */
+    @Nullable
+    public static ESObject onServer(ResourceLocation id) {
+        return has(id) ? instantiate(id) : ESAssets.server().get(ESAssetKinds.PREFAB, id.toString());
+    }
+
     public static synchronized boolean has(@Nullable ResourceLocation id) {
         return id != null && BY_ID.containsKey(id);
     }

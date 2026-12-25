@@ -4,22 +4,28 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.combat.BodyPresets;
+import com.lowdragmc.entitystudio.runtime.entity.DefaultMounts;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -29,6 +35,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +46,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -489,6 +498,34 @@ public final class StandByGameTest {
                     assertTrue(helper, "⭐ a listener once it ticks", listens(ground.level(), body[0]));
                     body[0].discard();
                     ground.force(ground.beside(), false);
+                    ground.force(ground.ticking(), false);
+                })
+                .thenSucceed();
+    }
+
+    /** Killed before it ticks, a body whose ability system gives way — to nobody — still has its death told. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyStandingByDiesAsAnyDoes(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 5);
+        IronGolem golem = EntityType.IRON_GOLEM.create(ground.level());
+        golem.setPos(ground.in(ground.beside()));
+        IESEntity.of(golem).addESMount(new ESMount(DefaultMounts.DEFAULT_ID, BodyPresets.POISE, ESMountFlags.FALLBACK));
+        ground.force(ground.ticking(), true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "one chunk ticks", ground.ticks(ground.ticking())))
+                .thenExecute(() -> ground.level().addFreshEntity(golem))
+                .thenWaitUntil(() -> {
+                    PrefabInstance tree = ESEntityRuntime.instance(golem, DefaultMounts.DEFAULT_ID);
+                    assertTrue(helper, "stands by", tree != null && tree.isStandingBy());
+                })
+                .thenExecute(() -> {
+                    List<GameplayEventData> deaths = new ArrayList<>();
+                    AbilitySystems.of(golem).addEventListener(EsGameplayTags.EVENT_DEATH, deaths::add);
+                    golem.hurt(golem.damageSources().generic(), 100_000f);
+                    assertTrue(helper, "it is dead", golem.isDeadOrDying());
+                    assertEq(helper, "⭐ and its death told", 1, deaths.size());
+                    golem.discard();
                     ground.force(ground.ticking(), false);
                 })
                 .thenSucceed();

@@ -147,15 +147,9 @@ public final class ESLevelRuntime {
         if (runtime.mountsTold == null) {
             runtime.mountsTold = new Reference2ObjectOpenHashMap<>();
         } else {
-            runtime.tellMountChanges(entity, mountsOf(entity));
+            runtime.tellMountChanges(entity, ESMounts.of(entity));
         }
-        runtime.mountsTold.computeIfAbsent(entity, (Entity watched) -> mountsOf(watched));
-    }
-
-    private static ESMounts mountsOf(Entity entity) {
-        // not getData: it writes and syncs on a miss (see IESEntity)
-        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        return mounts == null ? ESMounts.EMPTY : mounts;
+        runtime.mountsTold.computeIfAbsent(entity, (Entity watched) -> ESMounts.of(watched));
     }
 
     /**
@@ -322,12 +316,12 @@ public final class ESLevelRuntime {
      */
     @Nullable
     private ESMounts declared(Entity entity) {
-        ESMounts mounts = mountsOf(entity);
+        ESMounts mounts = ESMounts.of(entity);
         for (int round = 0; mountsTold != null && round < 4 && tellMountChanges(entity, mounts); round++) {
             if (entity.isRemoved() || entity.level() != level) {
                 return null;
             }
-            mounts = mountsOf(entity);
+            mounts = ESMounts.of(entity);
         }
         return mounts;
     }
@@ -355,7 +349,7 @@ public final class ESLevelRuntime {
      */
     @Nullable
     public static ESEntityRuntime buildNow(Entity entity) {
-        if (entity.isRemoved() || mountsOf(entity).isEmpty()) {
+        if (entity.isRemoved() || ESMounts.of(entity).isEmpty()) {
             return null;
         }
         ESLevelRuntime runtime = of(entity.level());
@@ -378,7 +372,7 @@ public final class ESLevelRuntime {
     public static void arrived(Entity entity) {
         if (!(entity.level() instanceof ServerLevel server)
                 || entity.isRemoved()
-                || mountsOf(entity).isEmpty()
+                || ESMounts.of(entity).isEmpty()
                 || !standsBy(server, entity)) {
             return;
         }
@@ -423,7 +417,7 @@ public final class ESLevelRuntime {
         }
         for (ESEntityRuntime carrying : entities.values()) {
             Entity entity = carrying.entity();
-            if (carrying.isBehind(mountsOf(entity))
+            if (carrying.isBehind(ESMounts.of(entity))
                     && !entity.isRemoved()
                     && server.getEntity(entity.getId()) == entity
                     && (carrying.isUnbuilt() || !ticks(server, entity))) {
@@ -475,7 +469,7 @@ public final class ESLevelRuntime {
         if (entity.isRemoved() || !(entity.level() instanceof ServerLevel server)) {
             return;
         }
-        ESMounts mounts = mountsOf(entity);
+        ESMounts mounts = ESMounts.of(entity);
         ESEntityRuntime carrying = mounts.isEmpty() ? null : of(server).entities.get(entity.getId());
         if (!mounts.isEmpty() && (carrying == null || carrying.waitsToBeBuilt(mounts))) {
             of(server).standBy(entity);

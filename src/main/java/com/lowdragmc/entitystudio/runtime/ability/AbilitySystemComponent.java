@@ -1385,6 +1385,13 @@ public class AbilitySystemComponent extends ESComponent
         return isAuthority() ? "server" : "client";
     }
 
+    private int tagsMovedAt;
+
+    /** A client's: the body's {@code tickCount} as a tag last came or went. */
+    public int tagsMovedAt() {
+        return tagsMovedAt;
+    }
+
     /**
      * One layer moved a tag, its children included: who that tells is gathered — with the count {@link #tagCount} says
      * now, against the one the outside was last told — and told once the change is whole ({@link #changeTags}).
@@ -1407,6 +1414,10 @@ public class AbilitySystemComponent extends ESComponent
             reportedCounts.put(tag, newCombined);
         }
         boolean significant = (oldCombined == 0) != (newCombined == 0);
+        if (significant && !isAuthority()) {
+            Entity body = hostEntity();
+            tagsMovedAt = body == null ? 0 : body.tickCount;
+        }
         List<Runnable> into = gatheredTagTellings;
         if (into != null) {
             gatherTellings(into, tag, newCombined, oldCombined, significant);
@@ -1613,7 +1624,7 @@ public class AbilitySystemComponent extends ESComponent
         super.onLoaded();
         // one that gives way waits for the entity's other trees, built after it in the same pass (onBeginPlay)
         PrefabInstance tree = tree();
-        standingAside = tree != null && tree.givesWay();
+        standingAside = tree != null && tree.yields();
         List<AbilitySetDef> abilitySets = new ArrayList<>();
         Set<String> attributeRefs = new LinkedHashSet<>(attributeSets());
         for (String ref : abilitySetRefs()) {
@@ -1744,10 +1755,21 @@ public class AbilitySystemComponent extends ESComponent
         return false;
     }
 
+    /**
+     * The entity's trees are all built and stand by: on one that does not tick, a killing blow still has to find the
+     * body's system where only one that gives way is worn.
+     */
+    public void standInLevel() {
+        PrefabInstance tree = tree();
+        if (tree != null && tree.isStandingBy()) {
+            standingAside = insteadOfThis() != null;
+        }
+    }
+
     @Nullable
     private AbilitySystemComponent insteadOfThis() {
         PrefabInstance tree = tree();
-        ESEntityRuntime entity = tree == null || !tree.givesWay() ? null : tree.entity();
+        ESEntityRuntime entity = tree == null || !tree.yields() ? null : tree.entity();
         AbilitySystemComponent bodys = entity == null ? null : entity.findCached(AbilitySystemComponent.class);
         return bodys == null || bodys.tree() == tree ? null : bodys;
     }

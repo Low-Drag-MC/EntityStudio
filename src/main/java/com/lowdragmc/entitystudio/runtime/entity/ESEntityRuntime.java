@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -162,7 +163,7 @@ public final class ESEntityRuntime {
         if (kept != null
                 && kept.isActive()
                 && (instances.size() == 1
-                        || !kept.owner().tree().givesWay()
+                        || !kept.owner().tree().yields()
                         || findAllCached(type).size() == 1)) {
             return type.cast(kept);
         }
@@ -823,6 +824,9 @@ public final class ESEntityRuntime {
         for (MovementComponent mover : findAll(MovementComponent.class, new ArrayList<>())) {
             mover.standInLevel();
         }
+        for (AbilitySystemComponent system : findAll(AbilitySystemComponent.class, new ArrayList<>(1))) {
+            system.standInLevel();
+        }
     }
 
     /** Whether any of its trees stands by: what is addressed to them waits for the body's tick. */
@@ -1023,6 +1027,9 @@ public final class ESEntityRuntime {
         List<ESMount> built = null;
 
         for (ESMount declared : mounts.mounts()) {
+            if (mounts.isReplaced(declared)) {
+                continue;
+            }
             ESMount mount = effective(declared);
             ESMount had = builtFrom.get(mount.id());
             if (mount.buildsLike(had)) {
@@ -1051,7 +1058,7 @@ public final class ESEntityRuntime {
             }
             PrefabInstance tree = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
                     .fittedToHost(() -> fitsHost(mount.id()))
-                    .givingWay(() -> yields(mount.id()))
+                    .yielding(() -> yields(mount.id()))
                     // a scene's edit level tells the values changed on a tree apart from its prefab's (MountAuthoring)
                     .keepingTemplate(Sandboxes.is(entity.level().dimension(), SandboxPurpose.SCENE_EDIT))
                     .standingBy(standBy)
@@ -1140,15 +1147,15 @@ public final class ESEntityRuntime {
         reconciled = mounts;
         boolean dropped = false;
         for (String id : instances.keySet().toArray(EMPTY_IDS)) {
-            if (mounts.find(id) == null) {
+            if (!mounts.builds(id)) {
                 release(id, EntityLifecycle.MountReleaseReason.UNMOUNTED, EndPlayReason.DESTROYED);
                 dropped = true;
             }
         }
-        builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
-        ahead.keySet().removeIf(id -> mounts.find(id) == null);
-        retries.keySet().removeIf(id -> mounts.find(id) == null);
-        failedFrom.keySet().removeIf(id -> mounts.find(id) == null);
+        builtFrom.keySet().removeIf(id -> !mounts.builds(id));
+        ahead.keySet().removeIf(id -> !mounts.builds(id));
+        retries.keySet().removeIf(id -> !mounts.builds(id));
+        failedFrom.keySet().removeIf(id -> !mounts.builds(id));
         return dropped;
     }
 

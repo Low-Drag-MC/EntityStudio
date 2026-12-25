@@ -35,7 +35,7 @@ public final class EntityLifecycle {
 
     /** Why a mount's tree was released. */
     public enum MountReleaseReason {
-        /** The mount was taken off. */
+        /** The mount was taken off, or gave way to another worn as the body ({@link ESMounts#isReplaced}). */
         UNMOUNTED,
         /** The mount was pointed at another prefab, or its values changed: a new tree is built in its place. */
         REPLACED,

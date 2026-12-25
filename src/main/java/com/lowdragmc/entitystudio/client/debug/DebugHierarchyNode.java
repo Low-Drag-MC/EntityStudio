@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -194,12 +194,11 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         if (entity == null || !entity.isAlive()) {
             return false;
         }
-        var worn = IESEntity.of(entity).esMounts();
+        ESMounts worn = ESMounts.of(entity);
         if (kind == Kind.ENTITY) {
             return !worn.isEmpty() && !lists(entity, listing);
         }
-        return resolveMount() == null
-                && worn.stream().anyMatch(mount -> mount.id().equals(mountId));
+        return resolveMount() == null && worn.builds(mountId);
     }
 
     // ------------------------------------------------------------------------------------ ITreeNode
