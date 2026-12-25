@@ -118,7 +118,9 @@ public class IrisGraphWorldScenario implements UIScenario {
             }
             PackScenes.command(sc, "time set 3000");
             PackScenes.command(sc, "weather clear 1000000");
-            player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, -20f);
+            // not where others go: the light may still be in that chunk's light when it is unloaded, and there again
+            // later
+            player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ() + 200, 0f, -20f);
             BlockPos light = BlockPos.containing(
                     player.position().add(0, player.getEyeHeight(), AHEAD).add(new Vec3(at(1, true))));
             sc.put(LIGHT_AT, light);
@@ -201,9 +203,11 @@ public class IrisGraphWorldScenario implements UIScenario {
                 // clouds and rain drift over what a pack draws, a few of 255 between two frames, and at night its lamps
                 // may flicker
                 float flicker = lit && rain ? 0.1f : 0f;
-                boolean ok = off.x < 6 + nearest.x * flicker
-                        && off.y < 6 + nearest.y * flicker
-                        && off.z < 6 + nearest.z * flicker;
+                // the others go into its picture by what was measured of its exposure, which is that of some frames ago
+                float limit = lit ? 6f : 12f;
+                boolean ok = off.x < limit + nearest.x * flicker
+                        && off.y < limit + nearest.y * flicker
+                        && off.z < limit + nearest.z * flicker;
                 // a pack's rain may hide its reference as well
                 boolean hidden = IrisGraphSurfaceScenario.overlap(disc, referenceSeen) <= pixels / 2;
                 shown += hidden || covered > pixels / 2 ? 1 : 0;

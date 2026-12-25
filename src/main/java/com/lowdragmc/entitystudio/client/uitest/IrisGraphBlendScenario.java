@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.List;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -68,6 +69,10 @@ public class IrisGraphBlendScenario implements UIScenario {
     private static final MaterialValue ORANGE = MaterialValue.color(0.9f, 0.35f, 0.1f, 1f);
     /** As light as {@link #ORANGE}: a pack exposes both alike. */
     private static final MaterialValue GREEN = MaterialValue.color(0.1f, 0.55f, 0.35f, 1f);
+
+    private static final MaterialValue BLUE = MaterialValue.color(0.1f, 0.3f, 0.9f, 1f);
+    /** Of which some more still shows: a pack's fog of light makes the other one as bright as can be shown. */
+    private static final MaterialValue DARK_BLUE = MaterialValue.color(0.04f, 0.12f, 0.4f, 1f);
 
     /** How far the colour of the ball behind it moves that of what is seen through at the least. */
     private static final float SHINES_THROUGH = 4f;
@@ -107,21 +112,24 @@ public class IrisGraphBlendScenario implements UIScenario {
             ShaderGraphs.register(VEIL, graph(BlendMode.TRANSLUCENT, 0.5f));
             ShaderGraphs.register(GLOW, graph(BlendMode.ADDITIVE, 0.5f));
             ShaderGraphs.register(SOLID, graph(BlendMode.TRANSLUCENT, 3f));
-            place(ctx, ORANGE, false);
+            place(ctx, ORANGE, null);
         });
         // the balls in another colour rather than gone: a pack may fog what is laid over it by the depth behind that
         PackScenes.waitUntilStill(s, "the balls")
                 .step("photograph them", ctx -> ctx.put(BALLS, EsUiTest.screenSnapshot()))
-                .step("the see-through ones before them", ctx -> place(ctx, ORANGE, true));
+                .step("the see-through ones before them", ctx -> place(ctx, ORANGE, BLUE));
         waitUntilLate(s);
         PackScenes.waitUntilStill(s, "all of them")
                 .step("photograph all", ctx -> ctx.put(ALL, EsUiTest.screenSnapshot()))
                 .screenshot("10_over_the_balls")
-                .step("the balls in another colour", ctx -> place(ctx, GREEN, true));
+                .step("the balls in another colour", ctx -> place(ctx, GREEN, BLUE));
         waitUntilLate(s);
         PackScenes.waitUntilStill(s, "over the other balls")
                 .screenshot("20_over_the_other_balls")
                 .check("each blends with what the pack drew behind it", IrisGraphBlendScenario::blends)
+                .step("darker ones", ctx -> place(ctx, GREEN, DARK_BLUE));
+        waitUntilLate(s);
+        PackScenes.waitUntilStill(s, "the darker ones")
                 .step("how much of its own the one half there shows", ctx -> ctx.put(OWN_IN_THE_DRY, own(ctx)))
                 .server("rain", sc -> sc.level().setWeatherParameters(0, 1_000_000, true, false))
                 .timeoutMs(30_000)
@@ -238,7 +246,8 @@ public class IrisGraphBlendScenario implements UIScenario {
         return front(column).add(0f, 0.9f, 1.5f);
     }
 
-    private static void place(TestContext ctx, MaterialValue balls, boolean fronts) {
+    /** @param fronts the colour of those before them, null for none */
+    private static void place(TestContext ctx, MaterialValue balls, @Nullable MaterialValue fronts) {
         LocalPrefabs.destroy(ctx.get(PLACED));
         IrisGraphSurfaceScenario.registerTextures();
         String mesh = IrisGraphSurfaceScenario.mesh(
@@ -248,10 +257,10 @@ public class IrisGraphBlendScenario implements UIScenario {
         for (int i = 0; i < graphs.size(); i++) {
             MaterialData ball = IrisGraphSurfaceScenario.lit("").withParam(BuiltinShaders.TINT, balls);
             sphere(ctx, root, mesh, "Ball" + i, back(i), ball);
-            if (fronts) {
+            if (fronts != null) {
                 MaterialData look = MaterialData.defaultMaterial("")
                         .withShader(graphs.get(i))
-                        .withParam(BuiltinShaders.TINT, MaterialValue.color(0.1f, 0.3f, 0.9f, 1f));
+                        .withParam(BuiltinShaders.TINT, fronts);
                 sphere(ctx, root, mesh, "SeeThrough" + i, front(i), look);
             }
         }
