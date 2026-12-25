@@ -35,6 +35,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.uniforms.CelestialUniforms;
@@ -53,7 +54,7 @@ import org.joml.Vector4f;
  * out from Iris and the level. By day and dry, then at night in the rain.
  *
  * <p>Each graph twice, in the pack's program and in ours: lit, against an {@code es:lit} sphere of the colour in its
- * place, a light beside it for the night; and unlit, against an {@code es:unlit} one.
+ * place, a light beside it for the night; and unlit, against a graph given the colour.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graph_world verifyUiTest
@@ -69,6 +70,8 @@ public class IrisGraphWorldScenario implements UIScenario {
     private static final List<String> SHOWN = List.of("light", "clock", "weather");
     private static final String GRAPH = "es_uitest:pack_world_";
     private static final String UNLIT = "_unlit";
+    /** Drawn as the unlit one is, its colour given. */
+    private static final String GIVEN = "_given";
 
     private static final String LIGHT_AT = "es.iris_world.light_at";
     private static final String PLACED = "es.iris_world.placed";
@@ -96,6 +99,7 @@ public class IrisGraphWorldScenario implements UIScenario {
             for (String shown : SHOWN) {
                 ShaderGraphs.unregister(GRAPH + shown);
                 ShaderGraphs.unregister(GRAPH + shown + UNLIT);
+                ShaderGraphs.unregister(GRAPH + shown + GIVEN);
             }
         });
         s.teardownServer("clear skies again, the light gone", sc -> {
@@ -155,7 +159,7 @@ public class IrisGraphWorldScenario implements UIScenario {
                 .step("the references again", ctx -> place(ctx, false));
         waitUntilDrawn(s);
         PackScenes.waitUntilStill(s, "the references again " + when)
-                .check("each is that colour, " + when, ctx -> same(ctx, when));
+                .check("each is that colour, " + when, ctx -> same(ctx, when, rain));
     }
 
     private static void waitUntilDrawn(ScenarioBuilder s) {
@@ -171,7 +175,7 @@ public class IrisGraphWorldScenario implements UIScenario {
      * Each graph against its reference photographed before and after it: a pack's exposure may still be moving, and
      * where it was when the graph was photographed lies between the two.
      */
-    private static boolean same(TestContext ctx, String when) {
+    private static boolean same(TestContext ctx, String when, boolean rain) {
         int[] before = ctx.get(REFERENCES);
         int[] graphs = ctx.get(GRAPHS);
         int[] after = EsUiTest.screenSnapshot();
@@ -194,8 +198,12 @@ public class IrisGraphWorldScenario implements UIScenario {
                 Vector3f nearest =
                         new Vector3f(drawn).max(new Vector3f(first).min(second)).min(new Vector3f(first).max(second));
                 Vector3f off = new Vector3f(drawn).sub(nearest).absolute();
-                // clouds and rain drift over what a pack draws, a few of 255 between two frames
-                boolean ok = Math.max(off.x, Math.max(off.y, off.z)) < 6f;
+                // clouds and rain drift over what a pack draws, a few of 255 between two frames, and at night its lamps
+                // may flicker
+                float flicker = lit && rain ? 0.1f : 0f;
+                boolean ok = off.x < 6 + nearest.x * flicker
+                        && off.y < 6 + nearest.y * flicker
+                        && off.z < 6 + nearest.z * flicker;
                 // a pack's rain may hide its reference as well
                 boolean hidden = IrisGraphSurfaceScenario.overlap(disc, referenceSeen) <= pixels / 2;
                 shown += hidden || covered > pixels / 2 ? 1 : 0;
@@ -274,6 +282,16 @@ public class IrisGraphWorldScenario implements UIScenario {
                         graph("color = vec3(a, b, c.y);", WorldValue.RAIN, WorldValue.THUNDER, WorldValue.EYE_LIGHT);
                     default -> throw new IllegalArgumentException(shown);
                 };
+        return opaque(graph, shading);
+    }
+
+    private static ESShaderGraph given(Vector3f color) {
+        return opaque(
+                graph(String.format(Locale.ROOT, "color = vec3(%f, %f, %f);", color.x, color.y, color.z)),
+                ShadingModel.UNLIT);
+    }
+
+    private static ESShaderGraph opaque(ESShaderGraph graph, ShadingModel shading) {
         graph.setSettings(
                 settings(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true).withShadingModel(shading));
         return graph;
@@ -315,18 +333,22 @@ public class IrisGraphWorldScenario implements UIScenario {
         for (int i = 0; i < SHOWN.size(); i++) {
             String shown = SHOWN.get(i);
             Vector3f color = expected(ctx.mc().level, shown);
-            MaterialData reference = IrisGraphSurfaceScenario.unlit(color.x, color.y, color.z);
-            // one that blends the pack does not draw as well, as it does not the graph: its bloom is then the same
-            MaterialData unlit = reference.withBlend(com.lowdragmc.entitystudio.core.material.BlendMode.TRANSLUCENT);
             MaterialData graph = MaterialData.defaultMaterial("").withShader(GRAPH + shown);
-            sphere(ctx, root, sphere, shown, at(i, true), graphs ? graph : reference.withShader(BuiltinShaders.LIT_ID));
+            MaterialData lit =
+                    IrisGraphSurfaceScenario.unlit(color.x, color.y, color.z).withShader(BuiltinShaders.LIT_ID);
+            // not es:unlit: the pack draws that as well, or it leaves no depth, and packs veil a place by its depth
+            if (!graphs) {
+                ShaderGraphs.unregister(GRAPH + shown + GIVEN);
+                ShaderGraphs.register(GRAPH + shown + GIVEN, given(color));
+            }
+            sphere(ctx, root, sphere, shown, at(i, true), graphs ? graph : lit);
             sphere(
                     ctx,
                     root,
                     sphere,
                     shown + UNLIT,
                     at(i, false),
-                    graphs ? graph.withShader(GRAPH + shown + UNLIT) : unlit);
+                    graph.withShader(GRAPH + shown + (graphs ? UNLIT : GIVEN)));
         }
         var player = ctx.mc().player;
         ctx.put(

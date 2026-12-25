@@ -212,7 +212,8 @@ public class IrisGraphSurfaceScenario implements UIScenario {
             // past 2^24 a float steps by two blocks
             double x = far() ? 20_000_001.5 : player.getX() + 400;
             double z = far() ? -19_999_999.5 : player.getZ();
-            player.connection.teleport(x, far() ? 250 : player.getY() + 60, z, 0f, 50f);
+            // below the clouds, which a pack may draw even where the game's are off
+            player.connection.teleport(x, far() ? 150 : player.getY() + 60, z, 0f, 50f);
         });
         PackScenes.waitUntilThere(s)
                 .settleMs(2000)
@@ -289,7 +290,10 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         boolean all = true;
         for (var place : places.entrySet()) {
             Vec3 centre = origin(ctx).add(new Vec3(place.getValue()));
-            boolean[] disc = PackScenes.within(ctx, rest, centre, RADIUS);
+            boolean[] whole = PackScenes.within(ctx, rest, centre, RADIUS);
+            // the pack draws es:unlit as well, beneath ours, and shades what it touches; it never sees an unlit graph
+            boolean[] disc =
+                    place.getKey().equals("Unlit") ? PackScenes.within(ctx, rest, centre, RADIUS * 0.8) : whole;
             int covered = overlap(disc, seen);
             int changed = overlap(disc, moved);
             int noise = overlap(disc, noisy);
@@ -309,7 +313,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                     PackScenes.luminance(reference, disc)));
             all &= ok;
             for (int i = 0; i < rest.length; i++) {
-                rest[i] &= !disc[i];
+                rest[i] &= !whole[i];
             }
         }
         int changed = overlap(rest, moved);

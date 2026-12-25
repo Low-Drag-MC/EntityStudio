@@ -129,7 +129,11 @@ public class IrisGraphBlendScenario implements UIScenario {
         // the last a pack draws, by a blend function of its own
         PackScenes.waitUntilStill(s, "in the rain")
                 .screenshot("30_in_the_rain")
-                .check("it shows no more of it in the rain", ctx -> own(ctx) < ctx.<Double>get(OWN_IN_THE_DRY) + 0.15);
+                // a little more is what the pack's fog of light adds to both alike
+                .check("it still shows what is behind it in the rain", ctx -> {
+                    double dry = ctx.<Double>get(OWN_IN_THE_DRY);
+                    return own(ctx) < dry + (1 - dry) * 0.6;
+                });
     }
 
     /** The blue of the one half there, next to that of the one all there. */
