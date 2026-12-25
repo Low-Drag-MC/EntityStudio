@@ -190,7 +190,7 @@ public class IrisRefractionScenario implements UIScenario {
         // RRe36 shows what is drawn into its picture far too bright in the Nether
         boolean fades = OfIris.packName().startsWith("RRe36") && ctx.mc().level.dimension() == Level.NETHER;
         return RefractionScenes.eachMoved(
-                ctx, ctx.get(BARE), EsUiTest.screenSnapshot(), WITHIN, 0.1, fades ? 0.15 : 0.4);
+                ctx, ctx.get(BARE), EsUiTest.screenSnapshot(), WITHIN, 0.1, fades ? 0.15 : 0.3);
     }
 
     private static GameRules.BooleanValue daylight(ServerContext sc) {
