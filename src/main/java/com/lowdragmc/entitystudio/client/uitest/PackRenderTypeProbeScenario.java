@@ -413,6 +413,11 @@ public class PackRenderTypeProbeScenario implements UIScenario {
         RenderTypeGraph graph = new RenderTypeGraph() {
             @Override
             protected void initializeDefaultEntityShader() {}
+
+            @Override
+            public boolean drawnWithShaderPackPrograms() {
+                return true;
+            }
         };
         // triangles: drawing the level, Iris gives every vertex of a quad the quad's face normal, which would tear the
         // sphere apart along its edges when the graph pushes the vertices out along their normals
