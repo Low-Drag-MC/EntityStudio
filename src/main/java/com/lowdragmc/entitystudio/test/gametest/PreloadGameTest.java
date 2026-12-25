@@ -276,8 +276,12 @@ public class PreloadGameTest {
     @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void anAbilityInJavaPreloadsWhatItSays(GameTestHelper helper) {
-        GameplayAbilities.register(WRITTEN, Written::new);
-        succeedWhenPreloaded(helper, () -> ESPreload.server().preload(ESAssetKinds.ABILITY, WRITTEN), () -> {
+        Supplier<PreloadHandle> preload = () -> {
+            // each time: another test may have cleared the registry
+            GameplayAbilities.register(WRITTEN, Written::new);
+            return ESPreload.server().preload(ESAssetKinds.ABILITY, WRITTEN);
+        };
+        succeedWhenPreloaded(helper, preload, () -> {
             assertTrue(helper, "⭐ on a field: " + ASKED, ASKED.contains("estest:preload_written_montage"));
             assertTrue(helper, "⭐ when asked: " + ASKED, ASKED.contains("estest:preload_written_effect"));
         });
