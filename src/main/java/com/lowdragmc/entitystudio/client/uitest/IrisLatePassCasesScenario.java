@@ -63,6 +63,7 @@ public class IrisLatePassCasesScenario implements UIScenario {
     private static final String HAND = "es.iris_late_cases.hand";
     private static final String NO_SPHERE = "es.iris_late_cases.no_sphere";
     private static final String NEITHER = "es.iris_late_cases.neither";
+    private static final String NEITHER_AGAIN = "es.iris_late_cases.neither_again";
     private static final String BOTH = "es.iris_late_cases.both";
     private static final String NO_MORPHED = "es.iris_late_cases.no_morphed";
     private static final String PLAIN = "es.iris_late_cases.plain";
@@ -165,10 +166,15 @@ public class IrisLatePassCasesScenario implements UIScenario {
         PackScenes.waitUntilStill(s, "the sphere at noon")
                 .step("photograph the hand before the sphere", ctx -> ctx.put(HAND, EsUiTest.screenSnapshot()))
                 .screenshot("10_hand_before_a_graph");
-        PackScenes.change(s, "the sphere away", ctx -> PackScenes.visible(ctx, BACKDROP, false))
+        PackScenes.change(s, "both away", ctx -> {
+                    PackScenes.visible(ctx, BACKDROP, false);
+                    ctx.mc().gameRenderer.setRenderHand(false);
+                })
+                .step("photograph neither", ctx -> ctx.put(NEITHER, EsUiTest.screenSnapshot()));
+        PackScenes.change(s, "the hand back", ctx -> ctx.mc().gameRenderer.setRenderHand(true))
                 .step("photograph the hand alone", ctx -> ctx.put(NO_SPHERE, EsUiTest.screenSnapshot()));
-        PackScenes.change(s, "and no hand", ctx -> ctx.mc().gameRenderer.setRenderHand(false))
-                .step("photograph neither", ctx -> ctx.put(NEITHER, EsUiTest.screenSnapshot()))
+        PackScenes.change(s, "and away again", ctx -> ctx.mc().gameRenderer.setRenderHand(false))
+                .step("photograph neither again", ctx -> ctx.put(NEITHER_AGAIN, EsUiTest.screenSnapshot()))
                 .step("the hand and the sphere back", ctx -> {
                     ctx.mc().gameRenderer.setRenderHand(true);
                     PackScenes.visible(ctx, BACKDROP, true);
@@ -177,9 +183,9 @@ public class IrisLatePassCasesScenario implements UIScenario {
                     // where the hand is, found with nothing behind it; then how much of it turns the checker's magenta
                     // with the sphere behind. Not "how much of it changes": a pack's bloom and exposure follow a
                     // bright sphere filling the view, and the hand with them
-                    boolean[] hand = PackScenes.inner(ctx, PackScenes.mask(ctx.get(NO_SPHERE), ctx.get(NEITHER)), 4);
                     int[] before = ctx.get(HAND);
                     int[] alone = ctx.get(NO_SPHERE);
+                    boolean[] hand = PackScenes.inner(ctx, outside(alone, ctx.get(NEITHER), ctx.get(NEITHER_AGAIN)), 4);
                     int handPixels = PackScenes.count(hand);
                     int magenta = 0;
                     for (int i = 0; i < hand.length && i < before.length && i < alone.length; i++) {
@@ -192,6 +198,28 @@ public class IrisLatePassCasesScenario implements UIScenario {
                     ctx.require("the hand is drawn", handPixels > 2000);
                     return magenta < handPixels * 0.05;
                 });
+    }
+
+    /**
+     * Where a picture is not between the one before it and the one after it, in one channel at least: clouds and an
+     * exposure that drift by are.
+     */
+    private static boolean[] outside(int[] picture, int[] earlier, int[] later) {
+        boolean[] outside = new boolean[picture.length];
+        for (int i = 0; i < picture.length; i++) {
+            int p = picture[i];
+            int a = earlier[i];
+            int b = later[i];
+            outside[i] = outside(PackScenes.red(p), PackScenes.red(a), PackScenes.red(b))
+                    || outside(PackScenes.green(p), PackScenes.green(a), PackScenes.green(b))
+                    || outside(PackScenes.blue(p), PackScenes.blue(a), PackScenes.blue(b));
+        }
+        return outside;
+    }
+
+    private static boolean outside(int value, int one, int other) {
+        return value < Math.min(one, other) - PackScenes.TOLERANCE
+                || value > Math.max(one, other) + PackScenes.TOLERANCE;
     }
 
     private static boolean magenta(int abgr) {

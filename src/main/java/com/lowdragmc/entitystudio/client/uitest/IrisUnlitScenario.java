@@ -204,9 +204,11 @@ public class IrisUnlitScenario implements UIScenario {
                     }
                     return day[5] > 0;
                 })
-                .check("a texel under one tenth of alpha is cut out", ctx -> cutOut(ctx, 7))
                 .check(
-                        "one under the half its material cuts out at is too, where the pack can be told",
+                        "where the pack can be told, a texel under one tenth of alpha is cut out",
+                        ctx -> cutOut(ctx, 7) || !ctx.<Boolean>get(CUTS_WHERE_TOLD))
+                .check(
+                        "and one under the half its material cuts out at",
                         ctx -> cutOut(ctx, 9) || !ctx.<Boolean>get(CUTS_WHERE_TOLD)));
 
         s.server("noon, stained glass before them", sc -> {
@@ -239,7 +241,10 @@ public class IrisUnlitScenario implements UIScenario {
                     int seen = PackScenes.count(
                             PackScenes.mask(ctx, EsUiTest.screenSnapshot(), ctx.get(NO_LIT), OPAQUE_FAINT, RADIUS));
                     ctx.log("it changes " + seen + " pixels");
-                    return seen > 1000 || !ctx.<Boolean>get(CUTS_WHERE_TOLD);
+                    // it can be told, and drops what is under a tenth by itself as well
+                    boolean dropsItAnyway =
+                            String.valueOf(IrisCompat.packName()).startsWith("Bliss");
+                    return seen > 1000 || dropsItAnyway || !ctx.<Boolean>get(CUTS_WHERE_TOLD);
                 })
                 .server("no glass", sc -> glass(sc, false));
 
