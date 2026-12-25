@@ -644,6 +644,52 @@ public final class WallWalkGameTest {
     }
 
     /**
+     * Put on a floor by the server, as a command puts a player there, a body falling upwards is over the floor, and stands
+     * there once it has the world's gravity back.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyFallingUpIsPutOverTheFloor(GameTestHelper helper) {
+        putOnAFloor(helper, 3.5);
+    }
+
+    /** Hanging from the place it was given, it was in the floor, and pushed out of its side. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyFallingUpIsPutOverTheFloorsEdge(GameTestHelper helper) {
+        putOnAFloor(helper, 4.5);
+    }
+
+    /** A body falling upwards put at {@code x} on a floor of x = 2 to 4, one block thick. */
+    private static void putOnAFloor(GameTestHelper helper, double x) {
+        for (int blockX = 2; blockX <= 4; blockX++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(blockX, 4, z), Blocks.STONE);
+            }
+        }
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 7, 3));
+        MoverPrefabs.give(entity);
+        MovementComponent mover = entity.movement();
+        Vec3 there = helper.absoluteVec(new Vec3(x, 5.0, 3.5));
+        // the world's gravity comes back at once, or a moment later
+        for (int hanging : new int[] {1, 4}) {
+            mover.setGravityOverride(true, new Vector3f(0f, MoveEnv.VANILLA_GRAVITY, 0f));
+            tick(entity, 3);
+            assertTrue(helper, "upside down", mover.upDirection(new Vector3f()).y < -0.999f);
+            entity.setPos(there);
+            mover.teleportedByTheServer(false, false, false);
+            tick(entity, hanging);
+            mover.setGravityOverride(false, new Vector3f());
+            tick(entity, 30);
+
+            Vec3 off = entity.position().subtract(there);
+            assertTrue(helper, "standing where it was put, off by " + off, off.length() < 1e-3);
+        }
+        entity.discard();
+        helper.succeed();
+    }
+
+    /**
      * Given the world's gravity back on a wall, a body stands up beside it, not in it: its box turns about its feet, at
      * the wall's face, and is put where it fits, as vanilla pushes a body out of blocks when its pose changes size. Stood
      * up where it was, half its width was in the wall.

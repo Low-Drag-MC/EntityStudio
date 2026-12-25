@@ -2475,11 +2475,19 @@ public abstract class MovementComponent extends ESComponent
      * (a body teleported just after a glide slid five blocks on and stopped there). On nothing, as a teleport leaves a
      * body. A client predicting it is told to run its frames since from here ({@link MoveCorrection#teleport}): a
      * reset, not a correction, since nothing it could have known was wrong.
+     *
+     * <p>The place is one for a body the world's way up. A turned one that would stick in something from there is put as
+     * near to where an upright one would stand as it fits: hanging down from the floor it was sent to, it was pushed out
+     * of a thin one's underside or side, and fell.
      */
     public void teleportedByTheServer(boolean keepX, boolean keepY, boolean keepZ) {
         Entity entity = hostEntity();
         if (entity == null) {
             return;
+        }
+        Vector3f up = state.up(new Vector3f());
+        if (target != null && !MovementUtils.isWorldUp(up)) {
+            target.fitAfterTurn(MovementUtils.WORLD_UP, up);
         }
         state.velocity.set(keepX ? state.velocity.x : 0f, keepY ? state.velocity.y : 0f, keepZ ? state.velocity.z : 0f);
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
