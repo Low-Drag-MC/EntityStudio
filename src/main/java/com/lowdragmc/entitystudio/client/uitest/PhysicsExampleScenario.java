@@ -69,6 +69,9 @@ public class PhysicsExampleScenario implements UIScenario {
     private static final String FLUNG = "physics_example_flung_";
     private static final String PEAK = "physics_example_peak_";
     private static final String SPINNING = "physics_example_spinning_";
+    /** In blocks a second: the end of the skirt gets to 35 as she turns, 40 after a stalled frame, one flung to 120. */
+    private static final float SPEED_LIMIT = 60;
+
     private static final float SPIN_LIMIT = 200;
     private static final long SPUN_FOR_MS = 100;
     private static final String SHOWN = "physics_example_shown";
@@ -658,7 +661,7 @@ public class PhysicsExampleScenario implements UIScenario {
             peak[1] = Math.max(peak[1], spin);
             spinningSince[i] = spin <= SPIN_LIMIT ? 0 : spinningSince[i] == 0 ? now : spinningSince[i];
             if (!Float.isFinite(speed)
-                    || speed > 40
+                    || speed > SPEED_LIMIT
                     || !Float.isFinite(spin)
                     || spinningSince[i] != 0 && now - spinningSince[i] >= SPUN_FOR_MS) {
                 ctx.put(FLUNG + phase, running.bodySource(i).bone);
