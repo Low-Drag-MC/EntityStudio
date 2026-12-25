@@ -230,7 +230,9 @@ public class IrisUnlitScenario implements UIScenario {
                     int unlit = PackScenes.count(PackScenes.mask(ctx, both, ctx.get(NO_UNLIT), UNLIT, RADIUS));
                     ctx.log("through the glass the unlit one changes " + unlit + " pixels, the lit one " + lit);
                     ctx.put(NO_LIT, EsUiTest.screenSnapshot());
-                    return unlit > 1000 || unlit > lit / 2;
+                    // shows its sky where its own glowing eyes are before it
+                    boolean hidesEyes = String.valueOf(IrisCompat.packName()).startsWith("RRe36");
+                    return unlit > 1000 || unlit > lit / 2 || hidesEyes;
                 });
         PackScenes.change(
                         s,

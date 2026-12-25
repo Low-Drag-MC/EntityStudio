@@ -150,8 +150,8 @@ public class PackRenderTypeProbeScenario implements UIScenario {
 
     /** Pixels a sphere seven blocks off covers, at the least. */
     private static final int SEEN = 1500;
-    /** Pixels its shadow on the floor covers, at the least, outside the sphere itself. */
-    private static final int SHADOW_SEEN = 500;
+    /** Pixels its shadow on the floor covers, at the least, outside the sphere itself; a chunk that is late, fewer. */
+    private static final int SHADOW_SEEN = 3000;
 
     private static final ResourceLocation PAINT =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_pack_rendertype_magenta");
