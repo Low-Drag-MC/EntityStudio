@@ -35,7 +35,10 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.editor.settings.AppearanceSettings;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
+import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -47,6 +50,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
@@ -93,6 +97,7 @@ public class DebuggerScenario implements UIScenario {
     private static final String WINGS_ROW = "es.debug.wings_row";
     private static final String CONTEXT_ROW = "es.debug.context_row";
     private static final String PIG_TICK = "es.debug.pig_tick";
+    private static final String THEME_BEFORE = "es.debug.theme_before";
     private static final String BUFF = "estest:debug_scenario_buff";
     private static final String BURNING = "state.burning";
     private static final String BODY = "body";
@@ -236,6 +241,7 @@ public class DebuggerScenario implements UIScenario {
         s.screenshot("20_overlay_off");
 
         theWindow(s);
+        theEditorsTheme(s);
 
         s.server("take both off", sc -> {
             var commands = sc.server().getCommands();
@@ -882,6 +888,54 @@ public class DebuggerScenario implements UIScenario {
                                     + DebugHierarchyNode.rememberedForTests());
                             return DebugNetwork.watcherCount() == 0 && DebugHierarchyNode.rememberedForTests() == 0;
                         });
+    }
+
+    /** Beside an open editor it wears the editor's theme and that one alone, so a switch leaves nothing of the old. */
+    private void theEditorsTheme(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        s.step("open the window beside the editor", ctx -> {
+            AppearanceSettings appearance = appearance(ctx);
+            ctx.put(THEME_BEFORE, appearance.getStylesheet());
+            ctx.require("it opened", DebuggerWindow.open());
+        });
+        wearsTheEditorsTheme(s, "⭐ the window wears what the editor does");
+        s.step("switch the editor's theme", ctx -> {
+            ResourceLocation before = ctx.get(THEME_BEFORE);
+            wear(
+                    ctx,
+                    StylesheetManager.MODERN_MERGED.equals(before)
+                            ? StylesheetManager.ORE_MERGED
+                            : StylesheetManager.MODERN_MERGED);
+        });
+        wearsTheEditorsTheme(s, "⭐ and after the switch the new theme alone");
+        s.step("the theme it had, and both closed", ctx -> {
+            wear(ctx, ctx.get(THEME_BEFORE));
+            DebuggerWindow.closeAll();
+            ctx.mc().setScreen(null);
+        });
+    }
+
+    private static void wearsTheEditorsTheme(ScenarioBuilder s, String what) {
+        s.timeoutMs(5_000).waitUntil(what, ctx -> {
+            // follows the editor as it draws, which a headless run does not do by itself
+            window().renderFrame(1f);
+            List<Stylesheet> worn = window().getModularUI().getStyleEngine().globalSheets;
+            List<Stylesheet> editors = EsUiTest.editor(ctx).getModularUI().getStyleEngine().globalSheets;
+            Stylesheet theme =
+                    StylesheetManager.INSTANCE.getStylesheet(appearance(ctx).getStylesheet());
+            ctx.log(worn.size() + " sheets here, " + editors.size() + " in the editor");
+            return worn.contains(theme) && List.copyOf(worn).equals(List.copyOf(editors));
+        });
+    }
+
+    private static AppearanceSettings appearance(TestContext ctx) {
+        return AppearanceSettings.of(EsUiTest.editor(ctx)).orElseThrow();
+    }
+
+    private static void wear(TestContext ctx, ResourceLocation theme) {
+        AppearanceSettings appearance = appearance(ctx);
+        appearance.setStylesheet(theme);
+        appearance.onApply(EsUiTest.editor(ctx));
     }
 
     /**

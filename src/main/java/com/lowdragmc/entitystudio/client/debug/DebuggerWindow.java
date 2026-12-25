@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.client.window.OsWindow;
 import com.lowdragmc.lowdraglib2.client.window.OsWindowManager;
-import com.lowdragmc.lowdraglib2.editor.settings.AppearanceSettings;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
@@ -32,7 +31,6 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
@@ -160,20 +158,20 @@ public final class DebuggerWindow extends ModularUIWindow {
         openDebuggers().forEach(ModularUIWindow::close);
     }
 
-    /**
-     * The editor's theme: whatever its {@code AppearanceSettings} say, or {@code ore} when no editor is open. This
-     * window is ours and sits beside our editor; LDLib2's own UI debugger pins itself to {@code MODERN} for a reason
-     * that does not transfer (it inspects other mods' UIs).
-     */
-    private static ResourceLocation theme() {
+    @Nullable
+    private static ModularUI editorUI() {
         ESEditor editor = ESEditor.current();
-        if (editor != null) {
-            var settings = editor.editorSettings.getSettings(AppearanceSettings.ID);
-            if (settings.isPresent() && settings.get() instanceof AppearanceSettings appearance) {
-                return appearance.getStylesheet();
-            }
-        }
-        return StylesheetManager.ORE_MERGED;
+        return editor == null ? null : editor.getModularUI();
+    }
+
+    /**
+     * With a theme of its own only while no editor is open: the editor's is followed ({@link #setStyleSource}), and one
+     * given here as well would stay when it is switched.
+     */
+    private static UI themed(UIElement root) {
+        return editorUI() == null
+                ? UI.of(root, StylesheetManager.INSTANCE.getStylesheet(StylesheetManager.ORE_MERGED))
+                : UI.of(root);
     }
 
     // ------------------------------------------------------------------------------- construction
@@ -183,7 +181,7 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     private DebuggerWindow(UIElement root) {
-        super(ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheet(theme()))), TITLE);
+        super(ModularUI.of(themed(root)), TITLE);
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN));
         root.addChild(buildTitleBar());
         // the line that makes the window movable: an undecorated window has no platform title bar
@@ -192,11 +190,7 @@ public final class DebuggerWindow extends ModularUIWindow {
 
         // F3 in here would otherwise open LDLib2's UI debugger on this window
         getModularUI().setAllowDebugMode(false);
-        // follow the editor's UI if there is one, so a live theme change reaches this window too
-        ESEditor editor = ESEditor.current();
-        if (editor != null && editor.getModularUI() != null) {
-            setStyleSource(editor.getModularUI());
-        }
+        setStyleSource(editorUI());
 
         // on TICK, which rides this window's frame (RenderFrameEvent.Post, low priority: after the frame's
         // animation is joined, so a section may read a client component's evaluated state)
