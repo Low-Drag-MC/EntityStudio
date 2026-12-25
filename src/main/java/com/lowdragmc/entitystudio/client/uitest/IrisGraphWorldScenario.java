@@ -120,7 +120,7 @@ public class IrisGraphWorldScenario implements UIScenario {
             sc.put(LIGHT_AT, light);
             sc.level().setBlockAndUpdate(light, Blocks.LIGHT.defaultBlockState());
         });
-        s.settleMs(2000).step("the graphs", ctx -> {
+        PackScenes.waitUntilThere(s).settleMs(2000).step("the graphs", ctx -> {
             for (String shown : SHOWN) {
                 ShaderGraphs.register(GRAPH + shown, graph(shown, ShadingModel.LIT));
                 ShaderGraphs.register(GRAPH + shown + UNLIT, graph(shown, ShadingModel.UNLIT));

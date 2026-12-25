@@ -103,7 +103,7 @@ public class IrisGraphBlendScenario implements UIScenario {
             PackScenes.command(sc, "time set 3000");
             player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, -10f);
         });
-        s.settleMs(2000).step("the balls", ctx -> {
+        PackScenes.waitUntilThere(s).settleMs(2000).step("the balls", ctx -> {
             ShaderGraphs.register(VEIL, graph(BlendMode.TRANSLUCENT, 0.5f));
             ShaderGraphs.register(GLOW, graph(BlendMode.ADDITIVE, 0.5f));
             ShaderGraphs.register(SOLID, graph(BlendMode.TRANSLUCENT, 3f));

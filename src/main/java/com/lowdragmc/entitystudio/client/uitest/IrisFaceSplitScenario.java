@@ -92,7 +92,7 @@ public class IrisFaceSplitScenario implements UIScenario {
             player.connection.teleport(
                     Math.floor(player.getX()) + 400.5, player.getY() + 60, Math.floor(player.getZ()) + 0.5, 0f, 60f);
         });
-        s.settleMs(2000).step("the four, faces drawn as they are", ctx -> {
+        PackScenes.waitUntilThere(s).settleMs(2000).step("the four, faces drawn as they are", ctx -> {
             ctx.put(SETTING_WAS, (double) ESClientConfig.shaderPackFaceSize());
             ESClientConfig.setShaderPackFaceSize(0);
             ctx.put(PLACED, place(ctx));

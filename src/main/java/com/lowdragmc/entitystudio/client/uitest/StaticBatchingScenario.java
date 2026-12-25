@@ -688,6 +688,7 @@ public class StaticBatchingScenario implements UIScenario {
             player.connection.teleport(
                     Math.floor(player.getX()) + 400.5, player.getY() + 60, Math.floor(player.getZ()) + 0.5, 0f, -40f);
         });
+        PackScenes.waitUntilThere(s);
     }
 
     static void writeAssets(TestContext ctx) {

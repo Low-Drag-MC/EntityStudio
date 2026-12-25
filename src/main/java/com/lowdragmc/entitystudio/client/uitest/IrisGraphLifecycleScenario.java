@@ -157,7 +157,7 @@ public class IrisGraphLifecycleScenario implements UIScenario {
             player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, 0f);
             sc.put(HOME, player.position());
         });
-        s.settleMs(2000).step("a sphere on a graph never drawn before", ctx -> {
+        PackScenes.waitUntilThere(s).settleMs(2000).step("a sphere on a graph never drawn before", ctx -> {
             ctx.put(PACK_WAS, IrisCompat.packName());
             IrisGraphSurfaceScenario.install();
             NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, listener);

@@ -126,13 +126,15 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
             PackScenes.command(sc, "time set 3000");
             player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, 0f);
         });
-        s.settleMs(2000).step("no clouds; a row before the sky, a row before a wall", ctx -> {
-            ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
-            ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
-            IrisGraphSurfaceScenario.registerTextures();
-            ctx.put(PLACED, place(ctx));
-            show(ctx, false, false);
-        });
+        PackScenes.waitUntilThere(s)
+                .settleMs(2000)
+                .step("no clouds; a row before the sky, a row before a wall", ctx -> {
+                    ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
+                    ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+                    IrisGraphSurfaceScenario.registerTextures();
+                    ctx.put(PLACED, place(ctx));
+                    show(ctx, false, false);
+                });
         for (boolean day : new boolean[] {true, false}) {
             String when = day ? "by day" : "at night";
             if (!day) {

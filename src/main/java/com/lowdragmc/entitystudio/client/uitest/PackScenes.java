@@ -51,6 +51,7 @@ final class PackScenes {
     static final String DAY_TIME = "es.pack_scenes.day_time";
     private static final String ENTITY_PROGRAM = "es.pack_scenes.entity_program";
     private static final String STILL = "es.pack_scenes.still";
+    private static final String THERE = "es.pack_scenes.there";
 
     /** The channel difference beyond which a pixel changed: above dithering and the slow drift of the clouds. */
     static final int TOLERANCE = 16;
@@ -173,6 +174,20 @@ final class PackScenes {
                 sc.level().setDayTime(time);
             }
         });
+    }
+
+    /**
+     * Waits until the client stands where the server has just put the player. The step after a teleport may run before
+     * it arrives, on a busy machine above all, and what that step places by the player would stand where it came from.
+     */
+    static ScenarioBuilder waitUntilThere(ScenarioBuilder s) {
+        return s.server(
+                        "where the player was put",
+                        sc -> sc.put(THERE, sc.player().position()))
+                .timeoutMs(20_000)
+                .waitUntil(
+                        "the client there too",
+                        ctx -> ctx.requirePlayer().position().distanceToSqr(ctx.<Vec3>get(THERE)) < 1);
     }
 
     /** Twenty blocks up, at a time of day, remembering the level's own time. */

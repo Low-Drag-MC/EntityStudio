@@ -106,28 +106,26 @@ public class IrisRefractionScenario implements UIScenario {
         PackScenes.requirePack(s);
         EsUiTest.clearSubjects(s);
 
-        s.setGameMode(GameType.SPECTATOR)
-                .server("in the air in the morning", sc -> {
-                    var player = sc.player();
-                    if (sc.get(PackScenes.DAY_TIME) == null) {
-                        sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
-                    }
-                    PackScenes.command(sc, "time set 3000");
-                    sc.put(DAYLIGHT_WAS, daylight(sc).get());
-                    daylight(sc).set(false, sc.server());
-                    player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, 0f);
-                })
-                .settleMs(2500)
-                .step("the wall alone", ctx -> {
-                    ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
-                    ctx.put(PARTICLES_WAS, ctx.mc().options.particles().get());
-                    ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
-                    // the Nether's ash drifts by before the camera
-                    ctx.mc().options.particles().set(ParticleStatus.MINIMAL);
-                    RefractionScenes.registerGraphs();
-                    IrisGraphSurfaceScenario.registerTextures();
-                    place(ctx);
-                });
+        s.setGameMode(GameType.SPECTATOR).server("in the air in the morning", sc -> {
+            var player = sc.player();
+            if (sc.get(PackScenes.DAY_TIME) == null) {
+                sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
+            }
+            PackScenes.command(sc, "time set 3000");
+            sc.put(DAYLIGHT_WAS, daylight(sc).get());
+            daylight(sc).set(false, sc.server());
+            player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, 0f);
+        });
+        PackScenes.waitUntilThere(s).settleMs(2500).step("the wall alone", ctx -> {
+            ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
+            ctx.put(PARTICLES_WAS, ctx.mc().options.particles().get());
+            ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+            // the Nether's ash drifts by before the camera
+            ctx.mc().options.particles().set(ParticleStatus.MINIMAL);
+            RefractionScenes.registerGraphs();
+            IrisGraphSurfaceScenario.registerTextures();
+            place(ctx);
+        });
     }
 
     private static void place(TestContext ctx) {

@@ -214,17 +214,19 @@ public class IrisGraphSurfaceScenario implements UIScenario {
             double z = far() ? -19_999_999.5 : player.getZ();
             player.connection.teleport(x, far() ? 250 : player.getY() + 60, z, 0f, 50f);
         });
-        s.settleMs(2000).step("no clouds; the spheres over their slab, the graphs hidden", ctx -> {
-            ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
-            ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
-            ctx.put(BATCHING_WAS, ESClientConfig.staticBatching());
-            ESClientConfig.setStaticBatching(true);
-            install();
-            ctx.put(PLACED, place(ctx));
-            show(ctx, GRAPHS, false);
-            glowAt = places.remove(GLOW);
-            showGlow(ctx, false);
-        });
+        PackScenes.waitUntilThere(s)
+                .settleMs(2000)
+                .step("no clouds; the spheres over their slab, the graphs hidden", ctx -> {
+                    ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
+                    ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+                    ctx.put(BATCHING_WAS, ESClientConfig.staticBatching());
+                    ESClientConfig.setStaticBatching(true);
+                    install();
+                    ctx.put(PLACED, place(ctx));
+                    show(ctx, GRAPHS, false);
+                    glowAt = places.remove(GLOW);
+                    showGlow(ctx, false);
+                });
         for (boolean day : new boolean[] {true, false}) {
             String when = day ? "by day" : "at night";
             if (!day) {
