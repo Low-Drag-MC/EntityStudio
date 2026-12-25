@@ -126,6 +126,7 @@ public class WatcherScenario implements UIScenario {
             int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(at.x), Mth.floor(at.z));
             self.moveTo(at.x, y, at.z, player.getYRot(), 0f);
             self.setYHeadRot(player.getYRot());
+            self.setYBodyRot(player.getYRot());
             sc.level().addFreshEntity(self);
             body.setPrefabRef(ResourceLocation.parse(sc.get(PREFAB)));
             sc.put(WATCHER, self.getId());
