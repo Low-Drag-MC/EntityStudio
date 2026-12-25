@@ -527,7 +527,7 @@ public final class SequenceEye {
         }
     }
 
-    /** Their own name is never over a player's head for themselves, though vanilla only asks whose eyes are looked through. */
+    /** A player never sees their own name; vanilla leaves it out only while the view is through their own eyes. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenderNameTag(RenderNameTagEvent event) {
         if (elsewhere()

@@ -443,6 +443,31 @@ class MontageReplicationTest {
         assertEquals(List.of("Again"), queued(copy), "and what it comes to from there does");
     }
 
+    /** Playing backwards it came from the end of its section, and heard what lies between there and where it is. */
+    @Test
+    void aBackwardsPlayFirstHeardOfUnderwayFiresWhatTheAuthorityHasCrossed() {
+        Montage falling = simple(
+                clip,
+                List.of(new MontageSection("A", 0f)),
+                TestNotifies.point(0.5f, "Yet to come"),
+                TestNotifies.point(0.95f, "Crossed"));
+        authority.play(falling, BLOW_REF, -1f, 1f, true);
+        authority.advance(0.1f);
+        replicateWith(falling, false);
+        assertEquals(0.9f, copy.instances().get(0).position(), 1e-3f);
+        assertEquals(List.of("Crossed"), queued(copy));
+    }
+
+    /** How long ago it began is what counts, so a fast play may be further in. */
+    @Test
+    void howFarInAPlayHasOnlyJustBegunGoesByItsRate() {
+        authority.play(swing, BLOW_REF, 2f, 0f, true);
+        authority.advance(0.2f);
+        replicateWith(swing, false);
+        assertEquals(0.4f, copy.instances().get(0).position(), 1e-3f);
+        assertEquals(List.of("Swing", "Burst", "Hit"), queued(copy));
+    }
+
     /** A play that ended here ahead of the authority's (its animator made anew) is played again, not heard again. */
     @Test
     void aPlayThatEndedHereAheadOfTheAuthoritysFiresNothingAgain() {

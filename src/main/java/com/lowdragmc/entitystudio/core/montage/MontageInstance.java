@@ -246,8 +246,8 @@ public final class MontageInstance {
 
     /**
      * Fires what lies between {@code from} and the position this was just played at, both included: what a copy does
-     * with a play it first hears of underway. A record is never written at the very start of a play, so without it a
-     * watcher heard no notify of the first tick or two — a swing's sound, the burst a dash sets off with.
+     * with a play it first hears of underway. A record is mostly written a tick or two into a play, so without it a
+     * watcher heard no notify before that — a swing's sound, the burst a dash sets off with.
      *
      * <p>Filtered at full weight: this copy's own blend only begins now. Points marked as branching points are not
      * fired, as by no correction ({@link #advanceTo}, and Unreal's): they steer the play, and the authority has.

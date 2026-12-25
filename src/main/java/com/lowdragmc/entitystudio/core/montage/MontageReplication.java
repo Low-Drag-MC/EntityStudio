@@ -18,16 +18,21 @@ import org.jetbrains.annotations.Nullable;
  * instance rather than one.
  *
  * <p>The authority writes a record per instance it can name; a copy matches each to the instance a record of it
- * played here, by the authority's instance id (Unreal's {@code PlayInstanceId}). A record for an unknown instance plays
- * it at the authority's position, firing what lies between the start of the section and there when that is only just
- * behind ({@link #JUST_STARTED}; Unreal plays it from that start and brings it forward through the same notifies once it
- * is {@link #POSITION_ERROR} off, however far; ours is in step from its first frame, and whoever comes near a play long
- * underway does not hear all of it at once); a stopped record stops; a paused one pauses, a copy short of the
- * authority's frame in
- * the same section going on to it, and resumes with it (ours: Unreal does not replicate a pause); a different section
- * jumps to that section's start; the same
- * section more than {@link #POSITION_ERROR} away is corrected, through the notifies in between when the correction
- * moves forward; and an instance the authority no longer lists is stopped over its own blend-out.
+ * played here, by the authority's instance id (Unreal's {@code PlayInstanceId}):
+ *
+ * <ul>
+ *   <li>An unknown instance is played at the authority's position. When that is only just past the start of its section
+ *       ({@link #JUST_STARTED}), what lies between fires. Unreal plays it from that start, and its next correction goes
+ *       through the same notifies however far; ours is in step from its first frame, and whoever comes near a play long
+ *       underway does not hear all of it at once.
+ *   <li>A stopped record stops it.
+ *   <li>A paused one pauses it, a copy short of the authority's frame in the same section going on to it, and resumes
+ *       with it (ours: Unreal does not replicate a pause).
+ *   <li>A different section jumps to that section's start.
+ *   <li>The same section more than {@link #POSITION_ERROR} away is corrected, through the notifies in between when the
+ *       correction moves onward.
+ *   <li>An instance the authority no longer lists is stopped over its own blend-out.
+ * </ul>
  *
  * <p>Except on the copy that steers the body, for a record under a prediction key: that is a play this copy makes
  * itself — it predicted it, or it runs the server-started ability that plays it — and none of the record is applied,

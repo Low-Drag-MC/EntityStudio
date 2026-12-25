@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.camera.DepthOfField;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
@@ -479,6 +481,7 @@ public class SequenceScenario implements UIScenario {
         effects(s);
         aFrameHeldUp(s);
         throughAnObjectWithNoCamera(s);
+        lookedAtWithTheHudKept(s);
         throughPhoton(s);
         fromAScript(s);
 
@@ -818,6 +821,72 @@ public class SequenceScenario implements UIScenario {
                 }));
         EsUiTest.esCommand(s, "sequence stop");
         s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
+    }
+
+    private static final String ANOTHER = "es.sequence_another_body";
+    private static final String BARS_BEFORE = "es.sequence_bars_before";
+
+    /** The player from in front, the HUD kept: what floats over bodies is over the others', never over their own. */
+    private static void lookedAtWithTheHudKept(ScenarioBuilder s) {
+        s.step("bars over every body", ctx -> {
+            ctx.put(BARS_BEFORE, List.of(ESClientConfig.worldBars(), ESClientConfig.worldBarsOnEveryBody()));
+            ESClientConfig.setWorldBars(ESClientConfig.WorldBarsMode.ALWAYS);
+            ESClientConfig.setWorldBarsOnEveryBody(true);
+        });
+        s.teardown("the bars as they were", ctx -> {
+            if (ctx.get(BARS_BEFORE) instanceof List<?> before) {
+                ESClientConfig.setWorldBars((ESClientConfig.WorldBarsMode) before.get(0));
+                ESClientConfig.setWorldBarsOnEveryBody((Boolean) before.get(1));
+            }
+        });
+        s.server("a pig beside the player, and a shot of the two of them", sc -> {
+            Pig pig = EntityType.PIG.create(sc.level());
+            pig.setNoAi(true);
+            pig.setPos(sc.player().position().add(1, 0, 0));
+            sc.level().addFreshEntity(pig);
+            sc.put(ANOTHER, pig.getId());
+            Sequence sequence = Sequence.builder()
+                    .duration(4f)
+                    .light(
+                            LAMP,
+                            lamp -> lamp.transform(
+                                    keys -> keys.at(0f, 0f, 1.5f, 4f).facing(0f, 180f, 0f)))
+                    .cameraCut(shots -> shots.shot(LAMP, 0f, 4f).keepHud())
+                    .build();
+            Sequences.play(sc.player().serverLevel(), sequence)
+                    .origin(sc.player())
+                    .viewers(sc.player())
+                    .paused()
+                    .start();
+        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "this client looks through the shot, the pig here too",
+                        ctx -> playing(ctx) != null
+                                && SequenceEye.isHeld()
+                                && throughMarker(ctx)
+                                && ctx.mc().level.getEntity(ctx.<Integer>get(ANOTHER)) != null)
+                .settleMs(300);
+        s.group("a shot of the player with the HUD kept", g -> g.check(
+                        "the HUD stays", ctx -> !ViewScreen.isHudHidden())
+                .check("⭐ their name is not over them, the pig's is asked of Minecraft", ctx -> {
+                    TriState own = nameShown(ctx, ctx.mc().player);
+                    TriState other = nameShown(ctx, ctx.mc().level.getEntity(ctx.<Integer>get(ANOTHER)));
+                    ctx.log("the player's " + own + ", the pig's " + other);
+                    return own.isFalse() && other.isDefault();
+                })
+                .check("⭐ nor are bars, which are over the pig", ctx -> {
+                    float own = WorldBars.drawnWidth(ctx.mc().player);
+                    float other = WorldBars.drawnWidth(ctx.mc().level.getEntity(ctx.<Integer>get(ANOTHER)));
+                    ctx.log("the player's " + own + " wide, the pig's " + other);
+                    return own == 0f && other > 0f;
+                }));
+        s.screenshot("45_the_player_looked_at_with_the_hud");
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
+        s.server(
+                "the pig away",
+                sc -> sc.level().getEntity(sc.<Integer>get(ANOTHER)).discard());
     }
 
     /** The demo under Fabulous graphics, where our own blur cannot draw and Photon's is used instead. */

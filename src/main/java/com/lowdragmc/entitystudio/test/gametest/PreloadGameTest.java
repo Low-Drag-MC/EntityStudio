@@ -229,7 +229,7 @@ public class PreloadGameTest {
     }
 
     /** What a blow does as it lands is on none of the window's own fields. */
-    @GameTest(template = "empty", timeoutTicks = PATIENCE)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void whatABlowDoesIsPreloaded(GameTestHelper helper) {
         AttackNotify attack = new AttackNotify();
@@ -255,7 +255,7 @@ public class PreloadGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = PATIENCE)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSequencesEffectsArePreloaded(GameTestHelper helper) {
         List<String> walked = new ArrayList<>();
@@ -287,7 +287,7 @@ public class PreloadGameTest {
     private static final GameplayTag WRITTEN_CUE = GameplayTag.of("cue.estest.preload.written");
 
     /** A cue is found by its tag alone, whether an asset or Java answers it; each says its own effects. */
-    @GameTest(template = "empty", timeoutTicks = PATIENCE)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCuesEffectsArePreloaded(GameTestHelper helper) {
         GameplayCueManager.register(
@@ -353,7 +353,7 @@ public class PreloadGameTest {
     }
 
     /** The Ability System's own rows are preloaded as its sets are, though each is an object rather than a reference. */
-    @GameTest(template = "empty", timeoutTicks = PATIENCE)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilitySystemsOwnRowsArePreloaded(GameTestHelper helper) {
         AbilitySystemComponent system = new AbilitySystemComponent();
