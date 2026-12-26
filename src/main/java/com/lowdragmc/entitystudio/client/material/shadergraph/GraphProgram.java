@@ -187,6 +187,7 @@ final class GraphProgram implements ShaderProgram.Generated {
     private CompiledShaderGraph compiled(ShaderPrograms.Purpose purpose) {
         return switch (purpose) {
             case SURFACE -> shader.compiled();
+            case BESIDE_PACK -> shader.besidePack();
             case REFRACTION -> shader.refraction();
         };
     }
@@ -205,6 +206,11 @@ final class GraphProgram implements ShaderProgram.Generated {
     @Override
     public boolean refracts() {
         return shader.refraction() != null && shader.error() == null;
+    }
+
+    @Override
+    public boolean differsBesidePack() {
+        return shader.besidePack() != null;
     }
 
     @Override

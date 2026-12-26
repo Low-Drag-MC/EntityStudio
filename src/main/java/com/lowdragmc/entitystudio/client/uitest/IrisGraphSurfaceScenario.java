@@ -48,6 +48,7 @@ import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentNormalBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentSmoothnessBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.logic.RenderEnvironmentSwitchNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.round.StepNode;
@@ -379,14 +380,14 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         PackScenes.waitUntilStill(s, "that one")
                 .screenshot("47_glow_as_is")
                 .step("photograph it", ctx -> ctx.put(GRAPH, EsUiTest.screenSnapshot()))
-                .check("it has that colour, by ours, whatever the pack can be told", ctx -> {
+                .check("it has that colour, by ours, whatever the pack can be told, and once", ctx -> {
                     int late = LatePass.drawsLastFrame();
                     int overThePacks = IrisDrawCall.glowDrawsLastFrame();
                     Glow glow = glow(ctx, GRAPH);
                     Glow reference = glow(ctx, REFERENCE);
-                    ctx.log(late + " by ours, the unlit graph among them, " + overThePacks
+                    ctx.log(late + " by ours, the unlit graph and the one inside it among them, " + overThePacks
                             + " by the pack's program for glowing eyes: " + glow + "; es:unlit: " + reference);
-                    return late == 2 && overThePacks == 0 && glow.asOurs(reference);
+                    return late == 3 && overThePacks == 0 && glow.asOurs(reference);
                 })
                 .step("and away again", ctx -> child(ctx, GRAPHS, AS_IS).setVisible(false));
     }
@@ -598,8 +599,10 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         ESShaderGraph bent = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
         constant(bent, FragmentNormalBlock.class, "normal", BENT_NORMAL);
         graphs.put(BENT, bent);
-        graphs.put(GLOWING, glowing(FragmentEmissionBlock.GLOW));
-        graphs.put(SHOWN_AS_IS, glowing(FragmentEmissionBlock.AS_IS));
+        ESShaderGraph glowing = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
+        constant(glowing, FragmentEmissionBlock.class, "color", new Vector3f(1f, 0.5f, 0.1f));
+        graphs.put(GLOWING, glowing);
+        graphs.put(SHOWN_AS_IS, shownAsIs());
         graphs.put(UNLIT, tinted(ShadingModel.UNLIT, BlendMode.OPAQUE, true));
         ESShaderGraph cut = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
         constant(cut, FragmentAlphaDiscardBlock.class, "cutoff", 0.5f);
@@ -640,11 +643,15 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         return graph;
     }
 
-    private static ESShaderGraph glowing(String underPack) {
+    /** The emission colour of {@link #GLOWING} for packs, and another without one, which nobody is to see here. */
+    private static ESShaderGraph shownAsIs() {
         ESShaderGraph graph = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
+        NodeModel color = addNode(graph, RenderEnvironmentSwitchNode.class);
+        wire(graph, color, "vanilla", read(graph, exposed(graph, "NoPack", TypeHandles.COLOR, 0xFF1A80FF)));
+        wire(graph, color, "shaderPack", read(graph, exposed(graph, "InPacks", TypeHandles.COLOR, 0xFFFF801A)));
         NodeModel emission = addBlock(graph, fragment(graph), FragmentEmissionBlock.class);
-        option(emission, FragmentEmissionBlock.OPTION, underPack);
-        ShaderGraphBuilder.constant(emission, "color", new Vector3f(1f, 0.5f, 0.1f));
+        option(emission, FragmentEmissionBlock.OPTION, FragmentEmissionBlock.AS_IS);
+        wire(graph, emission, "color", out(color, "out"));
         return graph;
     }
 
@@ -761,7 +768,15 @@ public class IrisGraphSurfaceScenario implements UIScenario {
             pair(ctx, references, graphs, name, at % 5, at / 5, mesh, graphMesh, look.getValue());
             if (name.equals(GLOW)) {
                 MaterialData shown = look.getValue().graph().withShader(SHOWN_AS_IS);
-                rigid(graphs, AS_IS, at % 5, at / 5, sphere, material(ctx, "PackGraph" + AS_IS, shown));
+                String material = material(ctx, "PackGraph" + AS_IS, shown);
+                MeshRendererComponent outer = rigid(graphs, AS_IS, at % 5, at / 5, sphere, material);
+                // less than a millimetre under it another, whose glow is not to come through
+                ESObject inner = new ESObject("Inner");
+                inner.transform().localScale(0.999f, 0.999f, 0.999f);
+                MeshRendererComponent hidden = inner.addComponent(new MeshRendererComponent());
+                hidden.setMeshName(sphere);
+                hidden.setMaterials(new String[] {material});
+                outer.owner().addChild(inner);
             }
             at++;
         }

@@ -833,7 +833,7 @@ public final class InstanceBatcher {
             ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(key.binding(), true);
             DrawMaterial material = group.material;
             ShaderInstance shader = ShaderPrograms.get(material.shader(), material.purpose(), variant);
-            if (shader == null && material.purpose() == ShaderPrograms.Purpose.SURFACE) {
+            if (shader == null && material.purpose() != ShaderPrograms.Purpose.REFRACTION) {
                 material = material.asLit(MaterialDrawContext.NONE);
                 shader = ShaderPrograms.get(material.shader(), variant);
             }

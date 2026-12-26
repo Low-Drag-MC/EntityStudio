@@ -1191,9 +1191,9 @@ public final class MeshDrawing {
      * DrawMaterial#glowsLate}); under a pack they go over what it drew, pulled towards the camera (doc 77 §3.4).
      *
      * <p>The depth the pack wrote is not exact for our programs, so they draw that of its passes too ({@link
-     * DrawMaterial#depthFor}): of those under a late pass that draws only where they did, and of those that cover it.
-     * What the pack blended before a late pass it lies over is drawn over that once more ({@link
-     * DrawMaterial#onDepthUnder}).
+     * DrawMaterial#depthFor}): of those under a late pass that draws only where they did, of one that glows, for its glow
+     * ({@link DrawMaterial#glowDepth}), and of those that cover it. What the pack blended before a late pass it lies over
+     * is drawn over that once more ({@link DrawMaterial#onDepthUnder}).
      *
      * @param from the first that {@linkplain DrawMaterial#waitsUnderPack waits}, as many as there are for none: from
      *             there on, all the pack does not draw with it is late, its glow too
@@ -1281,6 +1281,9 @@ public final class MeshDrawing {
                 }
             }
             covered = true; // the rest of what they go over too, all of it farther from the camera than their depth
+            if (late.glowDepth() != null) {
+                LatePass.queue(body, late.glowDepth(), lift, true);
+            }
             LatePass.queue(body, late, lift, after || overPack && late.blends());
             after |= overPack || !late.depthWrite();
             for (int over = k;

@@ -252,6 +252,50 @@ public final class ShaderGraphGameTest {
     }
 
     /**
+     * A lit graph's glow drawn over what a pack drew of it is the glow it has for packs: from a program of its own,
+     * which only a graph that differs there has.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatIsDrawnOverAPacksSurfaceIsForPacksToo(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        graph.setSettings(graph.getSettings().withShadingModel(RenderTypeGraph.Settings.ShadingModel.LIT));
+        VariableDeclarationModelBase vanilla = exposed(graph, "Vanilla", TypeHandles.COLOR, 0xFF336699);
+        VariableDeclarationModelBase pack = exposed(graph, "Pack", TypeHandles.COLOR, 0xFF996633);
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        NodeModel color = addNode(graph, RenderEnvironmentSwitchNode.class);
+        wire(graph, color, "vanilla", read(graph, vanilla));
+        wire(graph, color, "shaderPack", read(graph, pack));
+        NodeModel emission = addBlock(graph, fragment, FragmentEmissionBlock.class);
+
+        GraphShader same = GraphShader.compile("es_test:same", graph);
+        assertTrue(helper, "one that is the same for packs has no other", same.besidePack() == null);
+
+        wire(graph, emission, "color", out(color, "out"));
+        GraphShader shader = GraphShader.compile("es_test:beside", graph);
+        assertTrue(
+                helper,
+                "the other side has a program where packs can be used",
+                (shader.besidePack() != null) == LDLib2.isIrisLoaded());
+        CompiledShaderGraph beside = graph.createCompiler().besideShaderPack().compile();
+        assertTrue(
+                helper,
+                "of that side alone",
+                beside.uniformFields().containsKey("Pack")
+                        && !beside.uniformFields().containsKey("Vanilla"));
+        assertTrue(
+                helper,
+                "which can draw the glow by itself",
+                beside.builtinUniforms().containsKey(ESShaderCompiler.EMISSION_MODE));
+        assertEq(
+                helper,
+                "read through the uniform the material sets",
+                shader.uniformOf("Pack"),
+                beside.uniformFields().get("Pack").name());
+        helper.succeed();
+    }
+
+    /**
      * A material's cutoff means on a graph what it means on {@code es:lit}: the generated fragment discards below it,
      * through the {@code AlphaCutoff} uniform every shader of ours is given, just before it writes its colour.
      */

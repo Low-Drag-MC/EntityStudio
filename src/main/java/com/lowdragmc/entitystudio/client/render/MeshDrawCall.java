@@ -95,7 +95,7 @@ public final class MeshDrawCall {
         ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(binding, false);
         // the pass's own shader; one whose program could not be built is drawn plain rather than lost
         ShaderInstance own = ShaderPrograms.get(material.shader(), material.purpose(), variant);
-        if (own == null && material.purpose() == ShaderPrograms.Purpose.SURFACE) {
+        if (own == null && material.purpose() != ShaderPrograms.Purpose.REFRACTION) {
             material = material.asLit(MaterialDrawContext.NONE);
             own = ShaderPrograms.get(material.shader(), variant);
         }

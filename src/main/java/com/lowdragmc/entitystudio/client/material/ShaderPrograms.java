@@ -61,6 +61,11 @@ public final class ShaderPrograms {
         /** The surface itself. */
         SURFACE,
         /**
+         * The surface with what its graph has for shader packs, of which part (its glow, its depth) goes over what a
+         * pack's program drew. Only a shader that {@linkplain ShaderProgram#besidePack() differs} there has one.
+         */
+        BESIDE_PACK,
+        /**
          * How far what is seen through it is moved, for the picture to be bent by once it is finished ({@code
          * Refraction}). Only a {@linkplain ShaderProgram#refracts() refracting} shader has one.
          */

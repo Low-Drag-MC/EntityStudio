@@ -60,17 +60,22 @@ public final class GraphShader {
     @Nullable
     private final CompiledSurface surface;
 
+    @Nullable
+    private final CompiledShaderGraph besidePack;
+
     private GraphShader(
             ShaderDescription description,
             @Nullable CompiledShaderGraph compiled,
             @Nullable CompiledShaderGraph refraction,
             @Nullable CompiledSurface surface,
+            @Nullable CompiledShaderGraph besidePack,
             @Nullable Component error,
             Map<String, String> uniforms) {
         this.description = description;
         this.compiled = compiled;
         this.refraction = refraction;
         this.surface = surface;
+        this.besidePack = besidePack;
         this.error = error;
         this.uniforms = Map.copyOf(uniforms);
         this.readsObjectSpace = readsObjectSpace(compiled)
@@ -121,11 +126,16 @@ public final class GraphShader {
             }
             Map<String, String> uniforms = new HashMap<>();
             List<MaterialParam> params = params(graph, reads, uniforms);
+            boolean packsDraw = forPacks && surface != null && packsDraw(surface);
+            boolean differs = packsDraw
+                    && compiler.dependsOnEnvironment()
+                    && surface.settings().isLit();
             return new GraphShader(
                     describe(id, params, compiled.settings()),
                     compiled,
                     refraction,
-                    forPacks && surface != null && packsDraw(surface) ? surface : null,
+                    packsDraw ? surface : null,
+                    differs ? graph.createCompiler().besideShaderPack().compile() : null,
                     error,
                     uniforms);
         } catch (RuntimeException e) {
@@ -156,7 +166,7 @@ public final class GraphShader {
 
     /** A graph that could not be read or compiled at all: a shader with nothing to set, drawn as {@code es:lit}. */
     public static GraphShader failed(String id, RenderTypeGraph.Settings settings, Component error) {
-        return new GraphShader(describe(id, List.of(), settings), null, null, null, error, Map.of());
+        return new GraphShader(describe(id, List.of(), settings), null, null, null, null, error, Map.of());
     }
 
     /**
@@ -376,6 +386,15 @@ public final class GraphShader {
     @Nullable
     public CompiledSurface surface() {
         return surface;
+    }
+
+    /**
+     * A program of ours for the parts of {@link #surface()} drawn over what the pack drew of it; null where {@link
+     * #compiled()} is the same, or no pack draws it.
+     */
+    @Nullable
+    public CompiledShaderGraph besidePack() {
+        return besidePack;
     }
 
     /**

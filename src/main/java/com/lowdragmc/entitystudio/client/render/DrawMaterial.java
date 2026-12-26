@@ -175,6 +175,9 @@ public final class DrawMaterial {
      */
     private final boolean glowMasked;
 
+    @Nullable
+    private final DrawMaterial glowDepth;
+
     /** Its glow under a shader pack, made the first time a pack asks; null with none. */
     @Nullable
     private DrawMaterial glow;
@@ -198,7 +201,7 @@ public final class DrawMaterial {
     private DrawMaterial standIn;
 
     private final boolean refracts;
-    private final boolean refractionPass;
+    private final ShaderPrograms.Purpose purpose;
 
     @Nullable
     private DrawMaterial refraction;
@@ -274,6 +277,7 @@ public final class DrawMaterial {
         this.glowPass = false;
         this.glowOverWhole = false;
         this.glowMasked = false;
+        this.glowDepth = null;
         this.baseBlends = blends();
         this.depthOnly = false;
         this.withoutGlow = false;
@@ -283,7 +287,7 @@ public final class DrawMaterial {
                 shader.depthWrite() && (!blends() || blends(shader.defaults().blend()));
         this.depthTest = shader.depthTest();
         this.refracts = blends() && program.refracts();
-        this.refractionPass = false;
+        this.purpose = ShaderPrograms.Purpose.SURFACE;
         this.batchKey = new BatchKey(this);
     }
 
@@ -316,12 +320,13 @@ public final class DrawMaterial {
         this.glowPass = made.glowPass;
         this.glowOverWhole = made.glowOverWhole;
         this.glowMasked = made.glowMasked;
+        this.glowDepth = made.glowDepth;
         this.baseBlends = !made.depthOnly && base.blends();
         this.depthOnly = made.depthOnly;
         this.withoutGlow = made.withoutGlow;
         this.depthTest = made.depthTest;
         this.refracts = false;
-        this.refractionPass = made.refractionPass;
+        this.purpose = made.purpose;
         this.batchKey = new BatchKey(this);
     }
 
@@ -341,9 +346,13 @@ public final class DrawMaterial {
         boolean glowPass;
         boolean glowOverWhole;
         boolean glowMasked;
+
+        @Nullable
+        DrawMaterial glowDepth;
+
         boolean depthOnly;
         boolean withoutGlow;
-        boolean refractionPass;
+        ShaderPrograms.Purpose purpose = ShaderPrograms.Purpose.SURFACE;
 
         Derived(DrawMaterial base) {
             this.base = base;
@@ -682,7 +691,7 @@ public final class DrawMaterial {
         float cutoff = packKind == ShaderProgram.PackProgram.ENTITIES || packKind == ShaderProgram.PackProgram.UNLIT
                 ? Math.min(this.cutoff, BLEND_FLOOR)
                 : this.cutoff;
-        DrawMaterial made = depthOnly(order, cutoff);
+        DrawMaterial made = depthOnly(order, cutoff, program.besidePack());
         made.depth = depth;
         depth = made;
         return made;
@@ -691,13 +700,14 @@ public final class DrawMaterial {
     /** This pass's depth alone, exactly as our own program leaves it with its colour. */
     DrawMaterial depthAlone() {
         if (depthAlone == null) {
-            depthAlone = depthOnly(order, cutoff);
+            depthAlone = depthOnly(order, cutoff, purpose);
         }
         return depthAlone;
     }
 
-    private DrawMaterial depthOnly(int order, float cutoff) {
+    private DrawMaterial depthOnly(int order, float cutoff, ShaderPrograms.Purpose purpose) {
         Derived made = new Derived(this);
+        made.purpose = purpose;
         made.order = order;
         made.cutoff = cutoff;
         made.blend = BlendMode.OPAQUE;
@@ -716,6 +726,7 @@ public final class DrawMaterial {
         if (onDepth == null || onDepth.withoutGlow != withoutGlow) {
             Derived made = new Derived(withoutGlow ? withGlowApart() : this);
             made.withoutGlow = withoutGlow;
+            made.purpose = withoutGlow ? made.base.program.besidePack() : purpose;
             made.depthTest = ShaderDescription.DepthTest.EQUAL;
             onDepth = new DrawMaterial(made);
         }
@@ -740,7 +751,7 @@ public final class DrawMaterial {
             Derived made = new Derived(this);
             made.packKind = ShaderProgram.PackProgram.OWN;
             made.samplesScene = program.samplesScene(ShaderPrograms.Purpose.REFRACTION);
-            made.refractionPass = true;
+            made.purpose = ShaderPrograms.Purpose.REFRACTION;
             if (depthTest != ShaderDescription.DepthTest.ALWAYS) {
                 // never equal: another program than the surface's need not put it at exactly the same depth
                 made.depthTest = ShaderDescription.DepthTest.LEQUAL;
@@ -755,7 +766,11 @@ public final class DrawMaterial {
      * ShaderPrograms.Purpose#REFRACTION}: its colours would be read as offsets.
      */
     public ShaderPrograms.Purpose purpose() {
-        return refractionPass ? ShaderPrograms.Purpose.REFRACTION : ShaderPrograms.Purpose.SURFACE;
+        return purpose;
+    }
+
+    private boolean isRefraction() {
+        return purpose == ShaderPrograms.Purpose.REFRACTION;
     }
 
     /** Whether this pass leaves a depth of its own under a shader pack, where one that blends does ({@link #depthWrite()}). */
@@ -851,9 +866,12 @@ public final class DrawMaterial {
                 ? ShaderProgram.PackProgram.OWN
                 : surface ? ShaderProgram.PackProgram.SURFACE : ShaderProgram.PackProgram.UNLIT;
         made.samplesScene = false;
+        made.purpose = late ? program.besidePack() : ShaderPrograms.Purpose.SURFACE;
         made.glowPass = true;
         made.glowMasked = masked;
-        if (late || surface) {
+        if (late && !blends() && depthTest == ShaderDescription.DepthTest.LEQUAL && writesDepthUnderPack()) {
+            made.glowDepth = depthFor(order);
+        } else if (late || surface) {
             made.glowOverWhole = depthTest != ShaderDescription.DepthTest.EQUAL;
         } else {
             made.glowOverWhole = coversWhole();
@@ -889,6 +907,17 @@ public final class DrawMaterial {
             lateGlow = withGlowApart().glow(packTexture, false, r, g, b, true);
         }
         return lateGlow;
+    }
+
+    /**
+     * What is to be drawn right before this {@linkplain #lateGlow late glow}, as far towards the camera: the depth of the
+     * pass that glows, which it is then added at alone. As far forward as it takes to be over what the pack drew, a
+     * surface just under another would add its glow to that one (an eye, through its pupil). Null for one that goes by
+     * the depth it finds.
+     */
+    @Nullable
+    public DrawMaterial glowDepth() {
+        return glowDepth;
     }
 
     /**
@@ -994,7 +1023,7 @@ public final class DrawMaterial {
 
     /** Whether what it draws is made of the colours of what is behind it (a shader graph's Scene Color). */
     public boolean readsSceneColor() {
-        return samplesScene && !depthOnly && !refractionPass && program.readsSceneColor();
+        return samplesScene && !depthOnly && !isRefraction() && program.readsSceneColor();
     }
 
     /**
@@ -1085,7 +1114,7 @@ public final class DrawMaterial {
         } else {
             RenderSystem.enableCull();
         }
-        if (refractionPass) {
+        if (isRefraction()) {
             // offsets add up and the nearest depth is kept (Refraction), whatever the order they are drawn in
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
@@ -1185,7 +1214,7 @@ public final class DrawMaterial {
         if (depthOnly) {
             RenderSystem.colorMask(true, true, true, true);
         }
-        if (refractionPass) {
+        if (isRefraction()) {
             RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
         }
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -1280,7 +1309,7 @@ public final class DrawMaterial {
             h = 31 * h + Boolean.hashCode(of.baseBlends);
             h = 31 * h + Boolean.hashCode(of.depthOnly);
             h = 31 * h + Boolean.hashCode(of.withoutGlow);
-            h = 31 * h + Boolean.hashCode(of.refractionPass);
+            h = 31 * h + of.purpose.ordinal();
             h = 31 * h + of.depthTest.ordinal();
             this.hash = h;
         }
@@ -1308,7 +1337,7 @@ public final class DrawMaterial {
                     && x.baseBlends == y.baseBlends
                     && x.depthOnly == y.depthOnly
                     && x.withoutGlow == y.withoutGlow
-                    && x.refractionPass == y.refractionPass
+                    && x.purpose == y.purpose
                     && x.depthTest == y.depthTest
                     && sameValuesButTint(x, y);
         }

@@ -107,6 +107,13 @@ public final class ClientPreloads {
                         context.onGameThread(
                                 () -> ShaderPrograms.get(data.shader(), ShaderPrograms.Purpose.REFRACTION, variant));
                     }
+                    context.onGameThread(() -> {
+                        ShaderPrograms.Purpose beside =
+                                ShaderPrograms.program(data.shader()).besidePack();
+                        if (beside != ShaderPrograms.Purpose.SURFACE && IrisCompat.isUsingShaderPack()) {
+                            ShaderPrograms.get(data.shader(), beside, variant);
+                        }
+                    });
                 }
             }
             // a graph under a shader pack is drawn by the pack's programs with it in them: started here, and built over

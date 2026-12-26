@@ -146,6 +146,13 @@ public final class ShaderProgram {
         return generated != null && generated.refracts();
     }
 
+    /** Which program draws part of the surface over what a shader pack's program drew of it. */
+    public ShaderPrograms.Purpose besidePack() {
+        return generated != null && generated.differsBesidePack()
+                ? ShaderPrograms.Purpose.BESIDE_PACK
+                : ShaderPrograms.Purpose.SURFACE;
+    }
+
     /**
      * Whether it reads the drawn object's own position, normal or transform, which a static batch, drawing its parts
      * from the tree's root, would change (doc 86). Only a generated program can: the built-in ones read none.
@@ -306,6 +313,9 @@ public final class ShaderProgram {
 
         /** See {@link ShaderProgram#refracts()}. */
         boolean refracts();
+
+        /** Whether it has a {@link ShaderPrograms.Purpose#BESIDE_PACK}. */
+        boolean differsBesidePack();
 
         /** See {@link ShaderProgram#readsObjectSpace()}. */
         boolean readsObjectSpace();
