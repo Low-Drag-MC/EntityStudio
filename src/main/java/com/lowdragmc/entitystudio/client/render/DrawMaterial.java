@@ -52,6 +52,9 @@ public final class DrawMaterial {
     /** What every cutout and translucent entity shader in the game discards below. */
     static final float BLEND_FLOOR = 0.1f;
 
+    /** {@link #applyLayerAlpha}: what Photon takes for less than all, and thirty over each other hide four percent. */
+    private static final float SEEN_PAST_ADDED = 0.9985f;
+
     private static final float[] NO_FOG_COLOR = {0f, 0f, 0f, 1f};
 
     /**
@@ -912,8 +915,9 @@ public final class DrawMaterial {
     /**
      * What is to be drawn right before this {@linkplain #lateGlow late glow}, as far towards the camera: the depth of the
      * pass that glows, which it is then added at alone. As far forward as it takes to be over what the pack drew, a
-     * surface just under another would add its glow to that one (an eye, through its pupil). Null for one that goes by
-     * the depth it finds.
+     * surface just under another would add its glow to that one (an eye, through its pupil). Another that does not glow
+     * itself is not known of here, and within those millimetres the glow does show over it. Null for one that goes by the
+     * depth it finds.
      */
     @Nullable
     public DrawMaterial glowDepth() {
@@ -1175,7 +1179,8 @@ public final class DrawMaterial {
     /**
      * After {@link #applyState()}, in a target laid over the frame later, its alpha how much of the frame is still seen
      * past what was drawn into it ({@link IrisLateTarget}): as much as this pass leaves of the colour under it. None
-     * where it does not blend, whatever alpha its texture has.
+     * where it does not blend, whatever alpha its texture has; a trace less than all where it only adds, as all of it is
+     * what Photon's lights know a surface by that glows itself.
      */
     public void applyLayerAlpha() {
         if (depthOnly || glowPass) {
@@ -1187,15 +1192,16 @@ public final class DrawMaterial {
             boolean blends = GL11.glIsEnabled(GL11.GL_BLEND); // its own way, whatever the material says
             source = blends ? GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB) : GL11.GL_ONE;
             under = blends ? GL11.glGetInteger(GL14.GL_BLEND_DST_RGB) : GL11.GL_ZERO;
-        } else if (blend == BlendMode.ADDITIVE) {
-            return;
         } else {
             source = blends() ? GL11.GL_SRC_ALPHA : GL11.GL_ONE;
-            under = blends() ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ZERO;
+            under = blend == BlendMode.ADDITIVE ? GL11.GL_ONE : blends() ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ZERO;
         }
         boolean byAlpha = under == GL11.GL_ZERO || under == GL11.GL_ONE_MINUS_SRC_ALPHA || under == GL11.GL_SRC_ALPHA;
+        if (!byAlpha) {
+            GL14.glBlendColor(0f, 0f, 0f, SEEN_PAST_ADDED);
+        }
         RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(source, under, GL11.GL_ZERO, byAlpha ? under : GL11.GL_ONE);
+        RenderSystem.blendFuncSeparate(source, under, GL11.GL_ZERO, byAlpha ? under : GL14.GL_CONSTANT_ALPHA);
     }
 
     /**

@@ -80,6 +80,7 @@ public final class LatePass {
             Lift lift,
             int phase,
             boolean waits,
+            boolean aside,
             boolean beforeParticles,
             @Nullable float[] customData,
             float depth,
@@ -117,6 +118,7 @@ public final class LatePass {
                     lift,
                     phase,
                     waits,
+                    aside,
                     beforeParticles,
                     customData,
                     depth,
@@ -127,7 +129,8 @@ public final class LatePass {
         boolean goesWith(QueuedDraw other) {
             return lift.equals(other.lift)
                     && material.order() == other.material.order()
-                    && material.isDepthOnly() == other.material.isDepthOnly();
+                    && material.isDepthOnly() == other.material.isDepthOnly()
+                    && aside == other.aside;
         }
     }
 
@@ -230,6 +233,7 @@ public final class LatePass {
     private static final Comparator<QueuedDraw> ORDER = Comparator.comparingInt(QueuedDraw::phase)
             .thenComparingInt(draw -> draw.material().order())
             .thenComparingInt(draw -> draw.material().isDepthOnly() ? 0 : 1)
+            .thenComparing(QueuedDraw::aside)
             .thenComparingInt(draw -> draw.lift().units())
             .thenComparingDouble(draw -> draw.material().blends() ? -draw.depth() : Double.NEGATIVE_INFINITY);
 
@@ -243,6 +247,8 @@ public final class LatePass {
 
     static final SceneCopy SCENE_COLOR = new SceneCopy(false);
     static final SceneCopy SCENE_DEPTH = new SceneCopy(true);
+    /** The depth as it was, and as what is drawn {@linkplain #queueAside aside} leaves it. */
+    private static final SceneCopy ASIDE = new SceneCopy(true);
 
     /** From {@code AFTER_SKY} to the flush: the level is being drawn, its entities among it. */
     private static boolean levelOpen;
@@ -259,6 +265,10 @@ public final class LatePass {
     /** That layer, or null. */
     @Nullable
     private static IrisLateTarget layer;
+
+    private static boolean aside;
+    /** The layer over {@link #ASIDE}, or 0 where that was not copied yet. */
+    private static int asideFramebuffer;
 
     private static boolean overPicture;
 
@@ -345,9 +355,18 @@ public final class LatePass {
         queue(body, material, lift, after, LateUnderPack.waits(material));
     }
 
+    /**
+     * Queues a glow over what the pack drew, or a depth for one to go by: what is pulled towards the camera so far that
+     * no other thing is to go by its depth, close in front of which there may be glass. It is drawn against a copy, and
+     * so are all that are queued here, of whatever body.
+     */
+    public static void queueAside(Body body, DrawMaterial material, Lift lift) {
+        QUEUE.add(queued(body, material, lift, OVER_PACK, LateUnderPack.waits(material), true));
+    }
+
     private static void queue(Body body, DrawMaterial material, Lift lift, boolean after, boolean waits) {
         int phase = material.depthWrite() && !after ? WRITE_DEPTH : lift.any() ? OVER_PACK : BLEND;
-        QUEUE.add(queued(body, material, lift, phase, waits));
+        QUEUE.add(queued(body, material, lift, phase, waits, false));
     }
 
     /**
@@ -361,10 +380,11 @@ public final class LatePass {
         // into the pack's own depth every pass writes one, whatever it blends (DrawMaterial#applyState)
         refractionInDepth |= pass.depthWrite() || overPack && !(pass.ownUnderPack() && LateUnderPack.goesOverPicture());
         Lift lift = overPack ? Lift.over(last, pass.order()) : new Lift(0, OWN_STEP);
-        REFRACTIONS.add(queued(body, pass.refraction(), lift, OVER_PACK, false));
+        REFRACTIONS.add(queued(body, pass.refraction(), lift, OVER_PACK, false, false));
     }
 
-    private static QueuedDraw queued(Body body, DrawMaterial material, Lift lift, int phase, boolean waits) {
+    private static QueuedDraw queued(
+            Body body, DrawMaterial material, Lift lift, int phase, boolean waits, boolean aside) {
         PoseStack.Pose pose = body.pose();
         float[] customData = body.customData();
         // the flush draws with the level's matrices, which are not the hands'
@@ -384,6 +404,7 @@ public final class LatePass {
                 lift,
                 inHands != null ? PHASES + phase : phase,
                 waits,
+                aside,
                 drawsBeforeParticles(body.first()),
                 customData != null && material.customDataTexels() > 0 ? customData.clone() : null,
                 InstanceBatcher.fromEye(
@@ -422,7 +443,7 @@ public final class LatePass {
             return;
         }
         IrisCompat.unlockDepthColorIfLocked();
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, aside ? asideFramebuffer : framebuffer);
         material.applyState();
         if (layer != null) {
             material.applyLayerAlpha();
@@ -766,13 +787,19 @@ public final class LatePass {
         try {
             queued.sort(ORDER);
             for (int phase = 0; phase < 2 * PHASES; phase++) {
+                if (phase == PHASES) {
+                    asideFramebuffer = 0; // the hands go by what the level has drawn by now
+                }
                 drawPhase(queued, phase);
                 if (lift.any()) {
                     lift(Lift.NONE);
                 }
+                aside(false);
             }
         } finally {
             flushing = false;
+            aside = false;
+            asideFramebuffer = 0;
             lift(Lift.NONE);
             SceneTextures.clear();
             queued.clear();
@@ -801,6 +828,20 @@ public final class LatePass {
         }
     }
 
+    /** Has the draws from here on go by the copy of the depth, or no longer; {@link #afterApply} binds what they need. */
+    private static void aside(boolean now) {
+        if (now == aside || layer == null) {
+            return;
+        }
+        aside = now;
+        if (now && asideFramebuffer == 0) {
+            int depth = ASIDE.copy(layer.framebuffer(), layer.depthTexture(), layer.width(), layer.height());
+            asideFramebuffer = layer.overCopy(depth, ASIDE.version());
+        } else if (!now) {
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        }
+    }
+
     private static void drawPhase(List<QueuedDraw> queued, int phase) {
         boolean canBatch = InstanceBatcher.isAvailable();
         PoseStack scratch = new PoseStack();
@@ -816,6 +857,7 @@ public final class LatePass {
                     batched = 0;
                 }
                 lift(draw.lift());
+                aside(draw.aside());
             }
             last = draw;
             int counted = draw.material().isDepthOnly() ? 0 : 1;
@@ -894,6 +936,7 @@ public final class LatePass {
         batches = 0;
         SCENE_COLOR.endFrame();
         SCENE_DEPTH.endFrame();
+        ASIDE.endFrame();
         LateUnderPack.endFrame();
         Refraction.endFrame();
     }
@@ -932,6 +975,7 @@ public final class LatePass {
         lift = Lift.NONE;
         SCENE_COLOR.release();
         SCENE_DEPTH.release();
+        ASIDE.release();
         LateUnderPack.release();
         Refraction.release();
         draws = 0;

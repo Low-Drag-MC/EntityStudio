@@ -40,6 +40,13 @@ public final class IrisLateTarget {
     /** What {@link IrisCompat#pipelineGeneration} was when the framebuffer was made. */
     private int pipelineGeneration = -1;
 
+    /** The same colour over a copy of that depth, or 0 while none was asked for. */
+    private int copyFramebuffer;
+
+    private int copiedDepthTexture;
+    private int copiedDepthVersion;
+    private boolean copyUsed;
+
     private int framesUnused;
 
     // ---- the pack's side
@@ -117,6 +124,35 @@ public final class IrisLateTarget {
         return framebuffer;
     }
 
+    /** The depth it is bound over. */
+    public int depthTexture() {
+        return attachedDepthTexture;
+    }
+
+    /**
+     * A framebuffer to draw into the layer with over a copy of its depth, which then keeps what is drawn: the layer's
+     * own where that cannot be had.
+     *
+     * @param depth   of the same format, and as large as the layer at least
+     * @param version another once {@code depth} is the name of another texture
+     */
+    public int overCopy(int depth, int version) {
+        copyUsed = true;
+        if (copyFramebuffer != 0 && copiedDepthTexture == depth && copiedDepthVersion == version) {
+            return copyFramebuffer;
+        }
+        releaseCopy();
+        copyFramebuffer = GlStateManager.glGenFramebuffers();
+        attachColor(copyFramebuffer);
+        if (!attachDepth(copyFramebuffer, depth, attachedDepthStencil)) {
+            releaseCopy();
+            return framebuffer;
+        }
+        copiedDepthTexture = depth;
+        copiedDepthVersion = version;
+        return copyFramebuffer;
+    }
+
     public int colorTexture() {
         return colorTexture;
     }
@@ -154,9 +190,21 @@ public final class IrisLateTarget {
         if (framebuffer != 0 && ++framesUnused > ScratchCapacity.KEEP_FRAMES) {
             release();
         }
+        if (!copyUsed) {
+            releaseCopy(); // it would keep the memory of a depth let go of
+        }
+        copyUsed = false;
+    }
+
+    private void releaseCopy() {
+        if (copyFramebuffer != 0) {
+            GlStateManager._glDeleteFramebuffers(copyFramebuffer);
+            copyFramebuffer = 0;
+        }
     }
 
     public void release() {
+        releaseCopy();
         if (colorTexture != 0) {
             GlStateManager._deleteTexture(colorTexture);
             colorTexture = 0;
@@ -177,6 +225,7 @@ public final class IrisLateTarget {
         if (framebuffer != 0 && width == this.width && height == this.height) {
             return;
         }
+        releaseCopy();
         if (colorTexture != 0) {
             GlStateManager._deleteTexture(colorTexture);
         }
@@ -193,15 +242,18 @@ public final class IrisLateTarget {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
         GlStateManager._bindTexture(0);
+        attachColor(framebuffer);
+        this.width = width;
+        this.height = height;
+    }
 
+    private void attachColor(int framebuffer) {
         int saved = GlStateManager.getBoundFramebuffer();
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         GlStateManager._glFramebufferTexture2D(
                 GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, colorTexture, 0);
         GL30.glDrawBuffers(GL30.GL_COLOR_ATTACHMENT0);
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, saved);
-        this.width = width;
-        this.height = height;
     }
 
     private boolean attachDepth(int depth, boolean depthStencil, int depthVersion) {
@@ -210,6 +262,16 @@ public final class IrisLateTarget {
                 && attachedDepthVersion == depthVersion) {
             return true;
         }
+        releaseCopy();
+        boolean complete = attachDepth(framebuffer, depth, depthStencil);
+        attachedDepthTexture = complete ? depth : 0;
+        attachedDepthStencil = depthStencil;
+        attachedDepthVersion = depthVersion;
+        return complete;
+    }
+
+    /** @return whether the framebuffer can be drawn into so */
+    private static boolean attachDepth(int framebuffer, int depth, boolean depthStencil) {
         int saved = GlStateManager.getBoundFramebuffer();
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         // the other attachment cleared first: a pack reloaded may have gone from depth to depth-stencil
@@ -219,11 +281,7 @@ public final class IrisLateTarget {
         GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, attachment, GL11.GL_TEXTURE_2D, depth, 0);
         int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, saved);
-        boolean complete = status == GL30.GL_FRAMEBUFFER_COMPLETE;
-        attachedDepthTexture = complete ? depth : 0;
-        attachedDepthStencil = depthStencil;
-        attachedDepthVersion = depthVersion;
-        return complete;
+        return status == GL30.GL_FRAMEBUFFER_COMPLETE;
     }
 
     /** The resources were read again: the shader every layer is laid over with is too, when next drawn with. */

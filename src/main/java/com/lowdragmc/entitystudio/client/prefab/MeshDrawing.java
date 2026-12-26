@@ -1192,7 +1192,8 @@ public final class MeshDrawing {
      *
      * <p>The depth the pack wrote is not exact for our programs, so they draw that of its passes too ({@link
      * DrawMaterial#depthFor}): of those under a late pass that draws only where they did, of one that glows, for its glow
-     * ({@link DrawMaterial#glowDepth}), and of those that cover it. What the pack blended before a late pass it lies over
+     * ({@link DrawMaterial#glowDepth}), and of those that cover it; for a glow aside, where nothing else goes by it
+     * ({@link LatePass#queueAside}). What the pack blended before a late pass it lies over
      * is drawn over that once more ({@link DrawMaterial#onDepthUnder}).
      *
      * @param from the first that {@linkplain DrawMaterial#waitsUnderPack waits}, as many as there are for none: from
@@ -1252,6 +1253,7 @@ public final class MeshDrawing {
                 customData);
         int last = kept.get(kept.size() - 1).order();
         boolean covered = false;
+        boolean glowsCovered = false;
         boolean after = false;
         for (int p = 0, k = 0; p < passes.size(); p++) {
             DrawMaterial pass = passes.get(p);
@@ -1264,6 +1266,20 @@ public final class MeshDrawing {
                 continue;
             }
             LatePass.Lift lift = overPack ? LatePass.Lift.over(last, late.order()) : LatePass.Lift.NONE;
+            if (overPack && late.glowDepth() != null) {
+                for (int over = k; !glowsCovered && over < kept.size(); over++) {
+                    DrawMaterial cover = kept.get(over);
+                    if (!cover.blends()) {
+                        LatePass.Lift above = LatePass.Lift.hiding(last, cover.order());
+                        LatePass.queueAside(body, cover.depthFor(late.order()), above);
+                    }
+                }
+                glowsCovered = true;
+                LatePass.queueAside(body, late.glowDepth(), lift);
+                LatePass.queueAside(body, late, lift);
+                after = true;
+                continue;
+            }
             if (overPack && late.depthTest() == ShaderDescription.DepthTest.EQUAL) {
                 for (int under = 0; under < p; under++) {
                     if (passes.get(under).writesDepthUnderPack()) {
