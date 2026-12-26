@@ -87,6 +87,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     private static final float POLY_STEP_PX = 2f;
     /** Two keys may not be dragged closer together than this — {@link ClipDocument} rejects a tie. */
     private static final float MIN_KEY_GAP = ClipDocument.TIME_EPSILON * 4f;
+    /** The narrowest value range Alt + wheel zooms in to. */
+    private static final float MIN_RANGE = 2e-3f;
 
     // ------------------------------------------------------------------ the row's curves
 
@@ -170,6 +172,79 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
         /** Key counts and solo curve at the graph's last build; a mismatch means its elements are stale. */
         long builtSignature;
+
+        /**
+         * Shows curve {@code index} alone, or every curve for -1, and fits the value range to what is now shown. A
+         * curve shown alone is fitted tightly, without the ±1 floor of {@link #fitRangeOnce}: it was picked to be seen
+         * large. Showing what is already shown keeps the author's zoom.
+         */
+        void solo(int index, List<CurveRef> curves) {
+            if (soloCurve == index) {
+                return;
+            }
+            soloCurve = index;
+            if (index < 0) {
+                rangeMin = -1f;
+                rangeMax = 1f;
+                rangeFitted = false;
+                fitRangeOnce(curves);
+                return;
+            }
+            Vector2f extent = index < curves.size() ? keyExtent(List.of(curves.get(index))) : null;
+            if (extent == null) {
+                return;
+            }
+            float pad = Math.max(0.05f, (extent.y - extent.x) * 0.15f);
+            rangeMin = extent.x - pad;
+            rangeMax = extent.y + pad;
+        }
+
+        /** Scales the value range by {@code factor} about {@code anchor}, which stays where it is on screen. */
+        void zoomRange(float anchor, float factor) {
+            float scale = Math.max(factor, MIN_RANGE / (rangeMax - rangeMin));
+            rangeMin = anchor + (rangeMin - anchor) * scale;
+            rangeMax = anchor + (rangeMax - anchor) * scale;
+        }
+
+        /**
+         * Grows the row's value range to fit every key, once, and never shrinks it: the range is view
+         * state and the author's own Alt+wheel zoom is theirs to keep.
+         *
+         * <p>Not fitted while the row has no keys at all: an additive row is created empty and filled by
+         * Key, so latching on the first draw would pin it at the default ±1 and no correction added
+         * afterwards would fit.
+         *
+         * <p>The ±1 default is also the floor, deliberately: a channel whose values are all zero, or
+         * float dust a hair away from it, stays flat instead of being magnified into shape.
+         */
+        void fitRangeOnce(List<CurveRef> curves) {
+            if (rangeFitted) {
+                return;
+            }
+            Vector2f extent = keyExtent(curves);
+            if (extent == null) {
+                return;
+            }
+            rangeFitted = true;
+            float pad = Math.max(0.5f, (extent.y - extent.x) * 0.1f);
+            rangeMin = Math.min(rangeMin, extent.x - pad);
+            rangeMax = Math.max(rangeMax, extent.y + pad);
+        }
+
+        /** The lowest and highest key value of the curves, as (min, max), or null when they have no keys. */
+        @Nullable
+        private static Vector2f keyExtent(List<CurveRef> curves) {
+            float min = Float.MAX_VALUE;
+            float max = -Float.MAX_VALUE;
+            for (CurveRef curve : curves) {
+                for (ClipDocument.Key key : curve.channel().keys()) {
+                    float v = key.value()[curve.component()];
+                    min = Math.min(min, v);
+                    max = Math.max(max, v);
+                }
+            }
+            return min > max ? null : new Vector2f(min, max);
+        }
     }
 
     @Override
@@ -244,7 +319,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         // channel the author never touched holds values a few parts in 10⁵ from zero (see
         // ClipRecorder.pose), and a range fitted to those turned a flat line into a mountain range
         // while the graph one click away showed it flat
-        fitRangeOnce(st, curves);
+        st.fitRangeOnce(curves);
         st.drawnLaneMin = st.rangeMin;
         st.drawnLaneMax = st.rangeMax;
         for (CurveRef curve : curves) {
@@ -309,7 +384,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 .horizontalScrollDisplay(ScrollDisplay.NEVER));
         scroller.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0) {
-                st.soloCurve = -1; // empty space below the rows: show every curve again
+                st.solo(-1, curvesOf(ctx, track)); // empty space below the rows: show every curve again
                 ctx.refreshLaneLayout();
             }
             e.stopPropagation();
@@ -354,7 +429,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0) {
                 // click the row you are already soloing to go back to all of them
-                st.soloCurve = st.soloCurve == index ? -1 : index;
+                st.solo(st.soloCurve == index ? -1 : index, curvesOf(ctx, track));
                 st.selectedKeys.clear();
                 st.selCurve = -1;
                 st.selKey = -1;
@@ -397,7 +472,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     public UIElement buildExpandedRight(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         CurveRowUIState st = (CurveRowUIState) state;
         List<CurveRef> curves = curvesOf(ctx, track);
-        fitRangeOnce(st, curves);
+        st.fitRangeOnce(curves);
 
         UIElement container = new UIElement();
         container.setId(ctx.idPrefix() + "_curve_box_" + safeKey(track));
@@ -454,39 +529,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /** Whether the graph is currently drawing curve {@code index}. */
     private static boolean shows(CurveRowUIState st, int index) {
         return st.soloCurve < 0 || st.soloCurve == index;
-    }
-
-    /**
-     * Grows the row's value range to fit every key, once, and never shrinks it: the range is view
-     * state and the author's own Alt+wheel zoom is theirs to keep.
-     *
-     * <p>Not fitted while the row has no keys at all: an additive row is created empty and filled by
-     * Key, so latching on the first draw would pin it at the default ±1 and no correction added
-     * afterwards would fit.
-     *
-     * <p>The ±1 default is also the floor, deliberately: a channel whose values are all zero, or
-     * float dust a hair away from it, stays flat instead of being magnified into shape.
-     */
-    private void fitRangeOnce(CurveRowUIState st, List<CurveRef> curves) {
-        if (st.rangeFitted) {
-            return;
-        }
-        float min = Float.MAX_VALUE;
-        float max = -Float.MAX_VALUE;
-        for (CurveRef curve : curves) {
-            for (ClipDocument.Key key : curve.channel().keys()) {
-                float v = key.value()[curve.component()];
-                min = Math.min(min, v);
-                max = Math.max(max, v);
-            }
-        }
-        if (min > max) {
-            return;
-        }
-        st.rangeFitted = true;
-        float pad = Math.max(0.5f, (max - min) * 0.1f);
-        st.rangeMin = Math.min(st.rangeMin, min - pad);
-        st.rangeMax = Math.max(st.rangeMax, max + pad);
     }
 
     private void drawGraph(
@@ -968,18 +1010,19 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return best;
     }
 
-    /** Alt + wheel scales the value axis; any other wheel is the timeline's. */
+    /** Alt + wheel scales the value axis about the value under the cursor; any other wheel is the timeline's. */
     private void onGraphWheel(ClipTimelineContext ctx, CurveRowUIState st, UIEvent e) {
         if (!e.isAltDown()) {
             ctx.wheel(e);
             return;
         }
-        float factor = e.deltaY > 0 ? 1f / 1.1f : 1.1f;
-        float center = (st.rangeMin + st.rangeMax) / 2f;
-        float half = Math.max(1e-3f, (st.rangeMax - st.rangeMin) / 2f * factor);
-        st.rangeMin = center - half;
-        st.rangeMax = center + half;
-        ctx.refreshLaneLayout();
+        UIElement box = e.currentElement;
+        float bh = box.getContentHeight();
+        if (bh >= 1f) {
+            float factor = e.deltaY > 0 ? 1f / 1.1f : 1.1f;
+            st.zoomRange(yToValue(e.y, box.getContentY(), bh, st), factor);
+            ctx.refreshLaneLayout();
+        }
         e.stopPropagation();
     }
 
