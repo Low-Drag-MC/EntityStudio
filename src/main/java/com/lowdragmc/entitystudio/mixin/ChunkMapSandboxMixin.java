@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -12,7 +12,6 @@ import net.minecraft.world.level.ChunkPos;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * A copy of the world reads a chunk it has none of its own of from the world's save (doc 63 §6) — through the world's
@@ -26,16 +25,11 @@ public abstract class ChunkMapSandboxMixin {
     @Final
     ServerLevel level;
 
-    @WrapOperation(
-            method = "readChunk",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target =
-                                    "Lnet/minecraft/server/level/ChunkMap;read(Lnet/minecraft/world/level/ChunkPos;)Ljava/util/concurrent/CompletableFuture;"))
+    /** The whole method, not the storage's read in it: the method may be another mod's own (C2ME's). */
+    @WrapMethod(method = "readChunk")
     private CompletableFuture<Optional<CompoundTag>> entitystudio$orTheWorlds(
-            ChunkMap self, ChunkPos pos, Operation<CompletableFuture<Optional<CompoundTag>>> original) {
-        CompletableFuture<Optional<CompoundTag>> own = original.call(self, pos);
+            ChunkPos pos, Operation<CompletableFuture<Optional<CompoundTag>>> original) {
+        CompletableFuture<Optional<CompoundTag>> own = original.call(pos);
         if (!(level instanceof SandboxLevel sandbox) || sandbox.source() == null) {
             return own;
         }
