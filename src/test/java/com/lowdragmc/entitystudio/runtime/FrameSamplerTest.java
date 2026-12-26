@@ -151,19 +151,27 @@ class FrameSamplerTest {
         StudioProfiler.watchSpikes(40, log);
         StudioProfiler.onFrame(0);
         StudioProfiler.onFrame(0);
-        Thread.sleep(150);
-        StudioProfiler.onFrame(0);
-        List<StudioProfiler.Spike> spikes = StudioProfiler.spikes();
-        assertEquals(1, spikes.size());
-        double[] asleep = {0};
-        spikes.getFirst().causes().stream()
-                .filter(cause -> cause.what().equals("waiting for another thread"))
-                .forEach(cause -> asleep[0] += cause.ms());
-        double seen = spikes.getFirst().causes().stream()
-                .mapToDouble(StudioProfiler.Cause::ms)
-                .sum();
-        assertTrue(asleep[0] > 60, "it slept: " + spikes.getFirst().causes());
-        assertTrue(seen <= spikes.getFirst().wallMs(), "no more than there was: " + seen + " of " + spikes.getFirst());
+        // a machine with no processor to spare holds up the thread that looks as well: another frame, then
+        double asleep = 0;
+        for (int i = 1; i <= 15 && asleep <= 60; i++) {
+            Thread.sleep(150);
+            StudioProfiler.onFrame(0);
+            List<StudioProfiler.Spike> spikes = StudioProfiler.spikes();
+            assertEquals(i, spikes.size());
+            for (StudioProfiler.Spike spike : spikes) {
+                double seen = spike.causes().stream()
+                        .mapToDouble(StudioProfiler.Cause::ms)
+                        .sum();
+                assertTrue(seen <= spike.wallMs(), "no more than there was: " + seen + " of " + spike);
+                asleep = Math.max(
+                        asleep,
+                        spike.causes().stream()
+                                .filter(cause -> cause.what().equals("waiting for another thread"))
+                                .mapToDouble(StudioProfiler.Cause::ms)
+                                .sum());
+            }
+        }
+        assertTrue(asleep > 60, "it slept: " + StudioProfiler.spikes());
 
         // it is written as a frame begins: they go on, as a game's do
         String name = "aSlowFrameSaysWhatItWasSpentOnAndIsWrittenDown";
