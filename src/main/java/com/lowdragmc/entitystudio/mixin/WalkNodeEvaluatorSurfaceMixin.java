@@ -14,6 +14,8 @@ import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * A buildable collider is ground to vanilla's path finding (doc 83 §17): the cells it makes solid are blocked, and a
@@ -26,20 +28,23 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(WalkNodeEvaluator.class)
 public abstract class WalkNodeEvaluatorSurfaceMixin {
 
-    @ModifyReturnValue(
+    /** Before the block is asked: another mod may answer from the state alone and return there (Lithium's cached types). */
+    @Inject(
             method = "getPathTypeFromState(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
                     + "Lnet/minecraft/world/level/pathfinder/PathType;",
-            at = @At("RETURN"))
-    private static PathType entitystudio$surfaceIsSolid(
-            PathType type, @Local(argsOnly = true) BlockGetter getter, @Local(argsOnly = true) BlockPos pos) {
-        if (type == PathType.BLOCKED || !BuildableSurfaces.anywhere()) {
-            return type;
+            at = @At("HEAD"),
+            cancellable = true)
+    private static void entitystudio$surfaceIsSolid(
+            BlockGetter getter, BlockPos pos, CallbackInfoReturnable<PathType> callback) {
+        if (!BuildableSurfaces.anywhere()) {
+            return;
         }
         Level level = BuildableSurfaces.levelOf(getter);
-        if (level == null || Double.isNaN(BuildableSurfaces.navTop(level, pos.getX(), pos.getY(), pos.getZ()))) {
-            return type;
+        if (level != null
+                && !Double.isNaN(BuildableSurfaces.navTop(level, pos.getX(), pos.getY(), pos.getZ()))
+                && getter.getBlockState(pos).getCollisionShape(getter, pos).isEmpty()) {
+            callback.setReturnValue(PathType.BLOCKED);
         }
-        return getter.getBlockState(pos).getCollisionShape(getter, pos).isEmpty() ? PathType.BLOCKED : type;
     }
 
     @ModifyReturnValue(
