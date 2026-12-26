@@ -361,7 +361,7 @@ public final class WorldBars {
             Vector2f size = sizeOf(entity);
             float up = size.y + (component != null ? component.height() : 0.5f);
             if (!frustum.isVisible(
-                    entity.getBoundingBoxForCulling().expandTowards(0, Math.max(0f, up - entity.getBbHeight()), 0))) {
+                    entity.getBoundingBox().expandTowards(0, Math.max(0f, up - entity.getBbHeight()), 0))) {
                 continue;
             }
             // as the body itself is drawn: a frozen one stands where it was last ticked
