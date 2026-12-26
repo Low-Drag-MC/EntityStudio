@@ -85,7 +85,6 @@ public final class ESEntityTicker {
             entity.tickCount++;
         }
         MovedBetweenTicks.tickStarts(entity);
-        PlainBodyEffects.tick(entity);
         tickTrees(entity);
     }
 

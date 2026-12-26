@@ -400,8 +400,8 @@ public interface IESEntity {
     default void esSetTickReached(boolean reached) {}
 
     /**
-     * On a client, the box round all it draws as last measured for a frame ({@code RenderBounds}); null with nothing
-     * drawn. What {@code Entity.getBoundingBoxForCulling} answers, on any thread.
+     * On a client, the box round all it draws as last measured for a frame ({@code RenderBounds}); null when none was,
+     * and past its draw distance, where none is. What {@code Entity.getBoundingBoxForCulling} answers, on any thread.
      */
     @Nullable
     default AABB esDrawnBox() {

@@ -139,6 +139,10 @@ public final class RenderBounds {
         // renderers never culled by distance are drawn (Unreal's bNeverDistanceCull), not the entity's own model
         boolean beyond = !prop && !entity.shouldRender(camX, camY, camZ);
         if (beyond && !(anyNeverDistanceCulled(entity) && drawsPrefabs(entity))) {
+            // not measured any more: it moves on without its box
+            if (studio.esDrawnBox() != null) {
+                studio.esSetDrawnBox(null);
+            }
             return entity.noCulling ? null : false;
         }
         // vanilla's never-culled entity stays so; its renderers' draw distances still hold

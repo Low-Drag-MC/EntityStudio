@@ -321,6 +321,25 @@ public class RenderBoundsScenario implements UIScenario {
             ctx.log("its own box " + pig(ctx).getBoundingBox() + ", culled by " + box);
             return box.maxY > pig(ctx).getBoundingBox().maxY + 2;
         });
+        s.step("past its distance again, all of the hat culled by distance", ctx -> {
+            ctx.mc().options.entityDistanceScaling().set(0.5);
+            hatOf(pig(ctx))
+                    .root()
+                    .findAllByName("Hat")
+                    .getFirst()
+                    .getComponent(BlockRendererComponent.class)
+                    .boundsSettings()
+                    .neverDistanceCull = false;
+            ctx.put(FRAMES, 0);
+        });
+        // nothing is measured out there: a box kept from before would stay where the pig was
+        s.waitUntil("another mod culls it by its own box, which moves with it", ctx -> {
+            Pig pig = pig(ctx);
+            return frames(ctx) >= 3 && pig.getBoundingBoxForCulling().equals(pig.getBoundingBox());
+        });
+        s.step(
+                "Entity Distance back",
+                ctx -> ctx.mc().options.entityDistanceScaling().set(ctx.<Double>get(DISTANCE_SCALING)));
 
         // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7). Laid out as
         // the prop was, three blocks ahead and facing south, so the blocks fall where the prop's did
