@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.mixin.ChunkMapAccessor;
 import com.lowdragmc.entitystudio.mixin.MinecraftServerAccessor;
 import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -266,16 +267,30 @@ public final class Sandboxes {
     }
 
     private static void finish(MinecraftServer server, SandboxLevel sandbox) {
+        // before the unload is told, as stopServer does: it loads the entity chunks still to come, and what is in them
+        // enters the level
+        try {
+            ((ServerLevelEntitiesAccessor) (ServerLevel) sandbox)
+                    .entitystudio$entityManager()
+                    .saveAll();
+        } catch (RuntimeException e) {
+            closingFailed(sandbox, e);
+        }
         NeoForge.EVENT_BUS.post(new LevelEvent.Unload(sandbox));
         server.forgeGetWorldMap().remove(sandbox.dimension());
         server.markWorldsDirty();
         try {
             sandbox.close();
-        } catch (IOException e) {
-            LOGGER.error(
-                    "Closing simulation sandbox {} failed", sandbox.dimension().location(), e);
+        } catch (IOException | RuntimeException e) {
+            closingFailed(sandbox, e);
         }
+        // one closed on its timeout runs chunk tasks as it closes: an entity they load makes it a runtime again
+        ESLevelRuntime.unload(sandbox);
         delete(folder(server, sandbox.dimension()));
+    }
+
+    private static void closingFailed(SandboxLevel sandbox, Exception e) {
+        LOGGER.error("Closing simulation sandbox {} failed", sandbox.dimension().location(), e);
     }
 
     static void deleteFolders(MinecraftServer server) {

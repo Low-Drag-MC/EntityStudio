@@ -47,6 +47,7 @@
     "ProjectileUtilMixin",
     "ServerInteractReachMixin",
     "ServerLevelPreviewMixin",
+    "ServerLevelSandboxMixin",
     "ServerLevelWeatherMixin",
     "ServerLevelEntitiesAccessor",
     "ServerLevelPartsAccessor",

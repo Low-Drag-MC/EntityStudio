@@ -53,13 +53,12 @@ public abstract class EntityStorageSandboxMixin {
     }
 
     /**
-     * A closing level flushes until its entity chunks have loaded, and runs no other task of its own meanwhile. Another
-     * mod may finish a load as one of those (C2ME does), and the server would wait for it for good. Only while its
-     * chunks' storage is open: one of them reading a closed one waits for good too.
+     * Saving all flushes until the level's entity chunks have loaded, and runs none of the level's tasks meanwhile.
+     * Another mod may finish a load as one of those (C2ME does), and the server would wait for it for good.
      */
     @Inject(method = "flush", at = @At("TAIL"))
     private void entitystudio$runTheSandboxsTasks(boolean synchronize, CallbackInfo ci) {
-        if (level instanceof SandboxLevel sandbox && !sandbox.isStorageClosing()) {
+        if (level instanceof SandboxLevel) {
             while (level.getChunkSource().pollTask()) {}
         }
     }

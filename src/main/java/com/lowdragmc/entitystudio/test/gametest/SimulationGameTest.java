@@ -90,6 +90,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.entity.ChunkEntities;
 import net.minecraft.world.level.entity.EntityTypeTest;
@@ -101,6 +102,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
@@ -2003,6 +2005,47 @@ public final class SimulationGameTest {
             leave(helper, owner);
         }
         succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /**
+     * What is in the sandbox's own queue as it closes is run, and while its chunks can still be read: the last step of
+     * an entity chunk's load may be there (C2ME puts it there), and the close waits for it. A chunk asked for off the
+     * server thread is Minecraft's way into that queue; a read from a closed storage never ends.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aClosingSandboxRunsItsTasksWhileItsStorageIsOpen(GameTestHelper helper) {
+        ServerPlayer owner = player(helper);
+        MinecraftServer server = helper.getLevel().getServer();
+        SandboxLevel sandbox = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        ChunkMapAccessor chunks = (ChunkMapAccessor) sandbox.getChunkSource().chunkMap;
+        int[] queued = {0};
+        List<CompletableFuture<?>> reads = new ArrayList<>();
+        // every tick, ahead of the sandboxes' own: the last one queued is still there as it closes
+        Consumer<ServerTickEvent.Post> eachTick = event -> {
+            if (server.getLevel(sandbox.dimension()) == sandbox) {
+                queued[0]++;
+                CompletableFuture.supplyAsync(
+                                () -> sandbox.getChunkSource().getChunkFuture(999, 999, ChunkStatus.FULL, false))
+                        .join()
+                        .thenRun(() -> reads.add(chunks.entitystudio$readChunk(new ChunkPos(999, 999))));
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, ServerTickEvent.Post.class, eachTick);
+        Sandboxes.close(sandbox);
+        leave(helper, owner);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.unregister(eachTick);
+                    assertTrue(helper, "asked while it closed", queued[0] > 0);
+                    assertEq(helper, "every task run", queued[0], reads.size());
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "every one of them with its storage open",
+                        reads.stream().allMatch(CompletableFuture::isDone)))
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
