@@ -5,7 +5,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 
 /**
- * {@link PackRenderTypeProbeScenario} twenty million blocks from the world's origin (doc 91), where a float steps by two
+ * {@link PackRenderTypeScenario} twenty million blocks from the world's origin (doc 91), where a float steps by two
  * blocks:
  *
  * <pre>
@@ -23,7 +23,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
         group = "entitystudio_iris",
         registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
-public class PackRenderTypeFarScenario extends PackRenderTypeProbeScenario {
+public class PackRenderTypeFarScenario extends PackRenderTypeScenario {
 
     @Override
     protected boolean far() {

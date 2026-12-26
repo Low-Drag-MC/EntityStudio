@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lowdragmc.entitystudio.EntityStudio;
@@ -49,10 +48,6 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -106,18 +101,16 @@ import org.lwjgl.opengl.GL20;
  * and texture, lit by the pack as its own entity is, casting a shadow where its own entity does, pushed out in the shadow
  * as in the picture, the unlit one with its own blend and not the additive one a pack's glowing eyes have, both halves of
  * a batch split in two with the material's texture filter, and does closing a material free its variants.
- *
- * <p>Every number is also written to {@code pack-rendertype/<pack>.json} in the run directory.
  */
 @LDLRegisterClient(
         name = "es_iris_pack_rendertype",
         group = "entitystudio_iris",
         registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
-public class PackRenderTypeProbeScenario implements UIScenario {
+public class PackRenderTypeScenario implements UIScenario {
 
     /** The armour stand's name: what the spheres are drawn with, and nothing else. */
-    private static final String PROBE = "kg_rendertype_probe";
+    private static final String STAND = "kg_rendertype_stand";
 
     private static final float RADIUS = 0.85f;
     private static final float DISPLACE = 0.3f;
@@ -262,7 +255,7 @@ public class PackRenderTypeProbeScenario implements UIScenario {
             }
         });
         s.teardownServer(
-                "the armour stand gone", sc -> PackScenes.command(sc, "kill @e[type=armor_stand,name=" + PROBE + "]"));
+                "the armour stand gone", sc -> PackScenes.command(sc, "kill @e[type=armor_stand,name=" + STAND + "]"));
         s.teardownServer("the floor gone", sc -> {
             int[] floor = sc.get(FLOOR);
             if (floor != null) {
@@ -320,12 +313,12 @@ public class PackRenderTypeProbeScenario implements UIScenario {
                             x + 0.5,
                             ground + UP,
                             z + 0.5 + AHEAD,
-                            PROBE));
+                            STAND));
         });
         s.timeoutMs(20_000)
-                .waitUntil("the armour stand reaches the client", ctx -> probe(ctx) != null)
+                .waitUntil("the armour stand reaches the client", ctx -> stand(ctx) != null)
                 .step("draw the spheres with it", ctx -> {
-                    state.at = probe(ctx).position();
+                    state.at = stand(ctx).position();
                     NeoForge.EVENT_BUS.addListener(RenderLivingEvent.Post.class, listener);
                     state.draw = Draw.PLAIN;
                 })
@@ -366,21 +359,7 @@ public class PackRenderTypeProbeScenario implements UIScenario {
                     ctx.log("after the last release: " + json);
                 });
 
-        s.step("measure, and write down everything", ctx -> {
-            measure(ctx, state);
-            Path dir = Path.of(far ? "pack-rendertype-far" : "pack-rendertype");
-            String name = IrisCompat.packName().replaceAll("[^A-Za-z0-9._-]", "_");
-            try {
-                Files.createDirectories(dir);
-                Files.writeString(
-                        dir.resolve(name + ".json"),
-                        new GsonBuilder().setPrettyPrinting().create().toJson(state.out),
-                        StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new IllegalStateException(e);
-            }
-            ctx.log("written to " + dir.resolve(name + ".json").toAbsolutePath());
-        });
+        s.step("measure", ctx -> measure(ctx, state));
 
         checks(s);
     }
@@ -737,7 +716,6 @@ public class PackRenderTypeProbeScenario implements UIScenario {
                 json.addProperty("status", v.status().name());
                 json.addProperty("name", v.name());
                 json.addProperty("error", v.error() == null ? "" : v.error());
-                json.addProperty("linkedInBackground", v.timings().linkedInBackground());
                 out.add(json);
             }
             return out;
@@ -792,22 +770,22 @@ public class PackRenderTypeProbeScenario implements UIScenario {
     // ---- drawing
 
     @Nullable
-    private static Entity probe(TestContext ctx) {
+    private static Entity stand(TestContext ctx) {
         var level = ctx.mc().level;
         if (level == null) {
             return null;
         }
         for (Entity entity : level.entitiesForRendering()) {
-            if (isProbe(entity)) {
+            if (isStand(entity)) {
                 return entity;
             }
         }
         return null;
     }
 
-    private static boolean isProbe(Entity entity) {
+    private static boolean isStand(Entity entity) {
         Component name = entity.getCustomName();
-        return name != null && PROBE.equals(name.getString());
+        return name != null && STAND.equals(name.getString());
     }
 
     // the event's class is generic: the bus takes it raw
@@ -819,7 +797,7 @@ public class PackRenderTypeProbeScenario implements UIScenario {
     /** As another mod would: the render type's buffer from the source the entity is drawn into, in either pass. */
     private static void onEntity(State state, RenderLivingEvent.Post<?, ?> event) {
         Materials m = state.materials;
-        if (m == null || state.draw == Draw.NONE || !isProbe(event.getEntity())) {
+        if (m == null || state.draw == Draw.NONE || !isStand(event.getEntity())) {
             return;
         }
         if (Materials.inShadowPass()) {
