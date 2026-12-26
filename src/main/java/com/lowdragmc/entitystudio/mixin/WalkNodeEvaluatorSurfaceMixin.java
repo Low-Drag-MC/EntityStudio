@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -14,8 +15,6 @@ import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * A buildable collider is ground to vanilla's path finding (doc 83 §17): the cells it makes solid are blocked, and a
@@ -28,23 +27,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(WalkNodeEvaluator.class)
 public abstract class WalkNodeEvaluatorSurfaceMixin {
 
-    /** Before the block is asked: another mod may answer from the state alone and return there (Lithium's cached types). */
-    @Inject(
+    /** The whole method, not its returns: another mod may answer early from the state alone (Lithium's cached types). */
+    @WrapMethod(
             method = "getPathTypeFromState(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
-                    + "Lnet/minecraft/world/level/pathfinder/PathType;",
-            at = @At("HEAD"),
-            cancellable = true)
-    private static void entitystudio$surfaceIsSolid(
-            BlockGetter getter, BlockPos pos, CallbackInfoReturnable<PathType> callback) {
-        if (!BuildableSurfaces.anywhere()) {
-            return;
+                    + "Lnet/minecraft/world/level/pathfinder/PathType;")
+    private static PathType entitystudio$surfaceIsSolid(
+            BlockGetter getter, BlockPos pos, Operation<PathType> original) {
+        PathType type = original.call(getter, pos);
+        if (type == PathType.BLOCKED || !BuildableSurfaces.anywhere()) {
+            return type;
         }
         Level level = BuildableSurfaces.levelOf(getter);
-        if (level != null
-                && !Double.isNaN(BuildableSurfaces.navTop(level, pos.getX(), pos.getY(), pos.getZ()))
-                && getter.getBlockState(pos).getCollisionShape(getter, pos).isEmpty()) {
-            callback.setReturnValue(PathType.BLOCKED);
+        if (level == null || Double.isNaN(BuildableSurfaces.navTop(level, pos.getX(), pos.getY(), pos.getZ()))) {
+            return type;
         }
+        return getter.getBlockState(pos).getCollisionShape(getter, pos).isEmpty() ? PathType.BLOCKED : type;
     }
 
     @ModifyReturnValue(
