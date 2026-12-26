@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
@@ -220,6 +221,11 @@ public class RenderBoundsScenario implements UIScenario {
             diamond.neverCulled = true;
         });
         drawnOver(s, "never culled: out of view and drawn", "diamond_block");
+        s.check("nor by another mod: its box is too big for any wall to hide", ctx -> {
+            AABB box = EsUiTest.nearestStudioEntity(ctx).getBoundingBoxForCulling();
+            ctx.log("culled by " + box);
+            return box.getSize() > 1.0e6;
+        });
 
         // ⚠️ well off before turning away: vanilla's frustum is moved back to take in the camera's whole 8-block cell
         // (LevelRenderer.offsetFrustum), and a box in that cell is drawn behind the camera as well
@@ -340,6 +346,17 @@ public class RenderBoundsScenario implements UIScenario {
         s.step(
                 "Entity Distance back",
                 ctx -> ctx.mc().options.entityDistanceScaling().set(ctx.<Double>get(DISTANCE_SCALING)));
+        s.waitUntil("and by one with the hat in it again", ctx -> {
+            Pig pig = pig(ctx);
+            return pig.getBoundingBoxForCulling().maxY > pig.getBoundingBox().maxY + 2;
+        });
+        s.step("the pig, to be found without its hat", ctx -> ctx.put(PIG, pig(ctx)));
+        s.server("the hat off", sc -> command(sc, "es unmount @e[tag=" + PIG_TAG + ",limit=1] hat"));
+        s.waitUntil("its own box for good, with nothing mounted", ctx -> {
+            Pig pig = ctx.get(PIG);
+            return !IESEntity.of(pig).hasESContent()
+                    && pig.getBoundingBoxForCulling().equals(pig.getBoundingBox());
+        });
 
         // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7). Laid out as
         // the prop was, three blocks ahead and facing south, so the blocks fall where the prop's did
@@ -500,6 +517,7 @@ public class RenderBoundsScenario implements UIScenario {
     private static final String HAT = "es.render_bounds.hat";
     private static final String DISTANCE_SCALING = "es.render_bounds.distance_scaling";
     private static final String PIG_AWAY = "es.render_bounds.pig_away";
+    private static final String PIG = "es.render_bounds.pig";
     private static final String PIG_TAG = "es_render_bounds_pig";
     /** How many times the pig's own model was drawn: vanilla posts this after drawing it, and not when it is cancelled */
     private static final AtomicInteger PIG_DRAWN = new AtomicInteger();

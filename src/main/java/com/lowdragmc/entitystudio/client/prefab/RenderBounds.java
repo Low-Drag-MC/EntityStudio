@@ -42,8 +42,8 @@ import org.joml.Vector3f;
  * Trees placed without an entity ({@link #cullPlaced}) and an editor's views ({@link #drawnInEditor}) are culled the
  * same way.
  *
- * <p>Render thread only; the tables hold one frame and are cleared at its end ({@link #endFrame}). A still tree's
- * boxes are kept between frames ({@link #walkTree}).
+ * <p>Render thread only, but for {@link #boxForCulling}; the tables hold one frame and are cleared at its end
+ * ({@link #endFrame}). A still tree's boxes are kept between frames ({@link #walkTree}).
  */
 public final class RenderBounds {
 
@@ -126,9 +126,7 @@ public final class RenderBounds {
             return null;
         }
         if (!studio.hasESContent()) {
-            if (studio.esDrawnBox() != null) {
-                studio.esSetDrawnBox(null);
-            }
+            letGoOfDrawnBox(studio);
             return null;
         }
         rollFrame();
@@ -139,10 +137,7 @@ public final class RenderBounds {
         // renderers never culled by distance are drawn (Unreal's bNeverDistanceCull), not the entity's own model
         boolean beyond = !prop && !entity.shouldRender(camX, camY, camZ);
         if (beyond && !(anyNeverDistanceCulled(entity) && drawsPrefabs(entity))) {
-            // not measured any more: it moves on without its box
-            if (studio.esDrawnBox() != null) {
-                studio.esSetDrawnBox(null);
-            }
+            letGoOfDrawnBox(studio);
             return entity.noCulling ? null : false;
         }
         // vanilla's never-culled entity stays so; its renderers' draw distances still hold
@@ -478,7 +473,7 @@ public final class RenderBounds {
         return box;
     }
 
-    /** What an entity that must not be culled answers another mod's culling with: too big for any to hide. */
+    /** {@link #boxForCulling} of an entity that must not be culled: too big to be hidden behind anything. */
     private static final AABB EVERYWHERE = new AABB(-3.0e7, -3.0e7, -3.0e7, 3.0e7, 3.0e7, 3.0e7);
 
     /** The thread in {@link #measure}, which asks the entity for its own box. */
@@ -486,12 +481,19 @@ public final class RenderBounds {
     private static volatile Thread measuring;
 
     /**
-     * {@code Entity.getBoundingBoxForCulling}, for whoever culls by it (EntityCulling hides what is behind a wall by it):
-     * round all an entity carrying prefabs draws, as it was last measured, or {@code own}. From any thread.
+     * {@code Entity.getBoundingBoxForCulling}, for whoever culls by it (EntityCulling, on a thread of its own): round all
+     * an entity carrying prefabs draws, as last measured, or {@code own}.
      */
     public static AABB boxForCulling(Entity entity, AABB own) {
         AABB drawn = IESEntity.of(entity).esDrawnBox();
         return drawn == null || measuring == Thread.currentThread() ? own : drawn;
+    }
+
+    /** For an entity not measured this frame: its box is where it was, and it moves on. */
+    private static void letGoOfDrawnBox(IESEntity studio) {
+        if (studio.esDrawnBox() != null) {
+            studio.esSetDrawnBox(null);
+        }
     }
 
     private record Flags(boolean neverCulled, boolean neverDistanceCull) {}
