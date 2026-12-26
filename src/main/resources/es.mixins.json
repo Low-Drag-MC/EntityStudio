@@ -68,7 +68,9 @@
   "client": [
     "client.CameraAccessor",
     "client.CameraMixin",
+    "client.ClientLevelMixin",
     "client.ClientPacketListenerMixin",
+    "client.CullingBoxMixin",
     "client.EntityRenderDispatcherAccessor",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRendererInvoker",

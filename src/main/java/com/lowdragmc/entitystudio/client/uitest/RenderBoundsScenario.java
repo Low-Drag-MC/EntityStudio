@@ -156,6 +156,11 @@ public class RenderBoundsScenario implements UIScenario {
             ctx.log("no box " + !prop.hasBox() + ", culled by " + box);
             return !prop.hasBox() && box.getXsize() > 11 && box.getZsize() > 2;
         });
+        // vanilla's own question, which other mods cull by: EntityCulling hides what is behind a wall by its answer
+        s.waitUntil("and by that same box for whoever else asks", ctx -> {
+            StudioEntity prop = EsUiTest.nearestStudioEntity(ctx);
+            return prop.getBoundingBoxForCulling().equals(RenderBounds.cullingBox(prop));
+        });
 
         lookAt(s, GOLD);
         drawnOver(s, "looking at the gold block", "gold_block");
@@ -311,6 +316,11 @@ public class RenderBoundsScenario implements UIScenario {
         s.check(
                 "all of it: the iron block, and the pig's own model",
                 ctx -> drew(VanillaDrawing.recordedDraws(), "iron_block") && PIG_DRAWN.get() > 0);
+        s.check("another mod culls the pig by a box with the hat in it", ctx -> {
+            AABB box = pig(ctx).getBoundingBoxForCulling();
+            ctx.log("its own box " + pig(ctx).getBoundingBox() + ", culled by " + box);
+            return box.maxY > pig(ctx).getBoundingBox().maxY + 2;
+        });
 
         // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7). Laid out as
         // the prop was, three blocks ahead and facing south, so the blocks fall where the prop's did

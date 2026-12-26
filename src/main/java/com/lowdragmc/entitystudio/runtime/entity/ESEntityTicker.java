@@ -47,6 +47,7 @@ public final class ESEntityTicker {
     /** Before anything in the tick reads the old position, cancelled or not. */
     @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
     public static void onEntityTickStart(EntityTickEvent.Pre event) {
+        IESEntity.of(event.getEntity()).esSetTickReached(true);
         MovedBetweenTicks.tickStarts(event.getEntity());
     }
 
@@ -54,14 +55,37 @@ public final class ESEntityTicker {
     public static void onEntityTick(EntityTickEvent.Post event) {
         Entity entity = event.getEntity();
         PlainBodyEffects.tick(entity);
-        // the fast path out for the many entities that carry nothing, but not on "has content" alone: the tick also
-        // tears the trees down, and an entity whose last mount was just removed has no content and still a tree
-        if (!(entity instanceof IESEntity studio)) {
+        if (hasTrees(entity)) {
+            tickTrees(entity);
+        }
+    }
+
+    /**
+     * The fast path out for the many entities that carry nothing, but not on "has content" alone: the tick also tears
+     * the trees down, and an entity whose last mount was just removed has no content and still a tree.
+     */
+    private static boolean hasTrees(Entity entity) {
+        return entity instanceof IESEntity studio && (studio.hasESContent() || ESLevelRuntime.isTracked(entity));
+    }
+
+    /**
+     * A client's {@code tickNonPassenger} ended without the entity's {@code EntityTickEvent}: another mod left its tick
+     * out, as some do for what the camera does not see. Its trees tick all the same. The server's copy goes on, and a
+     * mover that stands still here leaves the body where it was last seen: in view of nobody, so never ticked again, and
+     * missing from where it really is. One whose event was cancelled (a frozen entity) is not ticked: something meant it.
+     *
+     * @param untouched whether nothing of the tick was done, the entity's old position not taken either
+     */
+    public static void tickLeftOut(Entity entity, boolean untouched) {
+        if (!hasTrees(entity)) {
             return;
         }
-        if (!studio.hasESContent() && !ESLevelRuntime.isTracked(entity)) {
-            return;
+        if (untouched) {
+            entity.setOldPosAndRot();
+            entity.tickCount++;
         }
+        MovedBetweenTicks.tickStarts(entity);
+        PlainBodyEffects.tick(entity);
         tickTrees(entity);
     }
 

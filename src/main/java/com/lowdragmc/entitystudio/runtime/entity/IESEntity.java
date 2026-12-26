@@ -19,6 +19,7 @@ import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -389,6 +390,26 @@ public interface IESEntity {
 
     /** See {@link #esMovedBetweenTicks}. */
     default void esSetMovedBetweenTicks(@Nullable MovedBetweenTicks moved) {}
+
+    /** On a client, whether this tick got as far as the entity's {@code EntityTickEvent}: {@link ESEntityTicker#tickLeftOut}. */
+    default boolean esTickReached() {
+        return true;
+    }
+
+    /** See {@link #esTickReached}. */
+    default void esSetTickReached(boolean reached) {}
+
+    /**
+     * On a client, the box round all it draws as last measured for a frame ({@code RenderBounds}); null with nothing
+     * drawn. What {@code Entity.getBoundingBoxForCulling} answers, on any thread.
+     */
+    @Nullable
+    default AABB esDrawnBox() {
+        return null;
+    }
+
+    /** See {@link #esDrawnBox}. */
+    default void esSetDrawnBox(@Nullable AABB box) {}
 
     /**
      * Which way this body faces in play, a body yaw — {@link BodyFacing#actorYaw}: where a player looks while their

@@ -233,6 +233,36 @@ public abstract class EntityMixin implements IESEntity {
         entitystudio$movedBetweenTicks = moved;
     }
 
+    /** See {@link IESEntity#esTickReached}. */
+    @Unique
+    private boolean entitystudio$tickReached;
+
+    @Override
+    public boolean esTickReached() {
+        return entitystudio$tickReached;
+    }
+
+    @Override
+    public void esSetTickReached(boolean reached) {
+        entitystudio$tickReached = reached;
+    }
+
+    /** See {@link IESEntity#esDrawnBox}. */
+    @Unique
+    @Nullable
+    private volatile AABB entitystudio$drawnBox;
+
+    @Override
+    @Nullable
+    public AABB esDrawnBox() {
+        return entitystudio$drawnBox;
+    }
+
+    @Override
+    public void esSetDrawnBox(@Nullable AABB box) {
+        entitystudio$drawnBox = box;
+    }
+
     /**
      * The body's up as the simulation has it when that is not the world's, else null — the question
      * every hook below asks first, and answers with a field read for every entity nothing turned.

@@ -122,7 +122,13 @@ public final class RenderBounds {
             shadowFrustum = frustum;
             shadowFrustumFrame = ESFrameDriver.frame();
         }
-        if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
+        if (!(entity instanceof IESEntity studio)) {
+            return null;
+        }
+        if (!studio.hasESContent()) {
+            if (studio.esDrawnBox() != null) {
+                studio.esSetDrawnBox(null);
+            }
             return null;
         }
         rollFrame();
@@ -453,13 +459,35 @@ public final class RenderBounds {
         if (box == null) {
             neverCulled = false;
             neverDistanceCull = false;
-            box = measure(entity);
+            measuring = Thread.currentThread();
+            try {
+                box = measure(entity);
+            } finally {
+                measuring = null;
+            }
             ENTITIES.put(entity, box);
             if (neverCulled || neverDistanceCull) {
                 FLAGS.put(entity, new Flags(neverCulled, neverDistanceCull));
             }
+            IESEntity.of(entity).esSetDrawnBox(box == NOT_CULLED || neverCulled ? EVERYWHERE : box);
         }
         return box;
+    }
+
+    /** What an entity that must not be culled answers another mod's culling with: too big for any to hide. */
+    private static final AABB EVERYWHERE = new AABB(-3.0e7, -3.0e7, -3.0e7, 3.0e7, 3.0e7, 3.0e7);
+
+    /** The thread in {@link #measure}, which asks the entity for its own box. */
+    @Nullable
+    private static volatile Thread measuring;
+
+    /**
+     * {@code Entity.getBoundingBoxForCulling}, for whoever culls by it (EntityCulling hides what is behind a wall by it):
+     * round all an entity carrying prefabs draws, as it was last measured, or {@code own}. From any thread.
+     */
+    public static AABB boxForCulling(Entity entity, AABB own) {
+        AABB drawn = IESEntity.of(entity).esDrawnBox();
+        return drawn == null || measuring == Thread.currentThread() ? own : drawn;
     }
 
     private record Flags(boolean neverCulled, boolean neverDistanceCull) {}
