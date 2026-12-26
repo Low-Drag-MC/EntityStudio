@@ -41,14 +41,18 @@ class NotifyTypesTest {
     /** {@code CanBePlaced}: a montage-only type is offered on a montage and nowhere else, per kind. */
     @Test
     void placeableFiltersBySourceAndKind() {
+        // a type registers when its class loads, so all three are loaded before anything is listed
+        NotifyType<?> instant = TestNotifies.Recording.TYPE;
+        NotifyType<?> state = TestNotifies.RecordingState.TYPE;
+        NotifyType<?> montageOnly = TestNotifies.MontageOnly.TYPE;
         List<NotifyType<?>> onClip = NotifyTypes.placeable(NotifySource.CLIP, NotifyKind.INSTANT);
         List<NotifyType<?>> onMontage = NotifyTypes.placeable(NotifySource.MONTAGE, NotifyKind.INSTANT);
         List<NotifyType<?>> states = NotifyTypes.placeable(NotifySource.CLIP, NotifyKind.STATE);
-        assertTrue(onClip.contains(TestNotifies.Recording.TYPE));
-        assertFalse(onClip.contains(TestNotifies.MontageOnly.TYPE), "a Montage Notify never shows on a clip");
-        assertTrue(onMontage.contains(TestNotifies.MontageOnly.TYPE));
-        assertFalse(onClip.contains(TestNotifies.RecordingState.TYPE), "a window is not an instant");
-        assertTrue(states.contains(TestNotifies.RecordingState.TYPE));
+        assertTrue(onClip.contains(instant));
+        assertFalse(onClip.contains(montageOnly), "a Montage Notify never shows on a clip");
+        assertTrue(onMontage.contains(montageOnly));
+        assertFalse(onClip.contains(state), "a window is not an instant");
+        assertTrue(states.contains(state));
     }
 
     @Test
