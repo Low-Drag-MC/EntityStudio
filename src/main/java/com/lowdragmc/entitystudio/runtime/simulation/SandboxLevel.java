@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
+import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -67,6 +69,8 @@ public final class SandboxLevel extends ServerLevel {
     private BlockChanges blockChanges;
 
     private boolean finishingGeneration;
+
+    private boolean storageClosing;
 
     SandboxLevel(
             MinecraftServer server,
@@ -177,6 +181,25 @@ public final class SandboxLevel extends ServerLevel {
         if (closingSince < 0) {
             closingSince = millis;
         }
+    }
+
+    /** Whether its chunks' storage is closed, or about to be: none of its tasks may run any more. */
+    public boolean isStorageClosing() {
+        return storageClosing;
+    }
+
+    /**
+     * The game closes the chunks' storage, then waits for the entity chunks still loading. Those may need this level's
+     * tasks to finish ({@code EntityStorageSandboxMixin}), and a chunk task among them the storage: so they are waited
+     * for first.
+     */
+    @Override
+    public void close() throws IOException {
+        ((ServerLevelEntitiesAccessor) (ServerLevel) this)
+                .entitystudio$entityManager()
+                .saveAll();
+        storageClosing = true;
+        super.close();
     }
 
     @Override
