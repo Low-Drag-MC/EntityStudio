@@ -255,6 +255,11 @@ public final class AssetLookup {
         LAST_REFRESH.clear();
     }
 
+    /** Whether {@code resource}'s folders were rescanned since assets were last written ({@link #invalidate}). */
+    static synchronized boolean isScanned(Resource<?> resource) {
+        return LAST_REFRESH.containsKey(resource);
+    }
+
     /**
      * What {@link #findByRef} does before it looks: rescans {@code resource}'s folders, unless they were looked at in
      * the last half second. For a caller about to ask {@link #findKnown} many times in a row.

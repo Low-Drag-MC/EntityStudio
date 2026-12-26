@@ -107,7 +107,10 @@ public final class EditorAssetBridge {
             // providers, and its only other caller runs when the editor's Resources panel first opens, so a client
             // that never opened the editor had an empty library and drew nothing.
             SourceCache.init();
-            return AssetPickers.find(kind, ref);
+            // Asked while the game plays: rescanning a large library's folders stops that frame for a tenth of a
+            // second. Whoever writes assets says so (AssetLookup.invalidate), so what is known needs no rescan.
+            T known = AssetLookup.isScanned(AssetPickers.resourceOf(kind)) ? AssetPickers.findKnown(kind, ref) : null;
+            return known != null ? known : AssetPickers.find(kind, ref);
         }
 
         @Nullable
