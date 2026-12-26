@@ -369,9 +369,11 @@ public class IrisGlowScenario implements UIScenario {
             PackScenes.count(plain),
             PackScenes.count(glow),
             PackScenes.count(sorted),
-            PackScenes.luminance(off, plain),
-            PackScenes.luminance(off, glow),
-            PackScenes.luminance(off, sorted),
+            // the same part of each: the brightest of one that glowed can be its upper edge, lighter in the plain one
+            // too
+            PackScenes.luminance(off, inside(ctx, all.length, PLAIN)),
+            PackScenes.luminance(off, inside(ctx, all.length, GLOW)),
+            PackScenes.luminance(off, inside(ctx, all.length, SORTED)),
             PackScenes.count(PackScenes.mask(ctx, ctx.get(CUT_BACK), noCut, CUT, RADIUS)),
             PackScenes.count(PackScenes.mask(ctx, ctx.get(NO_CUT_AGAIN), noCut, CUT, RADIUS)),
             warmth(all, lens) - warmth(off, lens),

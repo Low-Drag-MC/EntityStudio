@@ -111,8 +111,12 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final int OVER = OURS + 8;
     /** Of the glows, those of {@code es:lit}, that one's too: the other is a graph's. */
     private static final int LIT_GLOWS = 5;
-    /** How much what is in a pack's glowing picture may change with it, and what is only near that. */
-    private static final double GLOW_UNDER_WATER = 20;
+    /**
+     * How much what is in a pack's glowing picture may change with it, and what is only near that. Solas lays twice the
+     * bloom over it under water, and what is of ours is off by some of that, as the pack is measured next to a light
+     * stripe or a dark one. Where they show, it is 40 and more.
+     */
+    private static final double GLOW_UNDER_WATER = 30;
 
     private static final double GLOW_OF_OTHERS = 3;
 

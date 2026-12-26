@@ -48,6 +48,9 @@ public class IrisHelpersScenario implements UIScenario {
     /** Per channel, above which a pixel counts as changed rather than as frame-to-frame noise. */
     private static final int PIXEL_TOLERANCE = 16;
 
+    /** Up to where it is raised for a picture that changes on its own: a line still does by more. */
+    private static final int MOST_TOLERANCE = 96;
+
     /**
      * How many pixels a set of lines has to change to count as drawn. Low, as {@code es_iris}'s: what is caught is
      * nothing at all, and the outlines measure in the thousands at any window size the suite runs at.
@@ -206,7 +209,8 @@ public class IrisHelpersScenario implements UIScenario {
     /**
      * Whether {@link #AFTER} differs from {@link #BEFORE} by more than {@link #DRAWN_PIXELS} beyond what the picture
      * changed on its own over the same time ({@link #CONTROL} to {@link #BEFORE}): a pack's exposure still moving, or
-     * its dithering, would otherwise pass for something drawn.
+     * its dithering, would otherwise pass for something drawn. Where nearly all of it changes (RRe36's dithered clouds),
+     * a pixel has to change by more than they do.
      *
      * @param skyOnly only the top half of the frame: above the horizon, where the camera looks up into the sky
      */
@@ -217,9 +221,15 @@ public class IrisHelpersScenario implements UIScenario {
         int width = ctx.mc().getWindow().getWidth();
         int all = Math.min(control.length, Math.min(before.length, after.length));
         int end = skyOnly ? all / width / 2 * width : all;
-        int changed = EsUiTest.pixelsDiffering(Arrays.copyOf(after, end), Arrays.copyOf(before, end), PIXEL_TOLERANCE);
-        int noise = EsUiTest.pixelsDiffering(Arrays.copyOf(before, end), Arrays.copyOf(control, end), PIXEL_TOLERANCE);
-        ctx.log((skyOnly ? "top half: " : "") + changed + " pixels changed, " + noise
+        int[] was = Arrays.copyOf(before, end);
+        int tolerance = PIXEL_TOLERANCE;
+        int noise = EsUiTest.pixelsDiffering(was, Arrays.copyOf(control, end), tolerance);
+        while (noise > DRAWN_PIXELS && tolerance < MOST_TOLERANCE) {
+            tolerance += PIXEL_TOLERANCE;
+            noise = EsUiTest.pixelsDiffering(was, Arrays.copyOf(control, end), tolerance);
+        }
+        int changed = EsUiTest.pixelsDiffering(Arrays.copyOf(after, end), was, tolerance);
+        ctx.log((skyOnly ? "top half: " : "") + changed + " pixels changed by more than " + tolerance + ", " + noise
                 + " on their own (needs more than " + DRAWN_PIXELS + " beyond those)");
         return changed - noise > DRAWN_PIXELS;
     }
