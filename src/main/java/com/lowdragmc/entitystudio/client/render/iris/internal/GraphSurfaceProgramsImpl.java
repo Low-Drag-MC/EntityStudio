@@ -18,22 +18,27 @@ final class GraphSurfaceProgramsImpl implements GraphSurfacePrograms {
     private static boolean any;
 
     private final boolean lit;
+    private final boolean emits;
     private final PackSurface surface;
 
-    /** The surface with its emission colour in it, for a pack told of the two at once; null with no such colour. */
+    /**
+     * The surface with its emission colour in it, for a pack told of the two at once; null with no such colour, or one
+     * the pack is not to make a glow of.
+     */
     @Nullable
     private final PackSurface glowing;
 
-    /** That colour alone, for a pack told of it over the surface. */
+    /** That colour alone, for a pack told of it over the surface; null as {@link #glowing} is. */
     @Nullable
     private final PackSurface emission;
 
     GraphSurfaceProgramsImpl(CompiledSurface compiled) {
         this.lit = compiled.settings().isLit();
+        this.emits = lit && compiled.emitsColor();
         this.surface = PackSurface.of(compiled);
-        boolean emits = lit && compiled.emitsColor();
-        this.glowing = emits ? PackSurface.of(compiled, PackSurfaceOutput.SURFACE_AND_EMISSION, false) : null;
-        this.emission = emits ? PackSurface.of(compiled, PackSurfaceOutput.EMISSION, false) : null;
+        boolean glows = emits && !compiled.emissionAsIs();
+        this.glowing = glows ? PackSurface.of(compiled, PackSurfaceOutput.SURFACE_AND_EMISSION, false) : null;
+        this.emission = glows ? PackSurface.of(compiled, PackSurfaceOutput.EMISSION, false) : null;
         any = true;
     }
 
@@ -68,10 +73,13 @@ final class GraphSurfaceProgramsImpl implements GraphSurfacePrograms {
     @Override
     public boolean glowsLate(boolean blends) {
         PackProgramKey key = PackSurfaceKeys.current(kind(blends));
-        return emission != null && key != null && !key.isShadow() && glow(key) == PackGlow.UNTOLD;
+        return emits && key != null && !key.isShadow() && glow(key) == PackGlow.UNTOLD;
     }
 
-    /** How the pack is told of the emission colour of what it draws under {@code key}; untold where there is none. */
+    /**
+     * How the pack is told of the emission colour of what it draws under {@code key}; untold where there is none, or the
+     * graph wants it shown as it is.
+     */
     private PackGlow glow(PackProgramKey key) {
         // a pack's water glows by which block it is, not by what the surface says, and over it many a pack's program
         // for glowing eyes shows nothing

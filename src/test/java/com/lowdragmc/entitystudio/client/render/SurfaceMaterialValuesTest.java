@@ -68,6 +68,7 @@ class SurfaceMaterialValuesTest {
                 false,
                 false,
                 false,
+                false,
                 false));
     }
 

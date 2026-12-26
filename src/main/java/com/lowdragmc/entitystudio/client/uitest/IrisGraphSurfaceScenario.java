@@ -97,7 +97,8 @@ import org.joml.Vector4f;
  * es:unlit} is.
  *
  * <p>The glowing one is away while the rest is compared. How bright it is the pack says, which may light all around with
- * it; where the pack cannot be told that it glows ours does it, as light as an {@code es:unlit} of the colour it glows in.
+ * it; where the pack cannot be told that it glows ours does it, as light as an {@code es:unlit} of the colour it glows in,
+ * and so it is in every pack where the graph wants its emission shown as it is.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graphs verifyUiTest
@@ -114,6 +115,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
     private static final String METAL = "es_uitest:pack_metal";
     private static final String BENT = "es_uitest:pack_bent";
     private static final String GLOWING = "es_uitest:pack_glowing";
+    private static final String SHOWN_AS_IS = "es_uitest:pack_glowing_as_is";
     private static final String UNLIT = "es_uitest:pack_unlit";
     private static final String CUT = "es_uitest:pack_cut";
     private static final String BOWL = "es_uitest:pack_bowl";
@@ -124,6 +126,9 @@ public class IrisGraphSurfaceScenario implements UIScenario {
 
     /** The look with an emission colour. */
     static final String GLOW = "Glowing";
+
+    /** Where {@link #GLOW} is, in its place after it: one whose emission the pack is not to make a glow of. */
+    private static final String AS_IS = "AsIs";
 
     private static final String REFERENCES = "References";
     private static final String GRAPHS = "Graphs";
@@ -226,7 +231,9 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                     ctx.put(PLACED, place(ctx));
                     show(ctx, GRAPHS, false);
                     glowAt = places.remove(GLOW);
+                    places.remove(AS_IS);
                     showGlow(ctx, false);
+                    child(ctx, GRAPHS, AS_IS).setVisible(false);
                 });
         for (boolean day : new boolean[] {true, false}) {
             String when = day ? "by day" : "at night";
@@ -353,23 +360,39 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                 });
         PackScenes.waitUntilStill(s, "es:unlit of that colour")
                 .screenshot("46_glow_reference")
+                .step("photograph that", ctx -> ctx.put(REFERENCE, EsUiTest.screenSnapshot()))
                 .check("a graph glows in its own colour", ctx -> {
                     boolean ours = PackScenes.graphGlowIsOurs();
-                    Glow glow = Glow.of(ctx, ctx.get(GRAPH), origin(ctx).add(new Vec3(glowAt)));
-                    Glow reference =
-                            Glow.of(ctx, EsUiTest.screenSnapshot(), origin(ctx).add(new Vec3(glowAt)));
+                    Glow glow = glow(ctx, GRAPH);
+                    Glow reference = glow(ctx, REFERENCE);
                     ctx.log("its glow, " + (ours ? "ours" : "the pack's") + ": " + glow + "; es:unlit: " + reference);
-                    if (!ours) {
-                        // a pack may expose the night so far that it burns out to white
-                        return glow.light() > 50 && glow.warm() > 25 || glow.light() > 220;
-                    }
-                    // no lighter than what is lit of the surface under it makes it: once, not twice
-                    return reference.light() > 40
-                            && glow.light() > reference.light() * 0.8
-                            && glow.light() < reference.light() * 1.4
-                            && glow.warm() > reference.warm() * 0.5;
+                    // a pack may expose the night so far that it burns out to white
+                    return ours ? glow.asOurs(reference) : glow.light() > 50 && glow.warm() > 25 || glow.light() > 220;
                 })
-                .step("and away again", ctx -> showGlow(ctx, false));
+                .step("one whose emission is to be shown as it is", ctx -> {
+                    showGlow(ctx, false);
+                    child(ctx, GRAPHS, AS_IS).setVisible(true);
+                    show(ctx, REFERENCES, false);
+                    show(ctx, GRAPHS, true);
+                });
+        PackScenes.waitUntilPackLights(s, "as it is", SHOWN_AS_IS);
+        PackScenes.waitUntilStill(s, "that one")
+                .screenshot("47_glow_as_is")
+                .step("photograph it", ctx -> ctx.put(GRAPH, EsUiTest.screenSnapshot()))
+                .check("it has that colour, by ours, whatever the pack can be told", ctx -> {
+                    int late = LatePass.drawsLastFrame();
+                    int overThePacks = IrisDrawCall.glowDrawsLastFrame();
+                    Glow glow = glow(ctx, GRAPH);
+                    Glow reference = glow(ctx, REFERENCE);
+                    ctx.log(late + " by ours, the unlit graph among them, " + overThePacks
+                            + " by the pack's program for glowing eyes: " + glow + "; es:unlit: " + reference);
+                    return late == 2 && overThePacks == 0 && glow.asOurs(reference);
+                })
+                .step("and away again", ctx -> child(ctx, GRAPHS, AS_IS).setVisible(false));
+    }
+
+    private Glow glow(TestContext ctx, String frame) {
+        return Glow.of(ctx, ctx.get(frame), origin(ctx).add(new Vec3(glowAt)));
     }
 
     /** How light the middle of a sphere is, and how much redder than blue. */
@@ -386,6 +409,14 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                 }
             }
             return new Glow(PackScenes.luminance(frame, middle), warm / Math.max(1, PackScenes.count(middle)));
+        }
+
+        /** As {@code reference}, and no lighter than what is lit of the surface under it makes it: once, not twice. */
+        boolean asOurs(Glow reference) {
+            return reference.light() > 40
+                    && light > reference.light() * 0.8
+                    && light < reference.light() * 1.4
+                    && warm > reference.warm() * 0.5;
         }
 
         @Override
@@ -567,9 +598,8 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         ESShaderGraph bent = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
         constant(bent, FragmentNormalBlock.class, "normal", BENT_NORMAL);
         graphs.put(BENT, bent);
-        ESShaderGraph glowing = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
-        constant(glowing, FragmentEmissionBlock.class, "color", new Vector3f(1f, 0.5f, 0.1f));
-        graphs.put(GLOWING, glowing);
+        graphs.put(GLOWING, glowing(FragmentEmissionBlock.GLOW));
+        graphs.put(SHOWN_AS_IS, glowing(FragmentEmissionBlock.AS_IS));
         graphs.put(UNLIT, tinted(ShadingModel.UNLIT, BlendMode.OPAQUE, true));
         ESShaderGraph cut = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
         constant(cut, FragmentAlphaDiscardBlock.class, "cutoff", 0.5f);
@@ -607,6 +637,14 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         wire(graph, channels, "in", out(color, "out"));
         wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(color, "out"));
         wire(graph, addBlock(graph, fragment(graph), FragmentAlphaBlock.class), "alpha", out(channels, "a"));
+        return graph;
+    }
+
+    private static ESShaderGraph glowing(String underPack) {
+        ESShaderGraph graph = tinted(ShadingModel.LIT, BlendMode.OPAQUE, true);
+        NodeModel emission = addBlock(graph, fragment(graph), FragmentEmissionBlock.class);
+        option(emission, FragmentEmissionBlock.OPTION, underPack);
+        ShaderGraphBuilder.constant(emission, "color", new Vector3f(1f, 0.5f, 0.1f));
         return graph;
     }
 
@@ -721,6 +759,10 @@ public class IrisGraphSurfaceScenario implements UIScenario {
             String mesh = name.equals("Bowl") ? bowl : sphere;
             String graphMesh = name.equals("Pushed") ? small : mesh;
             pair(ctx, references, graphs, name, at % 5, at / 5, mesh, graphMesh, look.getValue());
+            if (name.equals(GLOW)) {
+                MaterialData shown = look.getValue().graph().withShader(SHOWN_AS_IS);
+                rigid(graphs, AS_IS, at % 5, at / 5, sphere, material(ctx, "PackGraph" + AS_IS, shown));
+            }
             at++;
         }
 
