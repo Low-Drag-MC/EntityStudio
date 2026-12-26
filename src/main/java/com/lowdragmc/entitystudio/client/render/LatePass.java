@@ -958,11 +958,6 @@ public final class LatePass {
         return batchesLastFrame;
     }
 
-    /** Layers made last frame to go over a pack's picture, or over its finished frame. */
-    public static int layersLastFrame() {
-        return LateUnderPack.layersLastFrame();
-    }
-
     /** Forgets everything held: a logout, or a model imported again. */
     public static void releaseAll() {
         QUEUE.clear();

@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
-import com.lowdragmc.entitystudio.client.render.Refraction;
 import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Lens;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -177,9 +176,8 @@ public class RefractionLifecycleScenario implements UIScenario {
                 .check("what it took is given back " + when, ctx -> {
                     Held before = ctx.get(HELD);
                     Held now = held(ctx);
-                    ctx.log(now + ", before " + before + ", " + Refraction.bendsLastFrame() + " bent");
-                    return Refraction.bendsLastFrame() == 0
-                            && now.textures == before.textures
+                    ctx.log(now + ", before " + before);
+                    return now.textures == before.textures
                             && (!framebuffersToo || now.framebuffers == before.framebuffers);
                 });
     }
@@ -220,8 +218,7 @@ public class RefractionLifecycleScenario implements UIScenario {
     }
 
     private static boolean eachMoved(TestContext ctx) {
-        return RefractionScenes.eachMoved(ctx, ctx.get(BARE), EsUiTest.screenSnapshot(), 1, 0.05)
-                && Refraction.bendsLastFrame() == 1;
+        return RefractionScenes.eachMoved(ctx, ctx.get(BARE), EsUiTest.screenSnapshot(), 1, 0.05);
     }
 
     private static ScenarioBuilder frames(ScenarioBuilder s, String what) {

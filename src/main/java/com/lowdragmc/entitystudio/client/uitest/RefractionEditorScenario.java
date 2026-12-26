@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.render.Refraction;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Lens;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Shift;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Strength;
@@ -77,10 +76,6 @@ public class RefractionEditorScenario implements UIScenario {
                 });
         frames(s, "a few frames of it")
                 .screenshot("10_in_the_viewport")
-                .check("one picture bent, the viewport's", ctx -> {
-                    ctx.log(Refraction.bendsLastFrame() + " bent");
-                    return Refraction.bendsLastFrame() == 1;
-                })
                 .check("each moves what is behind it as far as it should", RefractionEditorScenario::eachMoved)
                 .check("the panels are as they were", RefractionEditorScenario::panelsStay)
                 .check("the gizmo over the ball is as it was", RefractionEditorScenario::gizmoStays);

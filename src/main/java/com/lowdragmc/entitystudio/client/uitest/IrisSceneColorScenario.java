@@ -584,7 +584,7 @@ public class IrisSceneColorScenario implements UIScenario {
             Probe probe = ctx.get(PROBE);
             probe.pictures.add(probe.inside);
             ctx.log(where + ", " + name + ": " + LatePass.drawsLastFrame() + " drawn late in "
-                    + LatePass.batchesLastFrame() + ", layers " + LatePass.layersLastFrame());
+                    + LatePass.batchesLastFrame());
         });
     }
 

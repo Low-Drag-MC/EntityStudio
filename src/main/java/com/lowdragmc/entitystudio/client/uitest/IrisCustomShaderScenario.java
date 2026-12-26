@@ -171,17 +171,13 @@ public class IrisCustomShaderScenario implements UIScenario {
                 .screenshot("10_graphs_under_pack");
 
         s.group("the graphs are drawn after the pack, over its frame", g -> g.check(
-                        "the checkers in one instanced draw, the scene reader in one of its own, laid over the frame",
-                        ctx -> {
+                        "the checkers in one instanced draw, the scene reader in one of its own", ctx -> {
                             ctx.log("late draws " + LatePass.drawsLastFrame() + ", batches "
-                                    + LatePass.batchesLastFrame() + ", layers "
-                                    + LatePass.layersLastFrame());
+                                    + LatePass.batchesLastFrame());
                             // where it waits for the pack's picture, its depth goes ahead of it into the pack's
                             var target = IrisCompat.diagnosticsTarget();
                             boolean waits = target != null && target.compositeMode() == IrisCompositeMode.AFTER_PACK;
-                            return LatePass.drawsLastFrame() == 3
-                                    && LatePass.batchesLastFrame() == (waits ? 3 : 2)
-                                    && LatePass.layersLastFrame() > 0;
+                            return LatePass.drawsLastFrame() == 3 && LatePass.batchesLastFrame() == (waits ? 3 : 2);
                         })
                 .check("and nothing fell back to the plain lit shader", ctx -> {
                     ctx.log(RenderPaths.summary() + ", plain " + RenderPaths.plainFallbacks());

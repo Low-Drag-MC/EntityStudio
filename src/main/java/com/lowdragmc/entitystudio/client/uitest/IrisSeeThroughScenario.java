@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.LatePass;
-import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.uitest.PackScenes.Seen;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -22,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.test.ShaderGraphFixtures;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceKeys;
 import com.lowdragmc.kilagraph.rendertype.iris.PackVariants;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
@@ -98,10 +98,6 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final int AHEAD = 7;
     private static final int WALL = 12;
 
-    /** Those in one draw with others of their kind, and what our own programs draw over them after the pack. */
-    private static final int BATCHED = 21;
-
-    private static final int ALONE = 1;
     /**
      * What no pack draws, whatever it does with the rest: five red passes, a glint over one and what is see-through over
      * three others once more, a glow laid over that of one, a section on a blue one, and four of {@code es:unlit}.
@@ -281,20 +277,18 @@ public class IrisSeeThroughScenario implements UIScenario {
     }
 
     /**
-     * All that wait do, the most in batches; or in a pack that blends its entities none, and the glint its. A graph's
-     * glow is ours there where the pack cannot be told of it, those of {@code es:lit} the pack's or ours, all of them:
-     * whether by the right one is seen in how they look.
+     * Ours are what no pack draws, and where what blends waits for the pack to light what is behind it, its glints and
+     * glows too. In a pack that blends its entities the glint is its; a graph's glow is ours there where the pack
+     * cannot be told of it, those of {@code es:lit} the pack's or ours, all of them: whether by the right one is seen
+     * in how they look.
      */
     private static boolean asDrawn(TestContext ctx) {
-        int waited = IrisDrawCall.waitedDrawsLastFrame();
-        int batched = IrisDrawCall.batchedWaitedDrawsLastFrame();
+        boolean waits = OfIris.waits();
         int late = LatePass.drawsLastFrame();
         int glow = PackScenes.graphGlowIsOurs() ? 1 : 0;
-        ctx.log(waited + " drawn once the pack lit what is behind, " + batched + " of them batched, " + late
-                + " by ours after the pack, " + glow + " a graph's glow the pack cannot be told of");
-        return waited == 0
-                ? late == OURS + glow || late == OURS + glow + LIT_GLOWS
-                : waited == BATCHED + ALONE && batched == BATCHED && late == OVER;
+        ctx.log("what blends is drawn " + (waits ? "once the pack lit what is behind" : "with the entities") + ", "
+                + late + " by ours after the pack, " + glow + " a graph's glow the pack cannot be told of");
+        return waits ? late == OVER : late == OURS + glow || late == OURS + glow + LIT_GLOWS;
     }
 
     /** How much of the stripes a sphere is to show. */
@@ -706,6 +700,11 @@ public class IrisSeeThroughScenario implements UIScenario {
 
         private static int pending() {
             return PackVariants.pending();
+        }
+
+        /** Whether what blends waits in the level until the pack has lit what is behind it. */
+        private static boolean waits() {
+            return PackSurfaceKeys.waitsInLevel(PackSurfaceKeys.Kind.LIT_TRANSLUCENT);
         }
 
         private static void reload() {

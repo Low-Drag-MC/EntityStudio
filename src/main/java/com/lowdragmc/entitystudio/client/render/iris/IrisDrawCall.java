@@ -63,12 +63,6 @@ public final class IrisDrawCall {
     private static int batchedGlowDraws;
 
     private static int batchedGlowDrawsLastFrame;
-    /** Passes drawn once the pack had started on what is see-through ({@link PackPass#waits}). */
-    private static int waitedDraws;
-
-    private static int waitedDrawsLastFrame;
-    private static int batchedWaitedDraws;
-    private static int batchedWaitedDrawsLastFrame;
 
     /** A draw asked for with the entities and kept for later: all it reads of the moment it was asked for. */
     private record Waiting(
@@ -151,29 +145,6 @@ public final class IrisDrawCall {
             glowDraws += subjects;
             batchedGlowDraws += subjects;
         }
-        if (pass.waits() && !pass.material().isDepthOnly()) {
-            waitedDraws += subjects;
-            batchedWaitedDraws += subjects;
-        }
-    }
-
-    /**
-     * How many passes were drawn last frame once the pack had started on what is see-through. Rolled as a frame begins:
-     * they are drawn after {@link #endFrame}.
-     */
-    public static int waitedDrawsLastFrame() {
-        return waitedDrawsLastFrame;
-    }
-
-    public static int batchedWaitedDrawsLastFrame() {
-        return batchedWaitedDrawsLastFrame;
-    }
-
-    static void beginFrame() {
-        waitedDrawsLastFrame = waitedDraws;
-        batchedWaitedDrawsLastFrame = batchedWaitedDraws;
-        waitedDraws = 0;
-        batchedWaitedDraws = 0;
     }
 
     /** Rolls the counters, from the same place {@code RenderPaths} rolls its own. */
@@ -316,7 +287,6 @@ public final class IrisDrawCall {
                     draw.place().modelView(),
                     draw.place().projection())) {
                 RenderPaths.countDrawCall();
-                waitedDraws += draw.pass().material().isDepthOnly() ? 0 : 1;
             }
         }
         WAITING.subList(0, drawn).clear();

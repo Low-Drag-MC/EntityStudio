@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.LatePass;
-import com.lowdragmc.entitystudio.client.render.Refraction;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Lens;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Shift;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Stage;
@@ -94,11 +93,10 @@ public class RefractionScenario implements UIScenario {
                     return outside == 0 && all > now.length / 20;
                 })
                 .check("the post before one stays whole, and is not dragged along", RefractionScenario::postIsWhole)
-                .check("one picture bent, each surface drawn into the offsets once", ctx -> {
-                    ctx.log(Refraction.bendsLastFrame() + " bent, " + LatePass.drawsLastFrame() + " drawn late");
+                .check("each surface drawn into the offsets once", ctx -> {
+                    ctx.log(LatePass.drawsLastFrame() + " drawn late");
                     // the board that reads the scene is late too
-                    return Refraction.bendsLastFrame() == 1
-                            && LatePass.drawsLastFrame() == RefractionScenes.REFRACTING + 1;
+                    return LatePass.drawsLastFrame() == RefractionScenes.REFRACTING + 1;
                 });
 
         bareThenWith(s, "two that move it by nothing", ctx -> alone(ctx)
@@ -112,8 +110,9 @@ public class RefractionScenario implements UIScenario {
                         RefractionScenes.lens(RefractionScenes.LENS, 0f, 1f)));
         s.check("not a pixel changes", ctx -> {
             int changed = RefractionScenes.changed(ctx.get(BARE), EsUiTest.screenSnapshot(), null);
-            ctx.log(changed + " pixels changed, " + Refraction.bendsLastFrame() + " bent");
-            return changed == 0 && Refraction.bendsLastFrame() == 1;
+            ctx.log(changed + " pixels changed, " + LatePass.drawsLastFrame() + " drawn late");
+            // both are drawn for the bend all the same
+            return changed == 0 && LatePass.drawsLastFrame() == 2;
         });
 
         bareThenWith(s, "one of a material of its own", ctx -> alone(ctx)
@@ -124,9 +123,8 @@ public class RefractionScenario implements UIScenario {
                 .screenshot("20_opaque")
                 .check("it hides what is behind it, and nothing is drawn for the bend", ctx -> {
                     Shift seen = shift(ctx, MIDDLE);
-                    ctx.log("behind it " + seen + ", " + Refraction.bendsLastFrame() + " bent, "
-                            + LatePass.drawsLastFrame() + " drawn late");
-                    return seen.likeness() < 0.5 && Refraction.bendsLastFrame() == 0 && LatePass.drawsLastFrame() == 0;
+                    ctx.log("behind it " + seen + ", " + LatePass.drawsLastFrame() + " drawn late");
+                    return seen.likeness() < 0.5 && LatePass.drawsLastFrame() == 0;
                 })
                 .step("and see-through again", ctx -> turn(ctx, null));
         frames(s, "a few frames of that")

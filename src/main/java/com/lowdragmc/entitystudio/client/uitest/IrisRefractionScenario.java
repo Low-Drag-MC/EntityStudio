@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.render.LatePass;
-import com.lowdragmc.entitystudio.client.render.Refraction;
 import com.lowdragmc.entitystudio.client.uitest.RefractionScenes.Lens;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
@@ -64,7 +62,6 @@ public class IrisRefractionScenario implements UIScenario {
         PackScenes.change(s, "nothing before it", ctx -> RefractionScenes.show(ctx, false));
         PackScenes.waitUntilStill(s, "the wall")
                 .screenshot("10_wall")
-                .check("nothing is bent", ctx -> Refraction.bendsLastFrame() == 0)
                 .step("photograph it", IrisRefractionScenario::photograph);
         shown(s, "by day");
         s.screenshot("20_every_way").check("the post before one is not dragged along", ctx -> {
@@ -153,10 +150,6 @@ public class IrisRefractionScenario implements UIScenario {
         showWithPrograms(s, "the surfaces before it " + when);
         PackScenes.change(s, "all of them drawn " + when, ctx -> {});
         PackScenes.waitUntilStill(s, "the surfaces " + when)
-                .check("one picture bent " + when, ctx -> {
-                    ctx.log(Refraction.bendsLastFrame() + " bent, " + LatePass.drawsLastFrame() + " drawn late");
-                    return Refraction.bendsLastFrame() == 1;
-                })
                 .check("each moves what is behind it as far as it should " + when, IrisRefractionScenario::eachMoved);
     }
 

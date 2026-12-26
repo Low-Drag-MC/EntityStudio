@@ -540,7 +540,6 @@ public final class IrisBatch {
         levelOpen = true;
         dropUnsubmitted(WAITING, "see-through");
         IrisDrawCall.clearWaiting();
-        IrisDrawCall.beginFrame();
     }
 
     private static void flushShadow() {

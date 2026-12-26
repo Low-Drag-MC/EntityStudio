@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.render.Refraction;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.uitest.RefractionLifecycleScenario.Held;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -47,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 public class IrisRefractionLifecycleScenario implements UIScenario {
 
     private static final String HELD = "es.iris_refraction_lifecycle.held";
+    private static final String LATE = "es.iris_refraction_lifecycle.late";
     private static final String PACK_WAS = "es.iris_refraction_lifecycle.pack_was";
     private static final String RELOAD = "es.iris_refraction_lifecycle.reload";
     private static final String HOME = "es.iris_refraction_lifecycle.home";
@@ -124,6 +125,7 @@ public class IrisRefractionLifecycleScenario implements UIScenario {
         alone(s, "the wall alone " + when).step("photograph it, and count " + when, ctx -> {
             IrisRefractionScenario.photograph(ctx);
             ctx.put(HELD, RefractionLifecycleScenario.held(ctx));
+            ctx.put(LATE, LatePass.drawsLastFrame());
         });
         IrisRefractionScenario.shown(s, when);
         s.check("what they hold is counted " + when, ctx -> {
@@ -136,15 +138,16 @@ public class IrisRefractionLifecycleScenario implements UIScenario {
                 .check("they are given back " + when, ctx -> {
                     Held before = ctx.get(HELD);
                     Held now = RefractionLifecycleScenario.held(ctx);
-                    ctx.log(now + ", before " + before + ", " + Refraction.bendsLastFrame() + " bent");
+                    int late = LatePass.drawsLastFrame();
+                    ctx.log(now + ", before " + before + ", " + late + " drawn late, before " + ctx.get(LATE));
                     // fewer is right too: what others held by the first count may be given back as well
-                    return Refraction.bendsLastFrame() == 0
+                    return late == ctx.<Integer>get(LATE)
                             && now.textures() <= before.textures()
                             && now.framebuffers() <= before.framebuffers();
                 })
                 .step("shown as what comes next happens", ctx -> RefractionScenes.show(ctx, true))
                 .timeoutMs(20_000)
-                .waitUntil("bent again " + when, ctx -> Refraction.bendsLastFrame() == 1);
+                .waitUntil("drawn again " + when, ctx -> LatePass.drawsLastFrame() > ctx.<Integer>get(LATE));
     }
 
     private static ScenarioBuilder alone(ScenarioBuilder s, String what) {

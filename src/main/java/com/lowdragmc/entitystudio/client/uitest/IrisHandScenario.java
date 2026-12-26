@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
-import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
@@ -136,6 +135,9 @@ public class IrisHandScenario implements UIScenario {
     private final Map<String, String> drawnWith = new TreeMap<>();
 
     private volatile int waiting = Integer.MAX_VALUE;
+
+    /** Whether what blends among the solid hands waits until the pack has lit what is behind it. */
+    private volatile boolean blendedWait;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -296,7 +298,7 @@ public class IrisHandScenario implements UIScenario {
      * lit them where its program for hands is solid, a glint and the glows then ours, over it after the pack. Told by its
      * changing with them: so near the eyes, a pack that bends what is seen through glass bends it a lot.
      */
-    private static void seeThrough(ScenarioBuilder s) {
+    private void seeThrough(ScenarioBuilder s) {
         s.server("a striped wall", sc -> stripes(sc, Blocks.WHITE_CONCRETE, Blocks.BLACK_CONCRETE))
                 .step("look at it, nothing before the eyes", ctx -> {
                     look(ctx, 0f);
@@ -311,24 +313,23 @@ public class IrisHandScenario implements UIScenario {
                 .screenshot("27_see_through")
                 .step("photograph it", ctx -> ctx.put(BEFORE_STRIPES, EsUiTest.screenSnapshot()))
                 .check("each drawn by the pack, ours over them alone after it", ctx -> {
-                    int waited = IrisDrawCall.waitedDrawsLastFrame();
+                    boolean waits = blendedWait;
                     int late = LatePass.drawsLastFrame();
                     boolean glowIsOurs = PackScenes.graphGlowIsOurs();
-                    ctx.log(waited + " drawn once the pack lit what is behind, " + late
-                            + " by ours after the pack, a graph's glow by " + (glowIsOurs ? "ours" : "the pack"));
+                    ctx.log("what blends is drawn " + (waits ? "once the pack lit what is behind" : "with the hands")
+                            + ", " + late + " by ours after the pack, a graph's glow by "
+                            + (glowIsOurs ? "ours" : "the pack"));
                     // the opaque graph's glow where it is ours; where the pack blends them the other's then too, and
                     // maybe es:lit's; where they wait, both of those and a glint
                     int glows = glowIsOurs ? 1 : 0;
-                    boolean right = waited == 0
-                            ? late == 2 * glows || late == 2 * glows + 1
-                            : waited == SEE_THROUGH.size() - OPAQUE.size() && late == 3 + glows;
+                    boolean right = waits ? late == 3 + glows : late == 2 * glows || late == 2 * glows + 1;
                     for (String name : SEE_THROUGH) {
                         ctx.log(name + " " + seen(ctx, name));
                     }
                     return right
                             && glows(ctx, "Glow", "Graph")
                             && glows(ctx, "OpaqueGlow", "Opaque")
-                            && (waited == 0 || glows(ctx, "LitGlow", "Lit"));
+                            && (!waits || glows(ctx, "LitGlow", "Lit"));
                 })
                 .server("the stripes the other way round", sc -> {
                     stripes(sc, Blocks.BLACK_CONCRETE, Blocks.WHITE_CONCRETE);
@@ -542,6 +543,9 @@ public class IrisHandScenario implements UIScenario {
                 }
             }
             scenario.drawnWith.put(HandRenderer.INSTANCE.isRenderingSolid() ? "solid" : "translucent", name);
+            if (HandRenderer.INSTANCE.isRenderingSolid()) {
+                scenario.blendedWait = IrisCompat.blendedEntitiesWait();
+            }
             int waiting = 0;
             Map<String, IrisGraphSurfaceScenario.Look> looks = IrisGraphSurfaceScenario.looks();
             List<MaterialData> graphs = new ArrayList<>();

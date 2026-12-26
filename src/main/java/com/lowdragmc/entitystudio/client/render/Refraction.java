@@ -25,7 +25,7 @@ import org.lwjgl.opengl.GL30;
  * whatever the order it is drawn in. Made when something refracts, at the size of the scene, and let go when nothing
  * has for a while. Render thread.
  */
-public final class Refraction {
+final class Refraction {
 
     /** In place of a depth where nothing refracts: farther than anything, and still a half float. */
     private static final float NOWHERE = 65000f;
@@ -69,8 +69,6 @@ public final class Refraction {
     private static boolean surfacesInDepth;
 
     private static int framesUnused;
-    private static int bends;
-    private static int bendsLastFrame;
 
     private Refraction() {}
 
@@ -146,7 +144,6 @@ public final class Refraction {
         int depth = Minecraft.getInstance().getMainRenderTarget().getDepthTextureId();
         prepare(shader, picture.copy(), depth, 0, 0, width, height, 0);
         picture.draw(shader);
-        bends++;
     }
 
     /** @param spread how many pixels a colour of the picture may be off its depth */
@@ -171,7 +168,6 @@ public final class Refraction {
                         GlStateManager._colorMask(true, true, true, false);
                         GlStateManager._disableBlend();
                     });
-            bends++;
         } finally {
             attach(bendFramebuffer, GL30.GL_COLOR_ATTACHMENT0, 0);
         }
@@ -230,16 +226,9 @@ public final class Refraction {
     }
 
     static void endFrame() {
-        bendsLastFrame = bends;
-        bends = 0;
         if (offsets != 0 && ++framesUnused > ScratchCapacity.KEEP_FRAMES) {
             releaseBuffers();
         }
-    }
-
-    /** Pictures bent last frame: the level's, and an editor viewport's. */
-    public static int bendsLastFrame() {
-        return bendsLastFrame;
     }
 
     /** The resources were read again: its shader is too, when next drawn with. */
@@ -251,8 +240,6 @@ public final class Refraction {
         releaseBuffers();
         BEND.release();
         refused = false;
-        bends = 0;
-        bendsLastFrame = 0;
     }
 
     private static void releaseBuffers() {

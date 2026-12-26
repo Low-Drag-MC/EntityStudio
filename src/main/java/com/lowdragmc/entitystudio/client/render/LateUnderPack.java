@@ -56,9 +56,6 @@ final class LateUnderPack {
 
     private static int waited;
 
-    private static int layers;
-    private static int layersLastFrame;
-
     private LateUnderPack() {}
 
     /** Lets go of a level, one that broke off too. */
@@ -225,7 +222,6 @@ final class LateUnderPack {
         int pack = IrisCompat.compositeFramebuffer(target);
         if (pack != 0) {
             layer.layOver(pack, region.width(), region.height(), !target.primaryIsSceneColor());
-            layers++;
         }
     }
 
@@ -246,8 +242,6 @@ final class LateUnderPack {
     }
 
     static void endFrame() {
-        layersLastFrame = layers;
-        layers = 0;
         forgetLevel();
         BENEATH_EFFECTS.endFrame();
         OVER_EFFECTS.endFrame();
@@ -266,12 +260,6 @@ final class LateUnderPack {
         AFTER_PARTICLES.release();
         WAITED.release();
         GIVE_BACK.release();
-        layers = 0;
-        layersLastFrame = 0;
-    }
-
-    static int layersLastFrame() {
-        return layersLastFrame;
     }
 
     /** The part of its buffers a pack draws the level into, from the lower left corner on. */
@@ -373,7 +361,6 @@ final class LateUnderPack {
                 RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
                 layer.layOver(main.frameBufferId, main.width, main.height, false);
             });
-            layers++;
         }
 
         /** @param sceneColor the picture as it shows, all it has under this layer in it */
