@@ -298,10 +298,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         boolean all = true;
         for (var place : places.entrySet()) {
             Vec3 centre = origin(ctx).add(new Vec3(place.getValue()));
-            boolean[] whole = PackScenes.within(ctx, rest, centre, RADIUS);
-            // the pack draws es:unlit as well, beneath ours, and shades what it touches; it never sees an unlit graph
-            boolean[] disc =
-                    place.getKey().equals("Unlit") ? PackScenes.within(ctx, rest, centre, RADIUS * 0.8) : whole;
+            boolean[] disc = PackScenes.within(ctx, rest, centre, RADIUS);
             int covered = overlap(disc, seen);
             int changed = overlap(disc, moved);
             int noise = overlap(disc, noisy);
@@ -321,7 +318,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                     PackScenes.luminance(reference, disc)));
             all &= ok;
             for (int i = 0; i < rest.length; i++) {
-                rest[i] &= !whole[i];
+                rest[i] &= !disc[i];
             }
         }
         int changed = overlap(rest, moved);
@@ -561,7 +558,13 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                         lit.withParam(BuiltinShaders.EMISSION, map(GLOW_MAP))
                                 .withParam(BuiltinShaders.EMISSION_COLOR, grey(1f)),
                         lit.withShader(GLOWING)));
-        looks.put("Unlit", new Look(unlit(ORANGE), lit.withShader(UNLIT)));
+        // under an opaque one the pack draws it too, and may light and shade by it what is around; an unlit graph it
+        // never sees
+        looks.put(
+                "Unlit",
+                new Look(
+                        unlit(ORANGE).withBlend(com.lowdragmc.entitystudio.core.material.BlendMode.TRANSLUCENT),
+                        lit.withShader(UNLIT)));
         looks.put("Cut", new Look(cut, cut.withShader(CUT)));
         looks.put("Bowl", new Look(lit.withTwoSided(true), lit.withShader(BOWL)));
         looks.put(
