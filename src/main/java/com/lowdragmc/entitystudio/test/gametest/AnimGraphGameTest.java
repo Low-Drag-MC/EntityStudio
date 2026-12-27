@@ -765,6 +765,7 @@ public final class AnimGraphGameTest {
                 Map.entry("useMeshPose", "the same"),
                 Map.entry("rootBoneToCopy", "the same; and a bone, resolved when the source is"),
                 Map.entry("montagesFromMain", "decides which montage player the Slot reads, as its slot name does"),
+                Map.entry("alwaysUpdateSourcePose", "Unreal's bAlwaysUpdateSourcePose has no pin metadata"),
                 // Inertialization and Dead Blending: none of the four is a pin in Unreal either
                 Map.entry("defaultBlendProfile", "names a per-bone table expanded at bind time"),
                 Map.entry("filteredBones", "a list of bones, resolved at bind time"),

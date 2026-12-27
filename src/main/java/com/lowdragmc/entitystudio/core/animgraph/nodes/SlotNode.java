@@ -35,13 +35,16 @@ import org.joml.Vector3f;
  * montages before the frame forks and this runs on a worker afterwards. Every montage playing on this node's slot is
  * sampled at its snapshot position and blended over the source by weight; the source is updated only for the weight
  * the non-additive montages leave it (renormalised by the total when that exceeds 1, so additives raise its share), and
- * not at all once they own the pose.
+ * not at all once they own the pose, unless the node is set to always update it.
  *
  * <p>Left out on purpose: sync groups (doc 24 §9). A montage's clip is bound to the skeleton here, lazily and per
  * clip, because which clips will play is not known when the graph is bound; so is the per-bone table a montage's blend
  * names ({@link MontageBoneBlend}, doc 24 §4.15).
  */
 public final class SlotNode extends AnimNode {
+
+    /** Unreal's {@code FAnimWeight::GetSmallestRelevantWeight}. */
+    private static final float SMALLEST_RELEVANT = 2f * RELEVANCY_EPS;
 
     private final String slotName;
     private final AnimNode source;
@@ -105,15 +108,23 @@ public final class SlotNode extends AnimNode {
      */
     private final boolean fromMain;
 
+    /** Whether the source goes on while a montage covers all of it — Unreal's {@code bAlwaysUpdateSourcePose}. */
+    private final boolean alwaysUpdateSource;
+
     public SlotNode(String slotName, AnimNode source, int stateSlot) {
         this(slotName, source, false, stateSlot);
     }
 
     public SlotNode(String slotName, AnimNode source, boolean fromMain, int stateSlot) {
+        this(slotName, source, fromMain, false, stateSlot);
+    }
+
+    public SlotNode(String slotName, AnimNode source, boolean fromMain, boolean alwaysUpdateSource, int stateSlot) {
         super(stateSlot);
         this.slotName = slotName;
         this.source = source;
         this.fromMain = fromMain;
+        this.alwaysUpdateSource = alwaysUpdateSource;
     }
 
     @Nullable
@@ -161,8 +172,9 @@ public final class SlotNode extends AnimNode {
             // it is asked for a pose, which is true of a slot with nothing playing on it
             montages.noteSlotRelevance(slotName, relevant(weight) && relevant(s.slotWeight));
         }
-        if (relevant(s.sourceWeight)) {
-            source.update(instance, weight * s.sourceWeight, dt);
+        float share = alwaysUpdateSource ? Math.max(SMALLEST_RELEVANT, s.sourceWeight) : s.sourceWeight;
+        if (relevant(share)) {
+            source.update(instance, weight * share, dt);
         }
         if (montages != null && s.slotWeight > RELEVANCY_EPS) {
             contributeCurves(instance, s, montages, weight, total);

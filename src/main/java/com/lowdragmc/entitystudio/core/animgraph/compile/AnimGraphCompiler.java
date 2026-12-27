@@ -429,7 +429,12 @@ public final class AnimGraphCompiler {
                         String slotName = node.stringOption("slotName", "");
                         String slot = slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName;
                         warnDuplicateSlot(node.id(), slot);
-                        yield new SlotNode(slot, source, node.boolOption("montagesFromMain", false), nextStateSlot());
+                        yield new SlotNode(
+                                slot,
+                                source,
+                                node.boolOption("montagesFromMain", false),
+                                node.boolOption("alwaysUpdateSourcePose", false),
+                                nextStateSlot());
                     }
                     case NodeTypeIds.ANIM_DYNAMICS -> {
                         AnimNode source = poseInput(index, node, "source", visited, building, true);

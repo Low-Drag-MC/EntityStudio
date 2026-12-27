@@ -44,9 +44,13 @@ class SlotNodeTest {
 
     /** {@code SequencePlayer(idle) → Slot(slot) → Output}. */
     static AnimGraphInstance instance(String slot, Clip idle) {
+        return instance(slot, idle, false);
+    }
+
+    private static AnimGraphInstance instance(String slot, Clip idle, boolean alwaysUpdateSource) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode slotNode = g.add(NodeTypeIds.SLOT, opts("slotName", slot));
+        IRNode slotNode = g.add(NodeTypeIds.SLOT, opts("slotName", slot, "alwaysUpdateSourcePose", alwaysUpdateSource));
         IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name()));
         g.wire(seq, "pose", slotNode, "source");
         g.wire(slotNode, "pose", out, "result");
@@ -339,6 +343,24 @@ class SlotNodeTest {
         player.terminateAll();
         frame(player, instance, 0.25f);
         assertEquals(0.5f, spineX(instance), EPS); // the source only advanced when it had weight
+    }
+
+    /** Unreal's {@code bAlwaysUpdateSourcePose}: covered it shows nothing, and is where it would be without a montage. */
+    @Test
+    void aSourceAlwaysUpdatedGoesOnUnderTheMontage() {
+        Clip swing = constX("swing", "spine", 7f, 1f, false);
+        AnimGraphInstance instance = instance("DefaultSlot", linearX("idle", "spine", 0f, 10f, 10f, true), true);
+        MontagePlayer player = attach(instance, swing);
+        instance.update(0.25f);
+
+        player.play(montage("DefaultSlot", swing, INSTANT, INSTANT));
+        frame(player, instance, 0.25f);
+        frame(player, instance, 0.25f);
+        assertEquals(7f, spineX(instance), EPS); // the montage alone is seen
+
+        player.terminateAll();
+        frame(player, instance, 0.25f);
+        assertEquals(1f, spineX(instance), EPS); // four frames of a quarter of a second
     }
 
     @Test

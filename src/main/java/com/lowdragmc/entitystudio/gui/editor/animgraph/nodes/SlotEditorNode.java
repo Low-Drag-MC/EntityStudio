@@ -24,6 +24,9 @@ public class SlotEditorNode extends AnimEditorNode {
     /** Shows the main blueprint's montages rather than this one's (doc 76 §10.4); ours, Unreal has no such slot. */
     public static final String FROM_MAIN = "montagesFromMain";
 
+    /** The source goes on under a montage that covers it: Unreal's {@code bAlwaysUpdateSourcePose}. */
+    public static final String ALWAYS_UPDATE_SOURCE = "alwaysUpdateSourcePose";
+
     @Override
     public String irTypeId() {
         return NodeTypeIds.SLOT;
@@ -39,6 +42,12 @@ public class SlotEditorNode extends AnimEditorNode {
                 .build();
         context.addOption(FROM_MAIN, TypeHandles.BOOL)
                 .withDisplayName(Component.translatable("es.node.option.montages_from_main"))
+                .withDefaultValue(false)
+                .withConfigurable(FittedRows.STANDARD)
+                .showInInspectorOnly()
+                .build();
+        context.addOption(ALWAYS_UPDATE_SOURCE, TypeHandles.BOOL)
+                .withDisplayName(Component.translatable("es.node.option.always_update_source"))
                 .withDefaultValue(false)
                 .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
@@ -66,6 +75,6 @@ public class SlotEditorNode extends AnimEditorNode {
     /** Options travel to the IR by name; see {@link AnimEditorNode#exportedOptions()}. */
     @Override
     public List<String> exportedOptions() {
-        return List.of("slotName", FROM_MAIN);
+        return List.of("slotName", FROM_MAIN, ALWAYS_UPDATE_SOURCE);
     }
 }
