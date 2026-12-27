@@ -3,10 +3,17 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
+import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -21,11 +28,15 @@ import com.lowdragmc.entitystudio.runtime.far.FarBodies;
 import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
 import com.lowdragmc.entitystudio.runtime.far.FarBodyWire;
 import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
+import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpcPayload;
+import com.lowdragmc.minebox3d.physics.Body;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -47,6 +58,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
 import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -54,21 +66,27 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * Bodies seen from further than Minecraft sends them (doc 99 §2.3): who is told of one and what, through its chunk
@@ -82,33 +100,65 @@ public final class FarVisibilityGameTest {
     /** Alone: it puts what was read from the disk in place of what the level has. */
     private static final String RESTART = "es_far_visibility_restart";
 
+    /** Alone: it sets how far the server lets any be seen. */
+    private static final String LIMIT = "es_far_visibility_limit";
+
+    /** Alone: others have the prefabs read again, and what is told of one is then not ready for up to ten ticks. */
+    private static final String AT_ONCE = "es_far_visibility_at_once";
+
     private static final ResourceLocation SEEN = ResourceLocation.fromNamespaceAndPath("estest", "far_seen");
+    /** One that a test takes away and puts back. */
+    private static final ResourceLocation PASSING = ResourceLocation.fromNamespaceAndPath("estest", "far_passing");
+    /** A crate the physics moves. */
+    private static final ResourceLocation CRATE = ResourceLocation.fromNamespaceAndPath("estest", "far_crate");
+
     private static final float DISTANCE = 400f;
 
     static {
         ESComponents.register(ESComponentType.of(Held.TYPE, Held::new));
-        Prefabs.register(SEEN, () -> {
-            ESObject root = new ESObject("seen");
-            FarVisibilityComponent far = new FarVisibilityComponent();
-            far.setDistance(DISTANCE);
-            root.addComponent(far);
-            root.addComponent(new Held());
+        Prefabs.register(SEEN, FarVisibilityGameTest::seen);
+        Prefabs.register(PASSING, FarVisibilityGameTest::seen);
+        Prefabs.register(CRATE, () -> {
+            ESObject root = seen();
+            ColliderComponent box = new ColliderComponent();
+            box.shape().kind = EsShape.Kind.BOX;
+            box.shape().halfExtents.set(0.5f, 0.5f, 0.5f);
+            box.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+            root.addComponent(box);
+            RigidBodyComponent body = new RigidBodyComponent();
+            body.setEnableGravity(false);
+            root.addComponent(body);
             return root;
         });
     }
 
+    private static ESObject seen() {
+        ESObject root = new ESObject("seen");
+        FarVisibilityComponent far = new FarVisibilityComponent();
+        far.setDistance(DISTANCE);
+        root.addComponent(far);
+        root.addComponent(new Held());
+        return root;
+    }
+
     private FarVisibilityGameTest() {}
 
-    /** Holds a number that is saved and sent. */
+    /** Holds a number, and bytes to take up room, that are saved and sent; and calls out. */
     static final class Held extends ESComponent {
         static final String TYPE = "estest:far_held";
 
         int held;
+        byte[] room = {};
         int ticks;
 
         @Override
         public String type() {
             return TYPE;
+        }
+
+        @Override
+        protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
+            builder.as(Held.class).multicast("call", RpcArgs.of(RpcArgTypes.INT), (self, args, call) -> {});
         }
 
         @Override
@@ -119,7 +169,12 @@ public final class FarVisibilityGameTest {
                             "held",
                             ESStateField.NET | ESStateField.SAVE,
                             each -> each.held,
-                            (each, next) -> each.held = next);
+                            (each, next) -> each.held = next)
+                    .custom(
+                            "room",
+                            ESStateField.NET | ESStateField.SAVE,
+                            (each, out) -> out.bytes(each.room, 0, each.room.length),
+                            (each, in) -> each.room = in.bytes());
         }
 
         void hold(int value) {
@@ -153,23 +208,44 @@ public final class FarVisibilityGameTest {
             return level.isPositionEntityTicking(BlockPos.containing(middle()));
         }
 
+        /** The chunk next to it, loaded by it and not ticked. */
+        Ground beside() {
+            return new Ground(level, new ChunkPos(chunk.x + 1, chunk.z), y);
+        }
+
         StudioEntity put(Vec3 at) {
             return put(at, UUID.randomUUID());
         }
 
         StudioEntity put(Vec3 at, UUID id) {
-            StudioEntity body = ESEntities.STUDIO_ENTITY.get().create(level);
+            return put(at, id, SEEN);
+        }
+
+        StudioEntity put(Vec3 at, UUID id, ResourceLocation prefab) {
+            return put(ESEntities.STUDIO_ENTITY.get().create(level), at, id, prefab);
+        }
+
+        StudioEntity put(StudioEntity body, Vec3 at, UUID id, ResourceLocation prefab) {
             body.setUUID(id);
             body.setPos(at);
-            body.setPrefabRef(SEEN);
+            body.setPrefabRef(prefab);
             level.addFreshEntity(body);
             return body;
         }
     }
 
+    /** One looked at in the same tick of the ten between two looks as every other such. */
+    private static UUID idInSlot(int slot) {
+        UUID id = UUID.randomUUID();
+        while (Math.floorMod(id.hashCode(), 10) != slot) {
+            id = UUID.randomUUID();
+        }
+        return id;
+    }
+
     /** What one player's client was told. */
     private static final class Watcher {
-        final ServerPlayer player;
+        ServerPlayer player;
         private final EmbeddedChannel channel;
         private final Map<UUID, FarBodiesPayload.Body> bodies = new HashMap<>();
         /** How many times it was told the state of a body. */
@@ -178,6 +254,11 @@ public final class FarVisibilityGameTest {
         int looks;
 
         int clears;
+        int calls;
+        /** The most one payload took, and how many told of any body. */
+        int mostBytes;
+
+        int payloads;
 
         Watcher(GameTestHelper helper, Vec3 at) {
             player = helper.makeMockServerPlayerInLevel();
@@ -186,6 +267,7 @@ public final class FarVisibilityGameTest {
                     player.connection.getConnection(), ConnectionProtocol.PLAY);
             channels.add(FarBodiesPayload.TYPE.id());
             channels.add(ESStatePayload.TYPE.id());
+            channels.add(ESRpcPayload.TYPE.id());
             channels.add(SyncAttachmentsPayload.TYPE.id());
             stand(at);
         }
@@ -209,6 +291,8 @@ public final class FarVisibilityGameTest {
                         states += in.varInt();
                     } else if (packet.payload() instanceof FarBodiesPayload far) {
                         take(overTheWire(far));
+                    } else if (packet.payload() instanceof ESRpcPayload call) {
+                        calls += call.messages().size();
                     }
                 }
             }
@@ -240,6 +324,8 @@ public final class FarVisibilityGameTest {
                     new RegistryFriendlyByteBuf(Unpooled.buffer(), player.registryAccess(), ConnectionType.NEOFORGE);
             try {
                 FarBodiesPayload.STREAM_CODEC.encode(buffer, payload);
+                mostBytes = Math.max(mostBytes, buffer.readableBytes());
+                payloads += payload.bodies().isEmpty() ? 0 : 1;
                 return FarBodiesPayload.STREAM_CODEC.decode(buffer);
             } finally {
                 buffer.release();
@@ -249,6 +335,18 @@ public final class FarVisibilityGameTest {
         /** What it was told of {@code id} so far, each part as it was told last; null while it sees nothing of it. */
         FarBodiesPayload.@Nullable Body of(UUID id) {
             return read().bodies.get(id);
+        }
+
+        /** Told of it as it was when it left. */
+        boolean isAway(UUID id) {
+            FarBodiesPayload.Body told = of(id);
+            return told != null && told.entityId() == FarBodiesPayload.Body.NOT_LOADED;
+        }
+
+        /** Told of it as it is, by its number. */
+        boolean isLive(Entity body) {
+            FarBodiesPayload.Body told = of(body.getUUID());
+            return told != null && told.entityId() == body.getId();
         }
 
         FarBodyWire.Motion motion(UUID id) {
@@ -391,7 +489,20 @@ public final class FarVisibilityGameTest {
     }
 
     private static boolean has(Ground ground, UUID id) {
-        return FarBodies.has(ground.level(), id);
+        return saved(ground.level(), id) != null;
+    }
+
+    /** What the level's file would hold of {@code id}; null when it is not one of those seen from afar. */
+    @Nullable
+    private static CompoundTag saved(ServerLevel level, UUID id) {
+        ListTag bodies =
+                all(level).save(new CompoundTag(), level.registryAccess()).getList("bodies", Tag.TAG_COMPOUND);
+        for (int i = 0; i < bodies.size(); i++) {
+            if (bodies.getCompound(i).getUUID("uuid").equals(id)) {
+                return bodies.getCompound(i);
+            }
+        }
+        return null;
     }
 
     /** Walking away from it and back: at every moment the client has it from Minecraft or from here, never both. */
@@ -403,9 +514,8 @@ public final class FarVisibilityGameTest {
         Watcher[] watcher = new Watcher[1];
         Runnable one = () -> {
             boolean near = watcher[0].tracks(body[0]);
-            boolean far = FarBodies.isTold(ground.level(), body[0].getUUID(), watcher[0].player);
+            boolean far = watcher[0].of(body[0].getUUID()) != null;
             assertTrue(helper, "⭐ by one of the two: near " + near + ", far " + far, near != far);
-            assertEq(helper, "⭐ and its client was told so", far, watcher[0].of(body[0].getUUID()) != null);
         };
         ground.force(true);
         helper.startSequence()
@@ -457,10 +567,7 @@ public final class FarVisibilityGameTest {
                 .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
                 .thenExecute(() -> {
                     for (int i = 0; i < 10; i++) {
-                        UUID id = UUID.randomUUID();
-                        while (Math.floorMod(id.hashCode(), 10) != i) {
-                            id = UUID.randomUUID();
-                        }
+                        UUID id = idInSlot(i);
                         ids.add(id);
                         put.add(ground.put(ground.middle(), id));
                     }
@@ -563,18 +670,12 @@ public final class FarVisibilityGameTest {
                             1e-9);
                     // the server starts again: all that is kept is what the file holds
                     CompoundTag file = all(level).save(new CompoundTag(), level.registryAccess());
-                    ListTag bodies = file.getList("bodies", Tag.TAG_COMPOUND);
-                    CompoundTag gone = null;
-                    for (int i = 0; i < bodies.size(); i++) {
-                        if (bodies.getCompound(i).getUUID("uuid").equals(id[0])) {
-                            gone = bodies.getCompound(i).copy();
-                        }
-                    }
-                    assertTrue(helper, "⭐ in the file", gone != null);
+                    assertTrue(helper, "⭐ in the file", has(ground, id[0]));
                     // and one more, of a chunk that is loaded and does not have it
+                    CompoundTag gone = saved(level, id[0]).copy();
                     gone.putUUID("uuid", nobody);
                     gone.putLong("chunk", beside.chunk().toLong());
-                    bodies.add(gone);
+                    file.getList("bodies", Tag.TAG_COMPOUND).add(gone);
                     level.getDataStorage().set(FarBodies.ID, FarBodies.load(file, level.registryAccess()));
                     assertTrue(helper, "both read", has(ground, id[0]) && has(ground, nobody));
                     held(reader[0]).hold(0);
@@ -656,6 +757,540 @@ public final class FarVisibilityGameTest {
         StudioEntity copy = ESEntities.STUDIO_ENTITY.get().create(level);
         FarBodyWire.Look.read(told.look(), level.registryAccess()).applyTo(copy, true);
         return ESMounts.of(copy).mounts();
+    }
+
+    /** One read from the disk into a chunk that does not tick: walked away from, it is told of at once, as it was saved. */
+    @GameTest(template = "empty", batch = AT_ONCE, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void oneThatDoesNotTickIsToldOfAtOnceToo(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 5);
+        ServerLevel level = ground.level();
+        Ground beside = ground.beside();
+        StudioEntity[] reader = new StudioEntity[1];
+        Entity[] body = new Entity[1];
+        Watcher[] watcher = new Watcher[1];
+        boolean[] dropped = new boolean[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> reader[0] = ground.put(ground.middle()))
+                .thenWaitUntil(() -> assertTrue(helper, "it runs", held(reader[0]).ticks > 1))
+                .thenExecute(() -> {
+                    held(reader[0]).hold(7);
+                    CompoundTag saved = new CompoundTag();
+                    reader[0].save(saved);
+                    saved.putUUID(Entity.UUID_TAG, UUID.randomUUID());
+                    held(reader[0]).hold(0);
+                    body[0] = EntityType.create(saved, level).orElseThrow();
+                    body[0].setPos(beside.middle());
+                    level.addFreshEntity(body[0]);
+                    watcher[0] = new Watcher(helper, ground.middle());
+                })
+                .thenWaitUntil(() -> {
+                    watcher[0].read();
+                    assertTrue(helper, "sent by Minecraft", watcher[0].tracks(body[0]));
+                })
+                .thenIdle(12)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "it stands by",
+                            !beside.ticks() && ESEntityRuntime.of(body[0]).isStandingBy());
+                    watcher[0].stand(ground.middle().add(300, 0, 0));
+                    assertTrue(helper, "away", !watcher[0].tracks(body[0]));
+                    FarBodiesPayload.Body told = watcher[0].of(body[0].getUUID());
+                    assertTrue(helper, "⭐ told of at once", told != null);
+                    assertEq(helper, "as it was", FarBodiesPayload.Body.NOT_LOADED, told.entityId());
+                    assertEq(helper, "⭐ with what it was saved with", 7, heldIn(told.state(), reader[0]));
+                    beside.force(true);
+                })
+                .thenWaitUntil(() -> {
+                    boolean live = watcher[0].isLive(body[0]);
+                    // a client would take it off the screen, and make it again
+                    dropped[0] |= watcher[0].of(body[0].getUUID()) == null;
+                    assertTrue(helper, "⭐ and as it is once it ticks", live);
+                })
+                .thenExecute(() -> {
+                    assertTrue(helper, "⭐ told of all the while", !dropped[0]);
+                    assertEq(helper, "with its number", 7, held(body[0]).held);
+                    body[0].discard();
+                    reader[0].discard();
+                    watcher[0].leave();
+                    beside.force(false);
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Its prefab missing for a while, by a reload or as the server starts: seen by nobody and not forgotten; there
+     * again, seen again as it was. Its prefab there and without the component, forgotten.
+     */
+    @GameTest(template = "empty", batch = RESTART + "_missing", timeoutTicks = 2400)
+    @PrefixGameTestTemplate(false)
+    public static void oneWhosePrefabIsMissingIsNotForgotten(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 6);
+        ServerLevel level = ground.level();
+        Ground beside = new Ground(level, new ChunkPos(ground.chunk().x + 40, ground.chunk().z), ground.y());
+        StudioEntity[] body = new StudioEntity[1];
+        StudioEntity[] reader = new StudioEntity[1];
+        UUID id = UUID.randomUUID();
+        Watcher[] watcher = new Watcher[1];
+        ground.force(true);
+        beside.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "both chunks tick", ground.ticks() && beside.ticks()))
+                .thenExecute(() -> {
+                    body[0] = ground.put(ground.middle(), id, PASSING);
+                    reader[0] = beside.put(beside.middle());
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 200));
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "told of it",
+                        watcher[0].of(id) != null && held(body[0]).ticks > 1 && held(reader[0]).ticks > 1))
+                .thenExecute(() -> {
+                    held(body[0]).hold(7);
+                    ground.force(false);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk went", body[0].isRemoved() && watcher[0].isAway(id)))
+                .thenExecute(() -> {
+                    Prefabs.unregister(PASSING);
+                    FarBodies.reloaded(level);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ no longer told of", watcher[0].of(id) == null))
+                .thenIdle(12)
+                .thenExecute(() -> {
+                    assertTrue(helper, "⭐ kept", has(ground, id));
+                    CompoundTag file = all(level).save(new CompoundTag(), level.registryAccess());
+                    level.getDataStorage().set(FarBodies.ID, FarBodies.load(file, level.registryAccess()));
+                })
+                .thenIdle(12)
+                .thenExecute(() -> {
+                    assertTrue(helper, "⭐ kept as the server starts too", has(ground, id));
+                    assertTrue(helper, "told of to nobody", watcher[0].of(id) == null);
+                    Prefabs.register(PASSING, FarVisibilityGameTest::seen);
+                    FarBodies.reloaded(level);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ there again, told of again", watcher[0].of(id) != null))
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "⭐ with its number",
+                            7,
+                            heldIn(watcher[0].of(id).state(), reader[0]));
+                    Prefabs.unregister(PASSING);
+                    Prefabs.register(PASSING, () -> new ESObject("plain"));
+                    FarBodies.reloaded(level);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "⭐ without the component, forgotten", !has(ground, id) && watcher[0].of(id) == null))
+                .thenExecute(() -> {
+                    Prefabs.unregister(PASSING);
+                    Prefabs.register(PASSING, FarVisibilityGameTest::seen);
+                    reader[0].discard();
+                    watcher[0].leave();
+                    beside.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** Minecraft saves one that rides in the middle of what it rides; from afar it is where it sat. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void oneThatRodeIsWhereItSat(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 7);
+        ServerLevel level = ground.level();
+        Boat[] boat = new Boat[1];
+        StudioEntity[] body = new StudioEntity[1];
+        Watcher[] watcher = new Watcher[1];
+        byte[][] look = new byte[1][];
+        Vec3[] sat = new Vec3[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    boat[0] = new Boat(level, ground.middle().x, ground.middle().y, ground.middle().z);
+                    boat[0].setNoGravity(true);
+                    level.addFreshEntity(boat[0]);
+                    ArmorStand first = EntityType.ARMOR_STAND.create(level);
+                    first.setPos(ground.middle());
+                    level.addFreshEntity(first);
+                    first.startRiding(boat[0], true);
+                    body[0] = ground.put(ground.middle());
+                    assertTrue(helper, "it rides", body[0].startRiding(boat[0], true));
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "told of it", watcher[0].of(body[0].getUUID()) != null && held(body[0]).ticks > 5))
+                .thenExecute(() -> {
+                    sat[0] = body[0].position();
+                    assertTrue(
+                            helper,
+                            "it sits aside of the middle: " + sat[0].subtract(boat[0].position()),
+                            Math.abs(sat[0].z - boat[0].getZ()) > 0.3);
+                    ground.force(false);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "its chunk went", body[0].isRemoved() && watcher[0].isAway(body[0].getUUID())))
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "where it sat",
+                            sat[0].z,
+                            watcher[0].motion(body[0].getUUID()).z(),
+                            1e-6);
+                    look[0] = watcher[0].of(body[0].getUUID()).look();
+                    FarBodies.reloaded(level);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "made from its save",
+                        watcher[0].of(body[0].getUUID()).look() != look[0]))
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "⭐ where it sat still",
+                            sat[0].z,
+                            watcher[0].motion(body[0].getUUID()).z(),
+                            1e-6);
+                    ground.force(true);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "back",
+                        level.getEntity(body[0].getUUID()) != null && level.getEntity(boat[0].getUUID()) != null))
+                .thenExecute(() -> {
+                    Entity back = level.getEntity(boat[0].getUUID());
+                    List.copyOf(back.getPassengers()).forEach(Entity::discard);
+                    back.discard();
+                    watcher[0].leave();
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** A crate lies as the physics turned it: seen from afar, its chunk gone, and made from its save. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void oneThePhysicsTurnedIsToldOfAsItLies(GameTestHelper helper) {
+        if (LevelPhysicsScene.of(helper.getLevel()) == null) {
+            helper.fail("no level physics: MineBox3D did not load");
+            return;
+        }
+        Ground ground = Ground.of(helper, 8);
+        ServerLevel level = ground.level();
+        UUID id = UUID.randomUUID();
+        StudioEntity[] body = new StudioEntity[1];
+        Watcher[] watcher = new Watcher[1];
+        byte[][] look = new byte[1][];
+        Quaternionf lies = new Quaternionf().rotationXYZ(1.2f, 0.3f, -0.7f);
+        Runnable turned = () -> {
+            Quaternionf told = watcher[0].motion(id).turn();
+            assertTrue(helper, "⭐ as it lies: " + told, told != null && Math.abs(told.dot(lies)) > 0.9999f);
+        };
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    body[0] = ground.put(ground.middle(), id, CRATE);
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "told of it", watcher[0].of(id) != null && held(body[0]).ticks > 1))
+                .thenExecute(() -> {
+                    Body crate = ESEntityRuntime.of(body[0])
+                            .findAllCached(RigidBodyComponent.class)
+                            .getFirst()
+                            .currentBody();
+                    crate.setTransform(body[0].getX(), body[0].getY(), body[0].getZ(), lies, false);
+                    crate.setAngularVelocity(0, 0, 0);
+                })
+                .thenIdle(4)
+                .thenExecute(() -> {
+                    turned.run();
+                    ground.force(false);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk went", body[0].isRemoved() && watcher[0].isAway(id)))
+                .thenExecute(() -> {
+                    turned.run();
+                    look[0] = watcher[0].of(id).look();
+                    FarBodies.reloaded(level);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "made from its save", watcher[0].of(id).look() != look[0]))
+                .thenExecute(() -> {
+                    turned.run();
+                    ground.force(true);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "back", level.getEntity(id) != null))
+                .thenExecute(() -> {
+                    level.getEntity(id).discard();
+                    watcher[0].leave();
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** Put where the level is not loaded, it is told of there, and is itself again once that is. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void oneThatGoesWhereNothingIsLoadedIsToldOfThere(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 9);
+        ServerLevel level = ground.level();
+        Ground there = new Ground(level, new ChunkPos(ground.chunk().x + 12, ground.chunk().z), ground.y());
+        UUID id = UUID.randomUUID();
+        StudioEntity[] body = new StudioEntity[1];
+        Watcher[] watcher = new Watcher[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    body[0] = ground.put(ground.middle(), id);
+                    watcher[0] = new Watcher(helper, ground.middle().add(0, 0, 300));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "told of it", watcher[0].of(id) != null && held(body[0]).ticks > 1))
+                .thenExecute(() -> {
+                    held(body[0]).hold(7);
+                    body[0].setPos(there.middle());
+                    assertTrue(helper, "not in the level", level.getEntity(id) == null);
+                })
+                .thenWaitUntil(() -> {
+                    assertTrue(helper, "⭐ told of all the while", watcher[0].of(id) != null);
+                    assertTrue(
+                            helper,
+                            "⭐ there",
+                            watcher[0].isAway(id) && watcher[0].motion(id).x() == there.middle().x);
+                })
+                .thenIdle(12)
+                .thenExecute(() -> {
+                    assertTrue(helper, "still", watcher[0].of(id) != null);
+                    there.force(true);
+                })
+                .thenWaitUntil(() -> {
+                    Entity back = level.getEntity(id);
+                    assertTrue(helper, "⭐ itself again", back != null && watcher[0].isLive(back));
+                })
+                .thenExecute(() -> {
+                    assertEq(helper, "with its number", 7, held(level.getEntity(id)).held);
+                    level.getEntity(id).discard();
+                    watcher[0].leave();
+                    there.force(false);
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** Whom it hides itself from does not see it from afar either; and what it calls out reaches who does. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void whoIsNotToSeeItIsNotToldAndItsCallsReachWhoIs(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 10);
+        UUID id = UUID.randomUUID();
+        boolean[] hidden = {true};
+        StudioEntity[] body = new StudioEntity[1];
+        Watcher[] watcher = new Watcher[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    StudioEntity shy = new StudioEntity(ESEntities.STUDIO_ENTITY.get(), ground.level()) {
+                        @Override
+                        public boolean broadcastToPlayer(ServerPlayer player) {
+                            return !hidden[0];
+                        }
+                    };
+                    body[0] = ground.put(shy, ground.middle(), id, SEEN);
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "it runs", held(body[0]).ticks > 15))
+                .thenExecute(() -> {
+                    assertTrue(helper, "⭐ not told of", watcher[0].of(id) == null);
+                    hidden[0] = false;
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ told of", watcher[0].of(id) != null))
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    assertEq(helper, "nothing called yet", 0, watcher[0].read().calls);
+                    held(body[0]).rpc("call", 3);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ heard from afar", 1, watcher[0].read().calls);
+                    hidden[0] = true;
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ no longer told of", watcher[0].of(id) == null))
+                .thenExecute(() -> {
+                    body[0].discard();
+                    watcher[0].leave();
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** One that goes to another level is gone from this and seen in that; one born again is told of all anew. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void anotherLevelAndAnotherLife(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 11);
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        assertTrue(helper, "there is a Nether", nether != null);
+        Ground below = new Ground(nether, ground.chunk(), 130);
+        UUID id = UUID.randomUUID();
+        StudioEntity[] body = new StudioEntity[1];
+        Watcher[] watcher = new Watcher[1];
+        ServerPlayer[] before = new ServerPlayer[1];
+        ground.force(true);
+        below.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "both tick", ground.ticks() && below.ticks()))
+                .thenExecute(() -> {
+                    body[0] = ground.put(ground.middle(), id);
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "told of it", watcher[0].of(id) != null && held(body[0]).ticks > 1))
+                .thenExecute(() -> {
+                    watcher[0].clears = 0;
+                    before[0] = watcher[0].player;
+                    before[0].setHealth(0f);
+                    before[0].connection.handleClientCommand(
+                            new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+                    watcher[0].player = before[0].connection.player;
+                    assertTrue(helper, "another player", watcher[0].player != before[0]);
+                    watcher[0].stand(ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "⭐ born again, told of all anew",
+                        watcher[0].read().clears == 1 && watcher[0].of(id) != null))
+                .thenExecute(() -> {
+                    held(body[0]).hold(7);
+                    assertTrue(
+                            helper,
+                            "⭐ and its state from there on",
+                            // by ==: the two have one id, and to Minecraft are equal
+                            ESStateSync.watchers(ground.level(), body[0]).stream()
+                                    .allMatch(each -> each == watcher[0].player));
+                    body[0].changeDimension(new DimensionTransition(
+                            nether, below.middle(), Vec3.ZERO, 0f, 0f, DimensionTransition.DO_NOTHING));
+                })
+                .thenIdle(1)
+                .thenExecute(() ->
+                        assertTrue(helper, "⭐ gone from this level", watcher[0].of(id) == null && !has(ground, id)))
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "it runs there", nether.getEntity(id) != null && held(nether.getEntity(id)).ticks > 1))
+                .thenExecute(() -> {
+                    watcher[0].clears = 0;
+                    watcher[0].player.teleportTo(
+                            nether, below.middle().x + 300, below.middle().y, below.middle().z, 0f, 0f);
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "⭐ and seen in that one", watcher[0].isLive(nether.getEntity(id))))
+                .thenExecute(() -> {
+                    assertEq(helper, "told to start over there", 1, watcher[0].clears);
+                    nether.getEntity(id).discard();
+                    watcher[0].leave();
+                    below.force(false);
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** More than one payload holds goes in several, in one tick; a state too long to send is left out, not the body. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void moreThanOnePayloadHoldsGoesInSeveral(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 12);
+        List<UUID> ids = new ArrayList<>();
+        List<StudioEntity> put = new ArrayList<>();
+        Watcher[] watcher = new Watcher[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    for (int i = 0; i < 5; i++) {
+                        ids.add(idInSlot(3));
+                        put.add(ground.put(ground.middle(), ids.get(i)));
+                    }
+                })
+                .thenWaitUntil(() -> {
+                    for (StudioEntity each : put) {
+                        assertTrue(helper, "each runs", held(each).ticks > 1);
+                    }
+                })
+                .thenExecute(() -> {
+                    for (int i = 0; i < 5; i++) {
+                        held(put.get(i)).room = new byte[i == 4 ? 600_000 : 100_000];
+                    }
+                    ground.force(false);
+                })
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "their chunk went", put.stream().allMatch(Entity::isRemoved)))
+                .thenExecute(
+                        () -> watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0)))
+                .thenWaitUntil(() -> {
+                    for (UUID id : ids) {
+                        assertTrue(helper, "⭐ told of each", watcher[0].of(id) != null);
+                    }
+                })
+                .thenExecute(() -> {
+                    for (int i = 0; i < 5; i++) {
+                        byte[] state = watcher[0].of(ids.get(i)).state();
+                        assertTrue(helper, "⭐ with its state if that can be sent", (state == null) == (i == 4));
+                    }
+                    assertTrue(helper, "⭐ in several: " + watcher[0].payloads, watcher[0].payloads >= 2);
+                    assertTrue(
+                            helper,
+                            "⭐ none past what one holds: " + watcher[0].mostBytes,
+                            watcher[0].mostBytes <= 260 * 1024);
+                    ground.force(true);
+                })
+                .thenWaitUntil(() -> {
+                    for (UUID id : ids) {
+                        assertTrue(helper, "back", ground.level().getEntity(id) != null);
+                    }
+                })
+                .thenExecute(() -> {
+                    ids.forEach(id -> ground.level().getEntity(id).discard());
+                    watcher[0].leave();
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** No further than the server lets any be seen, changed while it runs; at 0 none is. */
+    @GameTest(template = "empty", batch = LIMIT, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void noFurtherThanTheServerLets(GameTestHelper helper) {
+        ModConfigSpec.IntValue limit = ESServerConfig.SPEC.getValues().get("farVisibility.maxDistance");
+        int was = limit.get();
+        Ground ground = Ground.of(helper, 13);
+        UUID id = UUID.randomUUID();
+        Watcher[] watcher = new Watcher[1];
+        StudioEntity[] body = new StudioEntity[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    body[0] = ground.put(ground.middle(), id);
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "told of it", watcher[0].of(id) != null))
+                .thenExecute(() -> limit.set(200))
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ no longer", watcher[0].of(id) == null))
+                .thenExecute(() -> watcher[0].stand(ground.middle().add(180, 0, 0)))
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ within it, told of", watcher[0].of(id) != null))
+                .thenExecute(() -> limit.set(0))
+                .thenWaitUntil(() -> assertTrue(helper, "⭐ none", watcher[0].of(id) == null))
+                .thenExecute(() -> {
+                    limit.set(was);
+                    body[0].discard();
+                    watcher[0].leave();
+                    ground.force(false);
+                })
+                .thenSucceed();
     }
 
     /** A living body: what it wears, its attributes, name and age; and a kind made with a number, which that is. */

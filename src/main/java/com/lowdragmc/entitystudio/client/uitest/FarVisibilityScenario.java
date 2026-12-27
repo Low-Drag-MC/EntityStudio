@@ -157,7 +157,7 @@ public class FarVisibilityScenario implements UIScenario {
         return root;
     }
 
-    private static ESObject block(Block block, float size) {
+    static ESObject block(Block block, float size) {
         ESObject object = new ESObject("block");
         object.transform().localPosition(-size / 2, 0f, -size / 2);
         object.transform().localScale(size, size, size);
@@ -175,8 +175,8 @@ public class FarVisibilityScenario implements UIScenario {
                 .settleAfterAssertions(false);
     }
 
-    @Override
-    public void define(ScenarioBuilder s) {
+    /** A render distance of five chunks, the player up in the air and the chunk of {@link #towerAt} loaded and ticking. */
+    static void begin(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         s.teardownServer("the bodies gone, no chunk forced", FarVisibilityScenario::cleanUp);
         EsUiTest.restorePlayerOnTeardown(s);
@@ -211,6 +211,11 @@ public class FarVisibilityScenario implements UIScenario {
         });
         s.timeoutMs(20_000).waitUntilServer("it ticks", sc -> sc.level()
                 .isPositionEntityTicking(BlockPos.containing(towerAt(eye(sc)))));
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        begin(s);
         s.settleMs(1500).step("the empty sky", ctx -> aim(ctx, towerAt(eye(ctx)).add(0, 8, 0)));
         s.step("a picture of it", ctx -> ctx.put(PICTURE, EsUiTest.screenSnapshot()));
 
@@ -405,7 +410,7 @@ public class FarVisibilityScenario implements UIScenario {
     }
 
     /** It is drawn, by whatever stands for it, in each of thirty frames. */
-    private static void seenEachFrame(ScenarioBuilder s, ResourceLocation prefab, String how) {
+    static void seenEachFrame(ScenarioBuilder s, ResourceLocation prefab, String how) {
         s.step("watch each frame", ctx -> watch(id(ctx, prefab)));
         s.waitUntil("thirty frames on", ctx -> frames > 30);
         onceEachFrame(s, how);
@@ -465,7 +470,7 @@ public class FarVisibilityScenario implements UIScenario {
         return body.getUUID();
     }
 
-    private static Entity body(ServerContext sc, ResourceLocation prefab) {
+    static Entity body(ServerContext sc, ResourceLocation prefab) {
         Entity body = sc.level().getEntity(id(sc, prefab));
         if (body == null) {
             throw new IllegalStateException("no " + prefab + " in the level");
@@ -496,7 +501,7 @@ public class FarVisibilityScenario implements UIScenario {
     }
 
     @Nullable
-    private static ESEntityRuntime trees(@Nullable Entity body) {
+    static ESEntityRuntime trees(@Nullable Entity body) {
         ESEntityRuntime trees = body == null ? null : ESEntityRuntime.of(body);
         return trees == null || trees.isEmpty() ? null : trees;
     }
