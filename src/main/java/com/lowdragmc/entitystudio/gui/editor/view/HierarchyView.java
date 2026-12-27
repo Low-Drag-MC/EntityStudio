@@ -36,6 +36,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.photon.gui.editor.FXDocuments;
+import com.lowdragmc.photon.gui.editor.FXFileType;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.util.ArrayList;
@@ -63,8 +65,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>drag rows to reorder / reparent objects (multi-selection drags together, undoable)</li>
  *   <li>per-row eye toggle = this session's {@link EditorVisibility} (hidden parents hide subtrees)</li>
  *   <li>right-click = context menu: add, remove, duplicate, copy, paste, and Unity's Prefab submenu</li>
- *   <li>drop a Source Model tile, a skeleton, a mesh or a prefab on a row = place an occurrence of it under that
- *       object (or under the prefab root when dropped on empty space)</li>
+ *   <li>drop a Source Model tile, a skeleton, a mesh, a prefab or an effect on a row = place an occurrence of it
+ *       under that object (or under the prefab root when dropped on empty space)</li>
  * </ul>
  */
 public class HierarchyView extends View {
@@ -119,7 +121,6 @@ public class HierarchyView extends View {
         // Ctrl+D/C/V act on the selected object, and Ctrl+A selects every row shown, when no text field has focus
         addEventListener(UIEvents.VALIDATE_COMMAND, this::onValidateCommand);
         addEventListener(UIEvents.EXECUTE_COMMAND, this::onExecuteCommand);
-        // a Source Model, skeleton, mesh or prefab dropped on empty space goes under the root
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (root == null || isStandIn(root)) {
                 return; // a variant whose base could not be read: nothing added to it would be saved
@@ -133,7 +134,7 @@ public class HierarchyView extends View {
                     && asset.value() instanceof Mesh mesh) {
                 session.prefabs.instantiate(root, mesh, asset.path());
             } else {
-                dropPrefabs(root, e.dragHandler.getDraggingObject());
+                dropFiles(root, e.dragHandler.getDraggingObject());
             }
         });
         scroller.addScrollViewChild(treeList.setSupportMultipleSelection(true)
@@ -253,7 +254,6 @@ public class HierarchyView extends View {
                     nodeUI.addChildAt(eyeButton, 0);
                     // for UI tests, by the name at creation
                     nodeUI.setId("es_hier_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
-                    // a Source Model, skeleton, mesh or prefab dropped on a row goes under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
                         Object payload = e.dragHandler.getDraggingObject();
                         Skeleton skeleton =
@@ -267,7 +267,7 @@ public class HierarchyView extends View {
                                 && (payload instanceof SourceModel
                                         || skeleton != null
                                         || mesh != null
-                                        || carriesPrefab(payload))) {
+                                        || carriesPlaceable(payload))) {
                             // a stand-in takes nothing, and the drop must not fall through to the root
                             e.stopPropagation();
                             return;
@@ -289,7 +289,7 @@ public class HierarchyView extends View {
                             // Ctrl: Unity's drop menu
                             openDropMenu(node.getKey(), single, e);
                             e.stopPropagation();
-                        } else if (dropPrefabs(node.getKey(), payload)) {
+                        } else if (dropFiles(node.getKey(), payload)) {
                             e.stopPropagation();
                         }
                     });
@@ -322,7 +322,7 @@ public class HierarchyView extends View {
         return link.instance().isPlaced() ? PREFAB_COLOR : MISSING_PREFAB_COLOR;
     }
 
-    /** The only prefab a drag carries, or null for none or several (Unity's rule for its drop menu). */
+    /** The prefab a drag carries and nothing else to place, or null (Unity's rule for its drop menu). */
     @Nullable
     private static ResourceLocation singlePrefab(@Nullable Object payload) {
         if (!(payload instanceof AssetBrowser.DraggedAssets assets)) {
@@ -330,42 +330,43 @@ public class HierarchyView extends View {
         }
         ResourceLocation found = null;
         for (File file : assets.files()) {
-            ResourceLocation prefab = PrefabLoader.idFor(file);
-            if (prefab != null) {
-                if (found != null) {
-                    return null;
-                }
-                found = prefab;
+            if (!isPlaceable(file)) {
+                continue;
             }
+            ResourceLocation prefab = PrefabLoader.idFor(file);
+            if (prefab == null || found != null) {
+                return null;
+            }
+            found = prefab;
         }
         return found;
     }
 
-    private static boolean carriesPrefab(@Nullable Object payload) {
-        if (payload instanceof AssetBrowser.DraggedAssets assets) {
-            for (File file : assets.files()) {
-                if (PrefabLoader.idFor(file) != null) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    private static boolean isPlaceable(File file) {
+        return PrefabLoader.idFor(file) != null || FXDocuments.typeOf(file) == FXFileType.INSTANCE;
     }
 
-    /** @return whether the drag carried any prefab */
-    private boolean dropPrefabs(ESObject parent, @Nullable Object payload) {
+    private static boolean carriesPlaceable(@Nullable Object payload) {
+        return payload instanceof AssetBrowser.DraggedAssets assets
+                && assets.files().stream().anyMatch(HierarchyView::isPlaceable);
+    }
+
+    /** @return whether the drag carried any prefab or effect */
+    private boolean dropFiles(ESObject parent, @Nullable Object payload) {
         if (!(payload instanceof AssetBrowser.DraggedAssets assets)) {
             return false;
         }
         boolean any = false;
         ESObject last = null;
         for (File file : assets.files()) {
-            ResourceLocation prefab = PrefabLoader.idFor(file);
-            if (prefab == null) {
+            if (!isPlaceable(file)) {
                 continue;
             }
             any = true;
-            ESObject placed = session.prefabs.instantiate(parent, prefab);
+            ResourceLocation prefab = PrefabLoader.idFor(file);
+            ESObject placed = prefab != null
+                    ? session.prefabs.instantiate(parent, prefab)
+                    : session.prefabs.instantiateFx(parent, file);
             if (placed != null) {
                 last = placed;
             }

@@ -67,7 +67,6 @@ public final class AssetsTab {
         return locate;
     }
 
-    /** Opens the tab at {@code file}'s folder with the file selected. */
     public static void reveal(Editor editor, File file) {
         editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
         editor.resourceView.getAssetBrowser().revealFile(file);

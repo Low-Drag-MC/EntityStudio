@@ -675,6 +675,8 @@
   "es.hierarchy.history.instantiate_skeleton": "Place Skeleton",
   "es.hierarchy.skeleton_empty": "%s has no joints to build.",
   "es.hierarchy.history.instantiate_mesh": "Place Mesh",
+  "es.hierarchy.history.instantiate_fx": "Place FX",
+  "es.hierarchy.fx_no_id": "%s has no id to be played by. An effect's file goes under assets/<namespace>/fx/, and its name may only have lowercase letters, digits and _ - .",
   "es.hierarchy.static_batching_on": "Static Batching On (With Children)",
   "es.hierarchy.static_batching_off": "Static Batching Off (With Children)",
   "es.hierarchy.history.static_batching": "Set Static Batching",

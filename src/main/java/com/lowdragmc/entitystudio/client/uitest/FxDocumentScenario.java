@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
@@ -18,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -29,6 +33,8 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.gui.editor.FXDocuments;
 import com.lowdragmc.photon.gui.editor.FXEditor;
+import com.lowdragmc.photon.gui.editor.FXProject;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +47,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.ClientCommandHandler;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -68,6 +75,11 @@ public class FxDocumentScenario implements UIScenario {
     private static final String ES = "es.fx_documents.editor";
     private static final String FX_TAB = "es.fx_documents.fx_editor";
     private static final String FX_WINDOW = "es.fx_documents.fx_window";
+    private static final String ES_WINDOW = "es.fx_documents.window";
+    private static final String SAVED_PROJECT = "es.fx_documents.saved_project";
+    private static final String DROPPED = "es.fx_documents.dropped";
+    private static final String BESIDE = "es.fx_documents.beside";
+    private static final String MISSING_ROW = "es.fx_documents.missing_row";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -87,6 +99,12 @@ public class FxDocumentScenario implements UIScenario {
             SceneLoader.fileFor(SCENE).delete();
             reload();
         });
+        s.teardown("the project made of the mod's own out of the library", ctx -> {
+            File project = ctx.get(SAVED_PROJECT);
+            if (project != null) {
+                project.delete();
+            }
+        });
         s.teardown("out of the scene", ctx -> {
             var server = ctx.mc().getSingleplayerServer();
             if (server != null) {
@@ -105,6 +123,7 @@ public class FxDocumentScenario implements UIScenario {
                     ESObject root = new ESObject("FxDocuments");
                     root.addChild(player(LOOPED, true));
                     root.addChild(player(ONCE, false));
+                    addMissingPrefab(root);
                     return root;
                 },
                 LOOPED);
@@ -198,6 +217,32 @@ public class FxDocumentScenario implements UIScenario {
                                     && editor.runtime != null)
                     .frames(20);
             g.screenshot("es_fx_builtin");
+            g.step("edit it, and save", ctx -> {
+                anyEmitter(fxEditor(ctx)).config.setDuration(77);
+                fxEditor(ctx).saveProject(null, true);
+            });
+            g.frames(4);
+            EsUiTest.clickPoint(g, "where it is offered", EsUiTest.at(".__confirm-button__"));
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ it is a project now",
+                            ctx -> fxEditor(ctx).getCurrentProjectFile() != null
+                                    && fxEditor(ctx)
+                                            .getCurrentProjectFile()
+                                            .getName()
+                                            .endsWith(".fxproj")
+                                    && fxEditor(ctx).runtime != null)
+                    .step("with the edit, saved, and nothing written over the mod's own", ctx -> {
+                        FXEditor editor = fxEditor(ctx);
+                        ctx.put(SAVED_PROJECT, editor.getCurrentProjectFile());
+                        int duration = anyEmitter(editor).config.getDuration();
+                        ctx.check("the edit", duration == 77, 77, duration);
+                        ctx.check("saved", !editor.isCurrentProjectDirty(), "saved", "modified");
+                        File own = FXHelper.fileOf(ResourceLocation.parse(BUILTIN));
+                        ctx.check("the mod's own", !own.exists(), "not on disk", own);
+                        File exportsTo = ((FXProject) editor.getCurrentProject()).getExportFile();
+                        ctx.check("exports nowhere yet", exportsTo == null, null, exportsTo);
+                    });
             g.step("close it", ctx -> fxEditor(ctx).exit());
             g.step("name the first again", ctx -> {
                 window(ctx).showEditor(ctx.get(ES));
@@ -216,8 +261,125 @@ public class FxDocumentScenario implements UIScenario {
             g.step("name the first again", ctx -> player(ctx, LOOPED).setFx(id(FX)));
         });
 
+        s.group("effects dropped on the Hierarchy", FxDocumentScenario::droppedOnTheHierarchy);
         s.group("a scene previewed in the world, the effect's tab in front", FxDocumentScenario::overAScene);
         s.group("the same with the editors in two windows", FxDocumentScenario::overASceneFromAnotherWindow);
+        s.group("this editor closed, the effect's tab left", FxDocumentScenario::closedBesideAnEffect);
+    }
+
+    private static void droppedOnTheHierarchy(ScenarioBuilder g) {
+        g.step(
+                "a drag of the other .fx",
+                ctx -> EsUiTest.armFileDrag(ctx, file(OTHER_FX).toFile(), "fx"));
+        g.drag(EsUiTest.DRAG_SOURCE, "#es_hier_" + ONCE);
+        g.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ an object named after it, under the row, plays it",
+                        ctx -> object(ctx, OTHER_FX) != null && duration(ctx, OTHER_FX) == 50)
+                .step("it is under that row, selected, and shows its icon", ctx -> {
+                    ESObject placed = object(ctx, OTHER_FX);
+                    ctx.check("under the row", placed.parent() == object(ctx, ONCE), ONCE, placed.parent());
+                    var selected = EsUiTest.prefab(ctx).selection();
+                    ctx.check("selected", List.copyOf(selected).equals(List.of(placed)), placed, selected);
+                    ctx.put(DROPPED, instance(ctx, OTHER_FX));
+                });
+        g.screenshot("es_fx_in_hierarchy");
+        g.step("undo", ctx -> ctx.<ESEditor>get(ES).historyView.undo());
+        g.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ the object is gone and its effect with it",
+                        ctx -> object(ctx, OTHER_FX) == null
+                                && !ctx.<PhotonFxInstance>get(DROPPED).isAlive());
+        g.step("redo", ctx -> ctx.<ESEditor>get(ES).historyView.redo());
+        g.timeoutMs(5_000)
+                .waitUntil(
+                        "it is back and plays", ctx -> object(ctx, OTHER_FX) != null && duration(ctx, OTHER_FX) == 50)
+                .step("undo again", ctx -> ctx.<ESEditor>get(ES).historyView.undo());
+
+        g.step("two effects, a prefab and a file that is neither, dragged together", ctx -> {
+            ResourceLocation prefab = EsFixtures.writePrefab("uitest_fx_beside", new ESObject("Beside"));
+            ctx.put(BESIDE, prefab);
+            EsUiTest.armFilesDrag(
+                    ctx,
+                    List.of(
+                            file(FX).toFile(),
+                            file(FX).resolveSibling("es_uitest_document.txt").toFile(),
+                            PrefabLoader.fileFor(prefab),
+                            file(OTHER_FX).toFile()),
+                    "fx");
+        });
+        EsUiTest.drag(g, "onto the empty space", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> {
+            var view = EsUiTest.prefab(ctx).hierarchyView.scroller;
+            return new float[] {
+                view.getPositionX() + view.getSizeWidth() / 2f, view.getPositionY() + view.getSizeHeight() - 20f
+            };
+        });
+        g.step("⭐ all three under the root, nothing for the fourth", ctx -> {
+            ESObject root = ctx.<ESEditor>get(ES).prefabRoot();
+            var names = root.childObjects().stream().map(ESObject::name).toList();
+            List<String> dropped = List.of(FX, "Beside", OTHER_FX);
+            ctx.check(
+                    "after what was there, in the order dragged",
+                    names.size() == 6 && names.subList(3, 6).equals(dropped),
+                    dropped,
+                    names);
+            dropped.forEach(name -> ctx.<ESEditor>get(ES).historyView.undo());
+            ctx.check("one undo each", root.childObjects().size() == 3, 3, root.childObjects());
+            EsFixtures.deletePrefab(ctx, ctx.get(BESIDE));
+        });
+
+        g.step("a drag onto the prefab that is missing", ctx -> {
+            ESObject missing = missing(ctx);
+            ctx.require("it is there", missing != null);
+            ctx.put(MISSING_ROW, "#es_hier_" + missing.name().replaceAll("[^A-Za-z0-9_]", "_"));
+            EsUiTest.armFileDrag(ctx, file(OTHER_FX).toFile(), "fx");
+        });
+        EsUiTest.drag(
+                g, "drop it there", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> EsUiTest.at(ctx.<String>get(MISSING_ROW))
+                        .apply(ctx));
+        g.frames(4)
+                .check(
+                        "⭐ it takes nothing, and neither does the root",
+                        ctx -> object(ctx, OTHER_FX) == null
+                                && missing(ctx).childObjects().isEmpty());
+
+        g.step("a drag of an .fx no id can name, not in an fx folder", ctx -> {
+            File loose =
+                    file(FX).getParent().resolveSibling("es_uitest_loose.fx").toFile();
+            EsUiTest.armFileDrag(ctx, loose, "fx");
+        });
+        g.drag(EsUiTest.DRAG_SOURCE, "#es_hier_" + ONCE);
+        g.frames(4).step("⭐ nothing is placed, and the author is told", ctx -> {
+            ctx.check(
+                    "nothing placed",
+                    object(ctx, ONCE).childObjects().isEmpty(),
+                    0,
+                    object(ctx, ONCE).childObjects());
+            var dialogs = ctx.query().type(Dialog.class).list();
+            ctx.require("a notice", dialogs.size() == 1);
+            String told = EsUiTest.textOf(dialogs.getFirst().element());
+            ctx.check("it names the file", told.contains("es_uitest_loose.fx"), "es_uitest_loose.fx", told);
+        });
+        g.screenshot("es_fx_without_id");
+        g.step("close it", ctx -> ctx.query().type(Dialog.class).list().forEach(dialog -> ((Dialog) dialog.element())
+                .close()));
+    }
+
+    /** An occurrence of a prefab whose file is gone. */
+    private static void addMissingPrefab(ESObject root) {
+        ResourceLocation id = EsFixtures.writePrefab("uitest_fx_missing", new ESObject("Missing"));
+        PrefabUtility.instantiatePrefab(root, id, NestedPrefabEditing.library());
+        PrefabLoader.fileFor(id).delete();
+    }
+
+    @Nullable
+    private static ESObject missing(TestContext ctx) {
+        for (ESObject child : ctx.<ESEditor>get(ES).prefabRoot().childObjects()) {
+            if (child.prefabLink() != null && !child.prefabLink().instance().isPlaced()) {
+                return child;
+            }
+        }
+        return null;
     }
 
     private static void overASceneFromAnotherWindow(ScenarioBuilder g) {
@@ -244,14 +406,19 @@ public class FxDocumentScenario implements UIScenario {
         g.timeoutMs(40_000).waitUntil("the player is in its preview", ctx -> SimulationState.previewing()
                 .equals(Optional.of(SCENE)));
         g.waitMs(1_000).step("⭐ the effect is minimized with its edits, not closed", ctx -> {
-            EditorWindow fx = EditorWindow.open(FXEditor.WINDOW_ID, FXEditor::new);
-            ctx.check("the same window", fx == ctx.get(FX_WINDOW), "the same window", "a new one");
-            FXEditor editor = (FXEditor) fx.getCurrentEditor();
+            checkMinimizedWithItsEdits(ctx);
+            ctx.<EditorWindow>get(FX_WINDOW).hostAsScreen();
+        });
+        g.frames(6);
+        g.step("the game opens a screen over it", ctx -> ctx.mc().setScreen(new PauseScreen(true)));
+        g.waitMs(500).step("⭐ minimized again, the screen shown", ctx -> {
             ctx.check(
-                    "still edited",
-                    editor.runtime != null && editor.isCurrentProjectDirty(),
-                    "edited",
-                    editor.getCurrentProject());
+                    "the game's screen",
+                    ctx.mc().screen instanceof PauseScreen,
+                    "the pause menu",
+                    String.valueOf(ctx.mc().screen));
+            checkMinimizedWithItsEdits(ctx);
+            ctx.mc().setScreen(null);
             ctx.<ESEditor>get(ES).simulation.pickStage(SimulationStage.FLAT);
         });
         g.timeoutMs(40_000)
@@ -259,6 +426,53 @@ public class FxDocumentScenario implements UIScenario {
                         "out of the scene", ctx -> SimulationState.previewing().isEmpty() && ctx.mc().screen == null);
         g.step("this editor back in the game window", ctx -> window(ctx).dockIntoGameWindow());
         g.frames(10);
+    }
+
+    /** Takes it out of the minimized windows to look at it. */
+    private static void checkMinimizedWithItsEdits(TestContext ctx) {
+        EditorWindow fx = EditorWindow.open(FXEditor.WINDOW_ID, FXEditor::new);
+        ctx.check("the same window", fx == ctx.get(FX_WINDOW), "the same window", "a new one");
+        FXEditor editor = (FXEditor) fx.getCurrentEditor();
+        ctx.check(
+                "still edited",
+                editor.runtime != null && editor.isCurrentProjectDirty(),
+                "edited",
+                editor.getCurrentProject());
+    }
+
+    private static void closedBesideAnEffect(ScenarioBuilder g) {
+        g.step("close this editor's tab, and put the window away", ctx -> {
+            ESEditor es = ctx.get(ES);
+            EditorWindow window = es.getWindow();
+            ctx.put(ES_WINDOW, window);
+            // closing saves the layout, and the scenarios after this one open with it
+            EsUiTest.bringToFront(EsUiTest.prefab(ctx).hierarchyView);
+            EsUiTest.bringToFront(EsUiTest.prefab(ctx).sceneView);
+            es.closeCurrentProject(false, null);
+            es.exit();
+            ctx.check(
+                    "only the effect's tab is left",
+                    window.getEditors().size() == 1 && window.getCurrentEditor() instanceof FXEditor,
+                    "the FX editor",
+                    window.getEditors().keySet());
+            window.minimizeWindow();
+        });
+        g.frames(4).step("/es editor", ctx -> ClientCommandHandler.runCommand("es editor"));
+        g.timeoutMs(10_000)
+                .waitUntil("⭐ an editor is on screen", ctx -> ESEditor.current() != null)
+                .step("in the same window, the effect's tab kept", ctx -> {
+                    EditorWindow window = ctx.get(ES_WINDOW);
+                    ctx.check(
+                            "the same window",
+                            ESEditor.current().getWindow() == window,
+                            window,
+                            ESEditor.current().getWindow());
+                    ctx.check(
+                            "two tabs",
+                            window.getEditors().size() == 2,
+                            2,
+                            window.getEditors().size());
+                });
     }
 
     private static void overAScene(ScenarioBuilder g) {
@@ -315,6 +529,13 @@ public class FxDocumentScenario implements UIScenario {
                 .waitUntil(
                         "out of the scene",
                         ctx -> SimulationState.previewing().isEmpty() && ESEditor.current() == ctx.get(ES));
+    }
+
+    private static ParticleEmitter anyEmitter(FXEditor editor) {
+        return (ParticleEmitter) editor.runtime.objects.values().stream()
+                .filter(ParticleEmitter.class::isInstance)
+                .findFirst()
+                .orElseThrow();
     }
 
     private static ParticleEmitter emitter(int duration) {

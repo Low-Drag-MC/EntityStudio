@@ -663,6 +663,8 @@
   "es.hierarchy.history.instantiate_skeleton": "放置骨架",
   "es.hierarchy.skeleton_empty": "%s 没有可构建的骨骼。",
   "es.hierarchy.history.instantiate_mesh": "放置网格体",
+  "es.hierarchy.history.instantiate_fx": "放置特效",
+  "es.hierarchy.fx_no_id": "%s 没有能用来播放的 id。特效文件要放在 assets/<命名空间>/fx/ 下，文件名只能包含小写字母、数字和 _ - .",
   "es.hierarchy.static_batching_on": "静态合批：开（含子对象）",
   "es.hierarchy.static_batching_off": "静态合批：关（含子对象）",
   "es.hierarchy.history.static_batching": "设置静态合批",

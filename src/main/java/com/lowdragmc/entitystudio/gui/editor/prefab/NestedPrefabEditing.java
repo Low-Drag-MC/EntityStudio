@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
@@ -30,6 +31,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.photon.gui.editor.FXInstanceEditing;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -265,6 +267,31 @@ public final class NestedPrefabEditing {
                 EditAction.of(() -> attach(built, parent, index), () -> detach(built)));
         select(built);
         return built;
+    }
+
+    /** An effect dropped on the Hierarchy: one object, named after it, holding an FX Player of it. */
+    @Nullable
+    public ESObject instantiateFx(ESObject parent, File file) {
+        if (!inDocument(parent)) {
+            return null;
+        }
+        ResourceLocation fx = FXInstanceEditing.idOf(file);
+        if (fx == null) {
+            tell(
+                    "es.hierarchy.history.instantiate_fx",
+                    Component.translatable("es.hierarchy.fx_no_id", file.getName()));
+            return null;
+        }
+        PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
+        player.setFx(fx.toString());
+        ESObject placed = new ESObject(fx.getPath().substring(fx.getPath().lastIndexOf('/') + 1));
+        placed.addComponent(player);
+        int index = parent.childObjects().size();
+        push(
+                "es.hierarchy.history.instantiate_fx",
+                EditAction.of(() -> attach(placed, parent, index), () -> detach(placed)));
+        select(placed);
+        return placed;
     }
 
     // ---- duplicate, copy, paste ----
