@@ -37,6 +37,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.fx.FXData;
 import com.lowdragmc.photon.client.fx.FXHelper;
+import com.lowdragmc.photon.client.fx.timeline.Timeline;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.data.model.PhotonMesh;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
@@ -445,9 +446,13 @@ public class PoseCopyScenario implements UIScenario {
 
     /** An effect of these objects, written where the library finds it. */
     static void writeEffect(Path file, List<IFXObject> objects) {
+        writeEffect(file, objects, new Timeline());
+    }
+
+    static void writeEffect(Path file, List<IFXObject> objects, Timeline timeline) {
         var provider = Platform.getFrozenRegistry();
         CompoundTag root = new CompoundTag();
-        root.put("fxData", new FXData(new ArrayList<>(objects)).serializeNBT(provider));
+        root.put("fxData", new FXData(new ArrayList<>(objects), timeline).serializeNBT(provider));
         root.putInt("version", FXProject.VERSION);
         try {
             Files.createDirectories(file.getParent());

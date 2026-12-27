@@ -43,6 +43,9 @@ final class RecordingFx implements FxHandle {
     }
 
     @Override
+    public void setForcedDeath(boolean forced) {}
+
+    @Override
     public void setFirstPerson(FirstPersonEffect shown) {}
 
     @Override

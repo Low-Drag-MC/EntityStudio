@@ -273,6 +273,12 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         this.editorSeed = editorSeed;
     }
 
+    /** The body going closes the window, and what is let drain as it closes drains all the same. */
+    @Override
+    public boolean forcedDeath() {
+        return destroyAtEnd;
+    }
+
     public void setDestroyAtEnd(boolean destroyAtEnd) {
         this.destroyAtEnd = destroyAtEnd;
     }

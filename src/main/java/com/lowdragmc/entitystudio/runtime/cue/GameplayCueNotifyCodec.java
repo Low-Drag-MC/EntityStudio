@@ -103,6 +103,9 @@ public final class GameplayCueNotifyCodec {
         if (particle.attached()) {
             each.putBoolean("attached", true);
         }
+        if (particle.forcedDeath()) {
+            each.putBoolean("forcedDeath", true);
+        }
         putVector(each, "offset", particle.offset(), 0f);
         putVector(each, "rotation", particle.rotation(), 0f);
         putVector(each, "scale", particle.scale(), 1f);
@@ -119,6 +122,7 @@ public final class GameplayCueNotifyCodec {
                 byName(CueParticle.Placement.class, each.getString("placement"), CueParticle.Placement.HIT_OR_BODY),
                 each.getString("bone"),
                 each.getBoolean("attached"),
+                each.getBoolean("forcedDeath"),
                 vector(each, "offset", 0f),
                 vector(each, "rotation", 0f),
                 vector(each, "scale", 1f),

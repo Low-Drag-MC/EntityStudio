@@ -141,8 +141,8 @@ public final class ClientSoundPlayback implements SoundPlayback {
                 stop();
                 return;
             }
-            if (follow) {
-                place();
+            if (follow && body.tree() != null) {
+                place(); // a tree gone before its entity leaves the sound where it was
             }
             if (fadeLeft >= 0) {
                 if (fadeLeft == 0) {

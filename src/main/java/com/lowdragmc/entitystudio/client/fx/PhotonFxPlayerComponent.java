@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>It owns at most one {@link PhotonFxInstance} at a time and is that instance's
  * {@link PhotonFxSource.Component source} in the tree's {@link LivePhotonFx}, so a script's Get Component FX finds
- * it and the tree's end stops it. It plays where {@link FxSpawns#levelOf} says; a preview that bound no level
+ * it and the tree's end ends it ({@link #setForcedDeath}). It plays where {@link FxSpawns#levelOf} says; a preview that bound no level
  * ({@link LivePhotonFx#bindLevel}) shows nothing, and says so once.
  */
 public final class PhotonFxPlayerComponent extends ESComponent
@@ -60,6 +60,9 @@ public final class PhotonFxPlayerComponent extends ESComponent
     /** Follows the object after spawning, or stays where it spawned. */
     @Configurable(name = "es.fx_player.attached", tips = "es.fx_player.attached.tips")
     private boolean attached = true;
+
+    @Configurable(name = "es.fx.forced_death", tips = "es.fx.forced_death.tips")
+    private boolean forcedDeath;
 
     /** With no custom box (Niagara's Fixed Bounds) an effect cannot say how far it reaches, and its prop is never culled. */
     @Configurable(name = "es.bounds", tips = "es.fx_player.bounds.tips", subConfigurable = true)
@@ -170,6 +173,17 @@ public final class PhotonFxPlayerComponent extends ESComponent
         this.attached = attached;
     }
 
+    public boolean forcedDeath() {
+        return forcedDeath;
+    }
+
+    public void setForcedDeath(boolean forcedDeath) {
+        this.forcedDeath = forcedDeath;
+        if (instance != null) {
+            instance.setForcedDeath(forcedDeath);
+        }
+    }
+
     // ---- FxPlayer
 
     @Override
@@ -211,7 +225,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
         return instance;
     }
 
-    // ---- lifecycle: play with the component, stop with it
+    // ---- lifecycle: play with the component, stop with it — but end as the FX says when the whole body goes
 
     @Override
     public void onEnable() {
@@ -222,6 +236,12 @@ public final class PhotonFxPlayerComponent extends ESComponent
 
     @Override
     public void onDisable() {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        EndPlayReason ending = tree == null ? null : tree.endingFor();
+        if (instance != null && ending != null && ending != EndPlayReason.REPLACED) {
+            instance.bodyGone();
+            instance = null;
+        }
         stop(true);
     }
 
@@ -314,6 +334,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
         } else {
             played = instance.fx();
             seenFx = FXHelper.generation();
+            instance.setForcedDeath(forcedDeath);
             instance.setDrawDistances(bounds);
             instance.setPerspective(perspective, hostEntity());
             instance.setShownWhile(this::isDrawn);

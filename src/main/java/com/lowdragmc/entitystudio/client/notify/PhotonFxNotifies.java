@@ -34,7 +34,7 @@ final class PhotonFxNotifies {
      * delivery on nothing that belongs to a tree, a preview that bound no level, an id no {@code .fx} answers to.
      *
      * <p>The instance is registered with the body's {@link LivePhotonFx} under the notify's identity, so a script can
-     * find it again by the notify's name and a tree going away stops it.
+     * find it again by the notify's name and a tree going away ends it.
      *
      * <p>The level is the tree's ({@link FxSpawns#levelOf}) when the delivery has a tree, else the preview's
      * {@link PreviewPhotonFx} service: a clip player previewing without a body object under the notify still has
@@ -71,6 +71,7 @@ final class PhotonFxNotifies {
                 tree,
                 seed);
         if (instance != null) {
+            instance.setForcedDeath(notify.forcedDeath());
             // at the spawn, as Unreal's SetCustomTimeDilation is; a window pushes it again per dispatch
             instance.setPlayRate(rateFor(ctx, notify));
             // the pose of this moment: each client copies the body it draws, as the notify fires there

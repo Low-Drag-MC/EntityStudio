@@ -212,7 +212,10 @@ public class HitCueGameTest {
         helper.succeed();
     }
 
-    /** Whether an FX shows in first person is told to what plays, wherever it was put; shown, for one that does not say. */
+    /**
+     * Whether an FX shows in first person, and how it ends with its body, is told to what plays, wherever it was put;
+     * shown, and ending naturally, for one that does not say.
+     */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anFxIsToldWhetherItShowsInFirstPerson(GameTestHelper helper) {
@@ -228,7 +231,7 @@ public class HitCueGameTest {
                                 blow,
                                 blow.inFirstPerson(FirstPersonEffect.HIDE),
                                 state.inFirstPerson(FirstPersonEffect.HIDE),
-                                over.inFirstPerson(FirstPersonEffect.HIDE),
+                                over.inFirstPerson(FirstPersonEffect.HIDE).withForcedDeath(),
                                 over)));
         FxPlayback before = FxPlaybacks.current();
         Placed fx = new Placed();
@@ -251,6 +254,11 @@ public class HitCueGameTest {
                             FirstPersonEffect.HIDE,
                             FirstPersonEffect.WORLD),
                     fx.playing.stream().map(each -> each.firstPerson).toList());
+            assertEq(
+                    helper,
+                    "⭐ of its end too",
+                    List.of(false, false, false, true, false),
+                    fx.playing.stream().map(each -> each.forcedDeath).toList());
         } finally {
             FxPlaybacks.install(before);
             GameplayCueManager.unregister(tag);
@@ -561,6 +569,8 @@ public class HitCueGameTest {
         @Nullable
         FirstPersonEffect firstPerson;
 
+        boolean forcedDeath;
+
         @Override
         public boolean isAlive() {
             return alive;
@@ -576,6 +586,11 @@ public class HitCueGameTest {
 
         @Override
         public void setPlayRate(float rate) {}
+
+        @Override
+        public void setForcedDeath(boolean forced) {
+            forcedDeath = forced;
+        }
 
         @Override
         public void setFirstPerson(FirstPersonEffect shown) {

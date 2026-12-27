@@ -171,19 +171,7 @@ public final class ClientFxPlayback implements FxPlayback {
         Matrix4f place = new Matrix4f()
                 .translation((float) position.x, (float) position.y, (float) position.z)
                 .rotate(facing);
-        FxAnchor anchor = new FxAnchor() {
-            @Override
-            public boolean world(Matrix4f dest, float partialTicks) {
-                dest.set(place);
-                return true;
-            }
-
-            @Override
-            public boolean alive() {
-                return true;
-            }
-        };
-        return spawn(tree, fx, anchor, false, offset, rotationDegrees, scale, tag);
+        return spawn(tree, fx, new PlaceAnchor(place, 1f), false, offset, rotationDegrees, scale, tag);
     }
 
     @Override

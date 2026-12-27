@@ -367,6 +367,7 @@ final class ClientSequenceTracks {
                     section.attached(),
                     "");
             if (handle != null) {
+                handle.setForcedDeath(section.destroyAtEnd());
                 handle.setPlayRate(paused ? 0f : section.playRate());
             }
             return handle;
@@ -391,6 +392,7 @@ final class ClientSequenceTracks {
                     new PhotonFxSource.Script(""),
                     null);
             if (handle != null) {
+                handle.setForcedDeath(section.destroyAtEnd());
                 handle.setPlayRate(paused ? 0f : section.playRate());
             }
             return handle;

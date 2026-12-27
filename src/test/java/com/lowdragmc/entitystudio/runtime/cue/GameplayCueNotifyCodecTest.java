@@ -27,6 +27,7 @@ class GameplayCueNotifyCodecTest {
                 CueParticle.Placement.BODY,
                 "hand.R",
                 true,
+                true,
                 new Vector3f(0f, 0.5f, 0f),
                 new Vector3f(0f, 90f, 0f),
                 new Vector3f(2f),

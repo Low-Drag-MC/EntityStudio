@@ -109,7 +109,7 @@ class LivePhotonFxTest {
         Fake a = new Fake(swing());
         effects.register(a.handle);
         tree.destroy();
-        assertEquals(List.of(true), a.stops, "dropped at once: there is no body left to drain from");
+        assertEquals(List.of(false), a.stops, "told its body is gone, and let drain");
         assertNull(LivePhotonFx.existing(tree), "the registry went with the tree");
     }
 

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -15,14 +16,14 @@ import org.jetbrains.annotations.Nullable;
  * The effects alive on one prefab tree, by who started them.
  *
  * <p>The answer to "what is playing on this body": a notify's effect found again by its notify's name, a component's
- * by the component, everything stopped when the tree goes. Unreal gets this from the actor's component tree, where a
- * spawned particle component is an attached child; a Photon runtime is in no tree (its particles hold it inside the
- * particle engine), so this list stands in for that.
+ * by the component, each told when the tree goes. Unreal gets this from the actor's component tree, where a spawned
+ * particle component is an attached child; a Photon runtime is in no tree (its particles hold it inside the particle
+ * engine), so this list stands in for that.
  *
  * <p>The particle engine owns the particles and ticks them. A {@link PhotonFxInstance} is a handle and owns nothing.
  * This registry owns the handles of one tree: it drops a handle whose runtime has ended whenever it is next asked
- * anything, and stops every effect when the tree is destroyed ({@link PrefabInstance#onDestroyed}). Nothing here runs
- * per frame on its own account.
+ * anything, and all of them when the tree is destroyed ({@link PrefabInstance#onDestroyed}). Nothing here runs per
+ * frame on its own account.
  *
  * <p>Client only, one per tree, released only by {@link PrefabInstance#destroy()}. The map is plain, not weak,
  * because a weak one would release nothing: the value reaches the key ({@link PhotonFxInstance} →
@@ -80,8 +81,8 @@ public final class LivePhotonFx {
 
     /**
      * The registry of {@code tree}, made on first use — and, on that first use, the release: the
-     * tree's own end stops every effect registered here and forgets this registry. Nothing else
-     * removes an entry, so anything that only wants to look asks {@link #existing}.
+     * tree's own end tells every effect registered here ({@link PhotonFxInstance#bodyGone}) and forgets
+     * this registry. Nothing else removes an entry, so anything that only wants to look asks {@link #existing}.
      */
     public static LivePhotonFx of(PrefabInstance tree) {
         LivePhotonFx found = BY_TREE.get(tree);
@@ -90,7 +91,16 @@ public final class LivePhotonFx {
             BY_TREE.put(tree, found);
             LivePhotonFx registered = found;
             tree.afterDestroyed(() -> {
-                registered.stopAll(true);
+                // another of the same body starts its own in their place
+                boolean replaced = tree.endingFor() == EndPlayReason.REPLACED;
+                for (PhotonFxInstance instance : List.copyOf(registered.live)) {
+                    if (replaced) {
+                        instance.stop(true);
+                    } else {
+                        instance.bodyGone();
+                    }
+                }
+                registered.live.clear();
                 BY_TREE.remove(tree);
             });
         }

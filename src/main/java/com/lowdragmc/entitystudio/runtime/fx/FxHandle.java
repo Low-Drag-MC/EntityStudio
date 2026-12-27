@@ -48,6 +48,16 @@ public interface FxHandle {
     void setPlayRate(@ScriptPin(defaultValue = "1") float rate);
 
     /**
+     * How it ends once the body it was started on is gone. Until set it ends naturally: attached, it gives off nothing
+     * more and what is in the air plays out; not attached, it plays on where it is until it is over.
+     *
+     * @param forced drop it at once instead
+     * @implNote Photon's own {@code forcedDeath} of an effect on an entity.
+     */
+    @ScriptCallable(name = "setFXForcedDeath")
+    void setForcedDeath(boolean forced);
+
+    /**
      * Whether it shows to who looks out of the body it was started on, in first person; shown until set.
      *
      * @implNote Unreal's {@code SetOwnerNoSee}, keyed to the perspective a player switches rather than to who owns it.

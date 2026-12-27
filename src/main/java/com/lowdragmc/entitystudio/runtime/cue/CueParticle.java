@@ -21,6 +21,8 @@ import org.joml.Vector3f;
  * @param attached    whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned. Only
  *                    on the body: one played at a hit or a given place stays there, where Unreal's would attach to the
  *                    target at that point
+ * @param forcedDeath whether it is dropped at once when the body is gone, rather than let come to its end
+ *                    ({@link FxHandle#setForcedDeath})
  * @param offset      from where it spawns, in that place's own frame
  * @param rotation    Euler degrees, XYZ, on top of the place's
  * @param scale       how large
@@ -32,6 +34,7 @@ public record CueParticle(
         Placement placement,
         String bone,
         boolean attached,
+        boolean forcedDeath,
         Vector3f offset,
         Vector3f rotation,
         Vector3f scale,
@@ -72,6 +75,20 @@ public record CueParticle(
         condition = condition == null ? CueSpawnCondition.ALWAYS : condition;
     }
 
+    /** One that ends naturally once the body is gone. */
+    public CueParticle(
+            String fx,
+            Placement placement,
+            String bone,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotation,
+            Vector3f scale,
+            FirstPersonEffect firstPerson,
+            CueSpawnCondition condition) {
+        this(fx, placement, bone, attached, false, offset, rotation, scale, firstPerson, condition);
+    }
+
     /** One where the effect landed, or on the body. */
     public CueParticle(
             String fx,
@@ -101,6 +118,7 @@ public record CueParticle(
                 placement,
                 bone,
                 attached,
+                forcedDeath,
                 offset,
                 rotation,
                 scale,
@@ -110,7 +128,12 @@ public record CueParticle(
 
     /** The same, shown or not to who looks out of the body the cue is on. */
     public CueParticle inFirstPerson(FirstPersonEffect shown) {
-        return new CueParticle(fx, placement, bone, attached, offset, rotation, scale, shown, condition);
+        return new CueParticle(fx, placement, bone, attached, forcedDeath, offset, rotation, scale, shown, condition);
+    }
+
+    /** The same, dropped at once when the body is gone. */
+    public CueParticle withForcedDeath() {
+        return new CueParticle(fx, placement, bone, attached, true, offset, rotation, scale, firstPerson, condition);
     }
 
     /** A half-filled row — skipped. */
@@ -132,6 +155,7 @@ public record CueParticle(
         FxHandle made = spawn(playback, spawn, parameters.matchedTagName().name());
         if (made != null) {
             made.setFirstPerson(firstPerson);
+            made.setForcedDeath(forcedDeath);
         }
         return made;
     }

@@ -18,6 +18,9 @@ public interface PlaysPhotonFx extends PlacedNotify {
     /** Whether the FX follows its anchor after spawning. */
     boolean attached();
 
+    /** Whether the FX is dropped at once when its body is gone, rather than let come to its end ({@link FxHandle}). */
+    boolean forcedDeath();
+
     /**
      * How fast the FX plays: 1 normal, 0.5 half speed. Multiplied by the animation's own rate when
      * {@link #followsAnimationRate()} says so — see {@link PhotonFxNotifies#rateFor}.

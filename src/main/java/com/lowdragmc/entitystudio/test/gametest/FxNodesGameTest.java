@@ -293,6 +293,7 @@ public final class FxNodesGameTest {
         String driven = "";
         boolean alive = true;
         float rate = 1f;
+        boolean forcedDeath;
 
         @Override
         public boolean isAlive() {
@@ -313,6 +314,11 @@ public final class FxNodesGameTest {
         @Override
         public void setPlayRate(float rate) {
             this.rate = rate;
+        }
+
+        @Override
+        public void setForcedDeath(boolean forced) {
+            forcedDeath = forced;
         }
 
         @Override

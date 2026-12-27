@@ -54,6 +54,9 @@ public class GameplayCueDocument implements IConfigurable {
         @Configurable(name = "es.cue.attached", tips = "es.cue.attached.tips")
         public boolean attached;
 
+        @Configurable(name = "es.fx.forced_death", tips = "es.fx.forced_death.tips")
+        public boolean forcedDeath;
+
         @Configurable(name = "es.cue.offset", tips = "es.cue.offset.tips")
         public Vector3f offset = new Vector3f();
 
@@ -97,6 +100,7 @@ public class GameplayCueDocument implements IConfigurable {
             this.placement = particle.placement();
             this.bone = particle.bone();
             this.attached = particle.attached();
+            this.forcedDeath = particle.forcedDeath();
             this.offset = new Vector3f(particle.offset());
             this.rotation = new Vector3f(particle.rotation());
             this.scale = new Vector3f(particle.scale());
@@ -115,6 +119,7 @@ public class GameplayCueDocument implements IConfigurable {
                     placement,
                     bone,
                     attached,
+                    forcedDeath,
                     offset,
                     rotation,
                     scale,

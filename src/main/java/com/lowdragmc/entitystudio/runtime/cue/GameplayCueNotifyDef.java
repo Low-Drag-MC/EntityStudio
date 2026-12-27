@@ -135,7 +135,7 @@ public record GameplayCueNotifyDef(
 
         @Override
         public void end() {
-            running.stop(true);
+            running.stop(false);
             running = CueEffects.Running.NONE;
         }
     }

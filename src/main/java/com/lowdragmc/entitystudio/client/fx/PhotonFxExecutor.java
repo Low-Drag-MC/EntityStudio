@@ -6,11 +6,22 @@ import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.utils.virtuallevel.DummyWorld;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
+import com.lowdragmc.photon.client.fx.timeline.Timeline;
+import com.lowdragmc.photon.client.fx.timeline.TimelineSection;
+import com.lowdragmc.photon.client.gameobject.FXInstanceObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.light.FogVolumeObject;
+import com.lowdragmc.photon.client.gameobject.light.LightObject;
+import com.lowdragmc.photon.client.gameobject.particle.IParticle;
+import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Queue;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
@@ -45,7 +56,9 @@ import org.joml.Vector3fc;
  */
 public final class PhotonFxExecutor extends FXEffectExecutor {
 
-    private final FxAnchor anchor;
+    private FxAnchor anchor;
+    /** Whether {@link #bodyGone} let it play on. */
+    private boolean leftBehind;
     /**
      * How much of the anchor's movement the effect takes this frame: 1 follows it exactly, 0 leaves it where it is,
      * and between the two it sits proportionally between where it let go and where the anchor has reached.
@@ -116,6 +129,92 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     public FxAnchor anchor() {
         return anchor;
+    }
+
+    /**
+     * The body it was started for is gone, and it comes to its end: dropped at once when {@code forcedDeath}, else as
+     * Photon ends what is on an entity, giving off nothing more while what is in the air plays out. One that was not
+     * following the body plays on where it is, and is ended so only if it would go on for ever, as Photon ends what an
+     * emitter started ({@code ParticleEmitter.releaseSpawnedRuntimes}).
+     *
+     * <p>Always at once in an editor's preview, whose world is the body's, and while it is held still: nobody is left to
+     * let it go on.
+     */
+    void bodyGone() {
+        if (runtime == null) {
+            return;
+        }
+        if (forcedDeath || runtime.getRate() <= 0f || getLevel() instanceof DummyWorld) {
+            stop(true);
+            return;
+        }
+        if (follow > 0f) {
+            stop(false);
+        }
+        leftBehind = true;
+        anchor = new PlaceAnchor(anchorMatrix, anchor.size());
+        shownWhile = hiddenHere ? () -> false : null;
+        perspective = null;
+        tree = null;
+        body = null;
+    }
+
+    boolean isLeftBehind() {
+        return leftBehind;
+    }
+
+    /**
+     * Whether it is never over by itself: a timeline of it goes round, its own or that of an effect placed in it, or all
+     * of them are done and something of it loops, or never ages, all the same.
+     */
+    private boolean goesOnForEver() {
+        boolean moreToCome = !runtime.timelinePlayer.isFinished();
+        if (moreToCome && goesRound(runtime.fxData.timeline())) {
+            return true;
+        }
+        for (IFXObject object : runtime.objects.values()) {
+            if (object instanceof FXInstanceObject placed && placed.isTimelinePlaying()) {
+                if (goesRound(placed.getTimeline())) {
+                    return true;
+                }
+                moreToCome = true;
+            }
+        }
+        if (moreToCome) {
+            return false;
+        }
+        for (IFXObject object : runtime.objects.values()) {
+            if (object.isPlaying() && neverEnds(object)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean goesRound(Timeline timeline) {
+        for (TimelineSection section : timeline.sections()) {
+            if (section.repeat() == TimelineSection.FOREVER || section.then() == TimelineSection.Then.GOTO) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean neverEnds(IFXObject object) {
+        if (object instanceof ParticleEmitter emitter && emitter.hasEnded()) {
+            boolean cyclic = emitter.config.getLifetimeMode().cyclic();
+            for (Queue<IParticle> particles : emitter.getParticles().values()) {
+                for (IParticle particle : particles) {
+                    if (particle instanceof TileParticle tile && (cyclic || tile.getLifetime() <= 0f)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        return object instanceof IParticleEmitter emitter && emitter.isLooping()
+                || object instanceof LightObject light && light.config.isLooping()
+                || object instanceof FogVolumeObject fog && fog.config.isLooping();
     }
 
     public void setTree(@Nullable PrefabInstance tree) {
@@ -199,6 +298,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     public void start() {
         resetFinishedNotification();
         kept.clear();
+        leftBehind = false;
         runtime = fx.createRuntime();
         hiddenHere = false;
         float partialTicks = ClientFrames.partialTicks();
@@ -247,10 +347,14 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             return;
         }
         if (!anchor.alive()) {
-            // the body is gone: as Unreal's attached component goes with its actor
-            runtime.destroy(forcedDeath);
-            notifyFinished();
-        } else if (runtimeEnded()) {
+            bodyGone();
+        } else if (leftBehind && goesOnForEver()) {
+            stop(false);
+        }
+        if (runtimeEnded()) {
+            if (leftBehind) {
+                stop(false); // what its particles started ends with it
+            }
             notifyFinished();
         }
     }

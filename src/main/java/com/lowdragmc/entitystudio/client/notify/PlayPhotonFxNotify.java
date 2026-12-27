@@ -61,6 +61,9 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips")
     private boolean attached = true;
 
+    @Configurable(name = "es.fx.forced_death", tips = "es.fx.forced_death.tips")
+    private boolean forcedDeath;
+
     /** @see PhotonFxNotifies#rateFor */
     @Configurable(name = "es.notify.play_rate", tips = "es.notify.play_rate.tips")
     @ConfigNumber(range = {0, 10})
@@ -127,6 +130,15 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
 
     public void setAttached(boolean attached) {
         this.attached = attached;
+    }
+
+    @Override
+    public boolean forcedDeath() {
+        return forcedDeath;
+    }
+
+    public void setForcedDeath(boolean forcedDeath) {
+        this.forcedDeath = forcedDeath;
     }
 
     @Override

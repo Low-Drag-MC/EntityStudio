@@ -184,10 +184,28 @@ public final class PhotonFxInstance implements FxHandle {
         }
     }
 
-    /** Drops what is playing and emits the FX again from its start — the same anchor, offset and scale. */
+    @Override
+    public void setForcedDeath(boolean forced) {
+        if (executor != null) {
+            executor.setForcedDeath(forced);
+        }
+    }
+
+    void bodyGone() {
+        if (executor != null) {
+            executor.bodyGone();
+        } else {
+            stop(false);
+        }
+    }
+
+    /**
+     * Drops what is playing and emits the FX again from its start — the same anchor, offset and scale. Nothing once its
+     * body is gone.
+     */
     @Override
     public void restart() {
-        if (executor != null) {
+        if (executor != null && !executor.isLeftBehind()) {
             executor.stop(true);
             executor.start();
             // re-pushed: a re-emitted runtime is back at its authored speed, so a Timed Photon FX restarted

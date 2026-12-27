@@ -15,6 +15,8 @@ import org.joml.Vector3f;
  * <p>An interface in common code because the nodes must be: a script graph is one asset that runs on the server and
  * every client, so its nodes must load everywhere. The client's implementation is {@code ClientFxPlayback}, over
  * {@code LivePhotonFx}.
+ *
+ * <p>How an effect ends once its body is gone is the handle's ({@link FxHandle#setForcedDeath}).
  */
 public interface FxPlayback {
 
@@ -77,8 +79,8 @@ public interface FxPlayback {
             String tag);
 
     /**
-     * Plays {@code fx} at a place in the tree's world, for the tree — Unreal's {@code SpawnSystemAtLocation}: it stays
-     * there. {@code normal} turns the FX's up out of a surface; zero leaves it upright. Null as above.
+     * Plays {@code fx} at a place in the tree's world — Unreal's {@code SpawnSystemAtLocation}: it stays there.
+     * {@code normal} turns the FX's up out of a surface; zero leaves it upright. Null as above.
      */
     @Nullable
     FxHandle spawnAtLocation(
