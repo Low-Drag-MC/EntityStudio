@@ -82,6 +82,7 @@ public class PreviewParticlesScenario implements UIScenario {
             PoseCopyScenario.writeEffect(file(), List.of(particle()));
             reload();
         });
+        EsUiTest.untilFound(s, PoseCopyScenario.effectAsset(id()));
         EsUiTest.openEditorWithPrefab(
                 s,
                 "uitest_preview_particles",

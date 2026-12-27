@@ -88,7 +88,7 @@ import org.joml.Vector3f;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PoseCopyScenario implements UIScenario {
 
-    /** Written into the run's own library for the scenario, under {@code es}: a namespace the packs already have. */
+    /** Written into the run's own library for the scenario. */
     private static final String FX_ID = "es:es_uitest_pose_ghost";
 
     static final String GHOST = "Frozen pose";
@@ -122,6 +122,9 @@ public class PoseCopyScenario implements UIScenario {
         s.step("write a ghost effect: one emitter drawing a model, its particle unmoving at the origin", ctx -> {
             writeGhostEffect(ghostFile());
             FXHelper.invalidate(List.of(ResourceLocation.parse(FX_ID)));
+        });
+        EsUiTest.untilFound(s, effectAsset(FX_ID));
+        s.step("it is there, and what is in it", ctx -> {
             ctx.require("the effect loads", FxPickers.fxOf(FX_ID) != null);
             // by the name it was given, which a playing effect is searched by, and not by its type's
             ctx.require(
@@ -452,6 +455,11 @@ public class PoseCopyScenario implements UIScenario {
         } catch (IOException e) {
             throw new IllegalStateException("could not write " + file, e);
         }
+    }
+
+    /** The file of the effect {@code id}, as the game asks its packs for it. */
+    static ResourceLocation effectAsset(String id) {
+        return ResourceLocation.parse(id).withPath(path -> "fx/" + path + ".fx");
     }
 
     private static Path ghostFile() {

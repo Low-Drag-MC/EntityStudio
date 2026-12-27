@@ -60,6 +60,7 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -913,6 +914,30 @@ public final class EsUiTest {
                     .add(Vec3.directionFromRotation(0, player.getYRot()).scale(ahead));
             return sc.level().isPositionEntityTicking(player.blockPosition())
                     && sc.level().isPositionEntityTicking(BlockPos.containing(there));
+        });
+    }
+
+    /**
+     * Waits until the game finds {@code files}, which the scenario has written into the library.
+     *
+     * <p>⚠️ The game asks a pack only for the namespaces it had as the resources were loaded. In a run folder nothing was
+     * played in yet {@code ldlib2/assets/es} is made by the scenario itself, and nothing in it is found before a reload.
+     */
+    public static ScenarioBuilder untilFound(ScenarioBuilder s, ResourceLocation... files) {
+        List<CompletableFuture<Void>> reloads = new ArrayList<>();
+        return s.timeoutMs(120_000).step("the game finds the files", ctx -> {
+            Minecraft mc = ctx.mc();
+            boolean areFound = Arrays.stream(files)
+                    .allMatch(file -> mc.getResourceManager().getResource(file).isPresent());
+            if (reloads.isEmpty() && !areFound) {
+                ctx.log("not found, so all resources are loaded again");
+                reloads.add(mc.reloadResourcePacks());
+            }
+            if (!reloads.isEmpty() && (!reloads.getFirst().isDone() || mc.getOverlay() != null)) {
+                ctx.repeat("the resources to be loaded");
+                return;
+            }
+            ctx.require("found: " + Arrays.toString(files), areFound);
         });
     }
 

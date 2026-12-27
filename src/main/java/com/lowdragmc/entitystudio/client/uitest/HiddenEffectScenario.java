@@ -74,6 +74,7 @@ public class HiddenEffectScenario implements UIScenario {
             PoseCopyScenario.writeEffect(file(PARENT_FX), List.of(spawner));
             reload();
         });
+        EsUiTest.untilFound(s, PoseCopyScenario.effectAsset(id(PARENT_FX)), PoseCopyScenario.effectAsset(id(CHILD_FX)));
         EsUiTest.openEditorWithPrefab(
                 s,
                 "uitest_hidden_effect",

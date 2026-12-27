@@ -158,7 +158,14 @@ public class LeftOutTickScenario implements UIScenario {
                             LinearVelocityMove.push(new Vector3f(0f, 0f, speed), 1f, MoveMixMode.OVERRIDE_VELOCITY));
         });
         Vec3[] last = new Vec3[1];
+        long[] lastTick = new long[1];
         s.timeoutMs(10_000).waitUntilServer("gone five blocks on the server, and standing", sc -> {
+            // asked more than once in a tick, in which nothing moves
+            long tick = sc.level().getGameTime();
+            if (tick == lastTick[0]) {
+                return false;
+            }
+            lastTick[0] = tick;
             Vec3 at = serverBody(sc).position();
             boolean stands = at.equals(last[0]) && at.distanceTo(sc.get(FROM)) > 5;
             last[0] = at;
