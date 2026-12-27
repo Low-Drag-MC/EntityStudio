@@ -338,11 +338,27 @@ public final class MeshDrawing {
      */
     static int lightFor(PrefabRenderContext context, MeshRendererBase renderer, Mesh mesh, Matrix4f pose) {
         int light = context.packedLight();
-        LightSampling sampling = renderer.lightSampling();
+        return litPerVertex(context, renderer.lightSampling(), mesh.bounds(), pose, renderer)
+                ? light | LevelLightVolume.PER_VERTEX
+                : light;
+    }
+
+    /**
+     * Whether what fills {@code box} at {@code pose} is to be lit where each vertex is; if so its light has been asked
+     * for, for this frame.
+     *
+     * @param renderer the mesh renderer it is, for how far its bones and cloth take it past the box; null for anything
+     *                 else
+     */
+    static boolean litPerVertex(
+            PrefabRenderContext context,
+            LightSampling sampling,
+            float[] box,
+            Matrix4f pose,
+            @Nullable MeshRendererBase renderer) {
         if (sampling == LightSampling.POINT || context.cull() == null || intoScreen() || IrisCompat.isShadowPass()) {
-            return light;
+            return false;
         }
-        float[] box = mesh.bounds();
         Vector3f corner = LIGHT_CORNER;
         if (sampling == LightSampling.AUTO) {
             // its own sides at the pose's scale along each: the same however it is turned
@@ -350,7 +366,7 @@ public final class MeshDrawing {
             float longest = Math.max(
                     (box[3] - box[0]) * corner.x, Math.max((box[4] - box[1]) * corner.y, (box[5] - box[2]) * corner.z));
             if (!sampling.perVertex(longest)) {
-                return light;
+                return false;
             }
         }
         float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
@@ -371,8 +387,8 @@ public final class MeshDrawing {
         // the pose is camera-relative; and where the culling has it drawn besides, which follows a skinned mesh's bones
         // and its cloth past the mesh as authored
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        AABB seen = RenderBounds.seenBox(renderer);
-        boolean served = seen == null
+        AABB seen = renderer == null ? null : RenderBounds.seenBox(renderer);
+        return seen == null
                 ? LevelLightVolume.require(
                         Minecraft.getInstance().level,
                         camera.x + minX,
@@ -389,7 +405,6 @@ public final class MeshDrawing {
                         Math.max(camera.x + maxX, seen.maxX),
                         Math.max(camera.y + maxY, seen.maxY),
                         Math.max(camera.z + maxZ, seen.maxZ));
-        return served ? light | LevelLightVolume.PER_VERTEX : light;
     }
 
     private static final Vector3f LIGHT_CORNER = new Vector3f();

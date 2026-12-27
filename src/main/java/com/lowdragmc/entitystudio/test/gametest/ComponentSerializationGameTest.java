@@ -591,7 +591,7 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
-    /** The block renderer carries a whole state, not just which block it is. */
+    /** The block renderer carries a whole state, not just which block it is, and where it is lit. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void blockRendererCarriesTheWholeState(GameTestHelper helper) {
@@ -603,9 +603,12 @@ public final class ComponentSerializationGameTest {
         // round-trip a default-state test perfectly and lose every property an author set.
         var state = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
         renderer.setBlockState(state);
+        assertEq(helper, "lit by its size", LightSampling.AUTO, renderer.lightSampling());
+        renderer.setLightSampling(LightSampling.PER_VERTEX);
 
         var reloaded = (BlockRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "the state came back", state, reloaded.blockState());
+        assertEq(helper, "and where it is lit", LightSampling.PER_VERTEX, reloaded.lightSampling());
         assertEq(
                 helper,
                 "the property with it",

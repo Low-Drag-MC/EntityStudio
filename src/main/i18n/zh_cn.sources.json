@@ -1582,6 +1582,7 @@
   "es.renderer.cast_shadow.tips": "de7fadad9edd/70b80d3d94aa",
   "es.renderer.light_sampling": "b99991395b21/0577b0eb56c8",
   "es.renderer.light_sampling.tips": "297d9fe22d8d/e900b3d7cee6",
+  "es.block_renderer.light_sampling.tips": "0995a2485b3e/0a0d86386a63",
   "es.renderer.smooth_parameters": "ef4de522f911/c7c5497af889",
   "es.renderer.smooth_parameters.tips": "e607330b8d81/1464934b81fb",
   "es.renderer.hidden_in_first_person": "893a1b529f47/467dbb8fb7b4",

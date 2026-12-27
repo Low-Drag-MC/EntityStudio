@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,6 +32,10 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
     @Configurable(name = "es.renderer.block_state", tips = "es.renderer.block_state.tips")
     @ScriptProperty(getter = "blockState", setter = "setBlockState", category = "es_rendering")
     private BlockState blockState;
+
+    /** Where the block takes the level's light from: see {@link LightSampling}. */
+    @Configurable(name = "es.renderer.light_sampling", tips = "es.block_renderer.light_sampling.tips")
+    private LightSampling lightSampling = LightSampling.AUTO;
 
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
@@ -71,6 +76,16 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
     public void setBlockState(@Nullable BlockState blockState) {
         this.blockState = blockState;
         markStateDirty();
+    }
+
+    public LightSampling lightSampling() {
+        return lightSampling;
+    }
+
+    /** Sets where the block takes the level's light from. A change on this renderer only: not sent to the other side. */
+    @ConfigSetter(field = "lightSampling")
+    public void setLightSampling(@Nullable LightSampling sampling) {
+        lightSampling = sampling == null ? LightSampling.AUTO : sampling;
     }
 
     /** The state, by its id, while Replicates is on; 0 for none. */

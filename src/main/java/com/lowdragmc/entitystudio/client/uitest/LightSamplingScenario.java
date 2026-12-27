@@ -466,7 +466,7 @@ public class LightSamplingScenario implements UIScenario {
     }
 
     /** The mean luminance of a few pixels around where a point in the level is on the screen. */
-    private static double around(TestContext ctx, int[] frame, Vec3 point) {
+    static double around(TestContext ctx, int[] frame, Vec3 point) {
         Camera camera = ctx.mc().gameRenderer.getMainCamera();
         Vec3 to = point.subtract(camera.getPosition());
         double depth = dot(to, camera.getLookVector());

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
+import com.lowdragmc.entitystudio.runtime.prefab.LightSampling;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import java.util.LinkedHashSet;
@@ -225,8 +226,11 @@ public final class VanillaDrawing {
         return skullModels;
     }
 
+    private static final float[] BLOCK_BOX = {0f, 0f, 0f, 1f, 1f, 1f};
+
     /** Draws one block state at {@code matrix}, centred on the object's origin. */
-    public static void drawBlock(PrefabRenderContext context, @Nullable BlockState state, Matrix4f matrix) {
+    public static void drawBlock(
+            PrefabRenderContext context, @Nullable BlockState state, Matrix4f matrix, LightSampling sampling) {
         if (state == null || state.isAir()) {
             return;
         }
@@ -234,6 +238,8 @@ public final class VanillaDrawing {
         poseStack.pushPose();
         poseStack.mulPose(matrix);
         poseStack.translate(-0.5f, -0.5f, -0.5f);
+        boolean perVertex = MeshDrawing.litPerVertex(
+                context, sampling, BLOCK_BOX, poseStack.last().pose(), null);
         StudioProfiler.beginSubmit();
         // the seven-argument form (NeoForge deprecates the short one). No model data — a state standing on its own
         // has no neighbours to ask — and a null render type, which picks the ENTITY variant of what the model declares
@@ -242,8 +248,12 @@ public final class VanillaDrawing {
                 .renderSingleBlock(
                         state,
                         poseStack,
-                        context.bufferSource(),
-                        context.packedLight(),
+                        perVertex
+                                ? type ->
+                                        new SampledLight(context.bufferSource().getBuffer(type), context.packedLight())
+                                : context.bufferSource(),
+                        // the glow a model is baked with comes back in it, for the light to be added to
+                        perVertex ? 0 : context.packedLight(),
                         OverlayTexture.NO_OVERLAY,
                         ModelData.EMPTY,
                         null);

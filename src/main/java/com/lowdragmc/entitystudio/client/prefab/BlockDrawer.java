@@ -16,7 +16,7 @@ public final class BlockDrawer implements IComponentDrawer<BlockRendererComponen
         var owner = component.owner();
         if (owner != null) {
             VanillaDrawing.drawBlock(
-                    context, component.blockState(), owner.transform().localToWorld());
+                    context, component.blockState(), owner.transform().localToWorld(), component.lightSampling());
         }
     }
 
