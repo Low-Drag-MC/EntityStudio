@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render;
 import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.Objects;
+import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -13,12 +14,21 @@ import org.jetbrains.annotations.Nullable;
  */
 public record DrawFog(float start, float end) {
 
+    /** Hides nothing, however far away. */
+    static final DrawFog NONE = new DrawFog(Float.MAX_VALUE, Float.MAX_VALUE);
+
     @Nullable
     private static DrawFog now;
 
     private static float levelStart;
     private static float levelEnd;
     private static FogShape levelShape = FogShape.SPHERE;
+
+    /** How much it leaves to be seen of what is {@code away} from the eye, as vanilla's shaders reckon it. */
+    float leaves(float away) {
+        float into = Mth.clamp((away - start) / (end - start), 0f, 1f);
+        return 1f - into * into * (3f - 2f * into);
+    }
 
     /** What is being drawn through, or null for the level's own. */
     @Nullable

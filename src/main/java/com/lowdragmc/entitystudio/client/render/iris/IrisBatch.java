@@ -514,6 +514,11 @@ public final class IrisBatch {
     /** The level's batch, from {@code AFTER_ENTITIES}, after the frame's skinning has run. */
     public static void flushLevel() {
         levelOpen = false;
+        flushQueued();
+    }
+
+    /** What the level's batch holds so far, with more to come: what is drawn next is told apart from it by its depth. */
+    public static void flushQueued() {
         flush(LEVEL);
     }
 
@@ -566,7 +571,7 @@ public final class IrisBatch {
             if (pass == LEVEL) {
                 for (Subject waiting : WAITING.order) {
                     Subject posed = LEVEL.subjects.get(waiting.owner);
-                    waiting.posed = posed != null && posed.posedAs(waiting);
+                    waiting.posed |= posed != null && posed.posedAs(waiting);
                 }
             }
         } finally {

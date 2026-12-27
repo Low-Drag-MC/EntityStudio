@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.photon.client.compat.iris.PackScene;
@@ -260,6 +261,9 @@ public final class LatePass {
 
     private static boolean flushing;
     private static Lift lift = Lift.NONE;
+
+    /** The alpha what is being drawn is multiplied by ({@link #leftByFog}). */
+    private static float faded = 1f;
     /** The projection to put back once nothing over the pack's is drawn any more, or null. */
     @Nullable
     private static Matrix4f unlifted;
@@ -293,6 +297,7 @@ public final class LatePass {
         REFRACTIONS.clear();
         refractionInDepth = false;
         LateUnderPack.forgetLevel();
+        FarUnderPack.forgetLevel();
         levelOpen = true;
     }
 
@@ -796,6 +801,7 @@ public final class LatePass {
                 }
                 drawPhase(queued, phase);
                 DrawFog.set(null);
+                fade(1f);
                 if (lift.any()) {
                     lift(Lift.NONE);
                 }
@@ -807,6 +813,7 @@ public final class LatePass {
             asideFramebuffer = 0;
             lift(Lift.NONE);
             DrawFog.set(null);
+            fade(1f);
             SceneTextures.clear();
             queued.clear();
         }
@@ -865,12 +872,15 @@ public final class LatePass {
                 lift(draw.lift());
                 aside(draw.aside());
             }
-            if (!Objects.equals(draw.fog(), DrawFog.now())) {
+            float left = leftByFog(draw);
+            DrawFog fog = left < 1f ? DrawFog.NONE : draw.fog();
+            if (left != faded || !Objects.equals(fog, DrawFog.now())) {
                 if (batched > 0) {
                     flushBatched();
                     batched = 0;
                 }
-                DrawFog.set(draw.fog());
+                DrawFog.set(fog);
+                fade(left);
             }
             last = draw;
             int counted = draw.material().isDepthOnly() ? 0 : 1;
@@ -925,6 +935,23 @@ public final class LatePass {
         }
     }
 
+    /**
+     * How much is left of something seen from afar over a pack's picture, 1 for all else: it goes out of sight by its
+     * alpha, a pack's sky being of another colour than the level's fog.
+     */
+    private static float leftByFog(QueuedDraw draw) {
+        return layer == null || draw.fog() == null || draw.material().blend() != BlendMode.TRANSLUCENT
+                ? 1f
+                : draw.fog().leaves((float) Math.sqrt(draw.depth()));
+    }
+
+    private static void fade(float left) {
+        if (left != faded) {
+            faded = left;
+            RenderSystem.setShaderColor(1f, 1f, 1f, left);
+        }
+    }
+
     private static void flushBatched() {
         InstanceBatcher.flush();
         batches += InstanceBatcher.drawnOrdersLastFlush().length;
@@ -951,6 +978,7 @@ public final class LatePass {
         SCENE_DEPTH.endFrame();
         ASIDE.endFrame();
         LateUnderPack.endFrame();
+        FarUnderPack.endFrame();
         Refraction.endFrame();
     }
 
@@ -958,6 +986,7 @@ public final class LatePass {
     static void reloadShaders() {
         IrisLateTarget.reloadShader();
         LateUnderPack.reloadShader();
+        FarUnderPack.reloadShaders();
         Refraction.reloadShader();
     }
 
@@ -985,6 +1014,7 @@ public final class LatePass {
         SCENE_DEPTH.release();
         ASIDE.release();
         LateUnderPack.release();
+        FarUnderPack.release();
         Refraction.release();
         draws = 0;
         drawsLastFrame = 0;

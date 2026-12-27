@@ -2,8 +2,11 @@ package com.lowdragmc.entitystudio.client.far;
 
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.DrawFog;
+import com.lowdragmc.entitystudio.client.render.FarUnderPack;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
 import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -15,9 +18,11 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OutlineBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.FogType;
@@ -33,7 +38,7 @@ import org.jetbrains.annotations.Nullable;
  * which ends where each is seen no longer.
  *
  * <p>Under water, in the Nether, blinded: a fog nearer than the render distance is what one sees through there, and
- * holds for these too.
+ * holds for these too. A shader pack fogs by itself, from the depth it finds: {@link FarUnderPack}.
  */
 public final class FarDrawing {
 
@@ -45,6 +50,9 @@ public final class FarDrawing {
 
     /** Behind one that cannot say how far it draws, an effect for one: still not cut off by the far plane. */
     private static final double UNKNOWN_REACH = 64;
+
+    /** Those seen about as far go out of sight together, this many blocks apart at most: each fog is a batch. */
+    private static final int RANGE_STEP = 16;
 
     /**
      * @param range    how far it is seen
@@ -67,6 +75,10 @@ public final class FarDrawing {
 
     @Nullable
     private static MultiBufferSource.BufferSource buffers;
+
+    /** Into {@link #buffers}, for one that glows. */
+    @Nullable
+    private static OutlineBufferSource outlined;
 
     private FarDrawing() {}
 
@@ -100,13 +112,17 @@ public final class FarDrawing {
     public static boolean takes(Entity entity, double camX, double camY, double camZ) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        if (!levelOpen || level == null || entity == minecraft.getCameraEntity()) {
+        // what carries the player is drawn by the level whatever is answered here
+        if (!levelOpen
+                || level == null
+                || entity == minecraft.getCameraEntity()
+                || (minecraft.player != null && entity.hasIndirectPassenger(minecraft.player))) {
             return false;
         }
         double away = Math.sqrt(entity.distanceToSqr(camX, camY, camZ));
         double reach = reachOf(entity);
         BlockPos at = entity.blockPosition();
-        if (away + reach < RenderSystem.getShaderFogStart()
+        if (away + reach < levelClear()
                 && (level.isOutsideBuildHeight(at.getY()) || minecraft.levelRenderer.isSectionCompiled(at))) {
             return false;
         }
@@ -119,18 +135,23 @@ public final class FarDrawing {
         return true;
     }
 
+    /** Up to how far away the level's own fog, or a pack's in its place, hides nothing. */
+    private static double levelClear() {
+        float start = RenderSystem.getShaderFogStart();
+        return IrisCompat.isUsingShaderPack()
+                ? Math.min(start, Minecraft.getInstance().gameRenderer.getRenderDistance() * FarUnderPack.CLEAR)
+                : start;
+    }
+
     /** As its components say, and no further than the player has bodies drawn (Entity Distance). */
     private static double rangeOf(Entity entity) {
         double range = FarVisibilityComponent.distanceOf(entity);
-        return range <= 0
-                ? 0
-                : range
-                        * Math.min(
-                                1.0,
-                                Minecraft.getInstance()
-                                        .options
-                                        .entityDistanceScaling()
-                                        .get());
+        if (range <= 0) {
+            return 0;
+        }
+        range *= Math.min(
+                1.0, Minecraft.getInstance().options.entityDistanceScaling().get());
+        return Math.max(Math.floor(range / RANGE_STEP) * RANGE_STEP, Math.min(range, RANGE_STEP));
     }
 
     private static double reachOf(Entity entity) {
@@ -161,8 +182,8 @@ public final class FarDrawing {
         }
         float levelStart = RenderSystem.getShaderFogStart(), levelEnd = RenderSystem.getShaderFogEnd();
         // under water by itself: on a short render distance its fog ends with that
-        boolean closedIn = event.getCamera().getFluidInCamera() != FogType.NONE
-                || levelEnd < Minecraft.getInstance().gameRenderer.getRenderDistance() - 1f;
+        float renderDistance = Minecraft.getInstance().gameRenderer.getRenderDistance();
+        boolean closedIn = event.getCamera().getFluidInCamera() != FogType.NONE || levelEnd < renderDistance - 1f;
         if (closedIn) {
             bodies.removeIf(body -> body.away - body.reach > levelEnd);
         }
@@ -170,22 +191,44 @@ public final class FarDrawing {
             return;
         }
         bodies.sort(Comparator.comparingDouble(Seen::range));
-        if (buffers == null) {
+        if (buffers == null || outlined == null) {
             buffers = MultiBufferSource.immediate(new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE));
+            outlined = new OutlineBufferSource(buffers);
         }
+        boolean packFogs = !closedIn && IrisCompat.drawsLevel();
+        // a pack's ends with the render distance, wherever the level's own was moved to
+        float clearTo = packFogs ? Math.min(levelEnd, renderDistance) : levelEnd;
+        float clearFrom = Math.min(levelStart, clearTo);
         try {
             for (int i = 0; i < bodies.size(); ) {
                 double range = bodies.get(i).range;
-                DrawFog.set(
-                        closedIn || levelEnd >= range
-                                ? null
-                                : new DrawFog(Math.max(levelStart, (float) range * CLEAR), (float) range));
+                DrawFog fog = closedIn || clearTo >= range
+                        ? null
+                        : new DrawFog(Math.max(clearFrom, (float) range * CLEAR), (float) range);
+                DrawFog.set(fog);
+                // those seen no further than the level is come first, and the pack has them as they are
+                boolean past = packFogs && fog != null;
+                boolean any = false;
                 for (; i < bodies.size() && bodies.get(i).range == range; i++) {
-                    draw(bodies.get(i), event, eye, buffers);
+                    if (!inView(bodies.get(i), event)) {
+                        continue;
+                    }
+                    if (past && !any) {
+                        IrisBatch.flushQueued();
+                        FarUnderPack.begin(event.getProjectionMatrix());
+                    }
+                    any = true;
+                    Entity entity = bodies.get(i).entity;
+                    draw(bodies.get(i), event, eye, glows(entity) ? outlined(entity, outlined) : buffers);
                 }
                 buffers.endBatch();
+                outlined.endOutlineBatch();
                 DeformScheduler.runQueuedWork();
                 InstanceBatcher.flush();
+                if (past && any) {
+                    IrisBatch.flushQueued();
+                    FarUnderPack.drawn(fog);
+                }
             }
         } finally {
             drawingCopy = false;
@@ -194,20 +237,35 @@ public final class FarDrawing {
         }
     }
 
-    private static void draw(Seen body, RenderLevelStageEvent event, Vec3 eye, MultiBufferSource into) {
-        Entity entity = body.entity;
+    /** Asked right before it is drawn, which goes by what this measured. */
+    private static boolean inView(Seen body, RenderLevelStageEvent event) {
         if (body.reach > 0) {
-            Vec3 at = entity.position();
+            Vec3 at = body.entity.position();
             float radius = ESViewMetrics.screenRadiusSquaredAt(at.x, at.y, at.z, (float) body.reach);
             float pixels =
                     SMALLEST_PIXELS / 2 / Minecraft.getInstance().getWindow().getHeight();
             if (radius > 0f && radius < pixels * pixels) {
-                return;
+                return false;
             }
         }
-        if (!RenderBounds.inViewFromAfar(entity, event.getFrustum())) {
-            return;
-        }
+        return RenderBounds.inViewFromAfar(body.entity, event.getFrustum());
+    }
+
+    private static boolean glows(Entity entity) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.levelRenderer.shouldShowEntityOutlines() && minecraft.shouldEntityAppearGlowing(entity);
+    }
+
+    /** As the level's entity pass has one glow. */
+    private static MultiBufferSource outlined(Entity entity, OutlineBufferSource into) {
+        int colour = entity.getTeamColor();
+        into.setColor(FastColor.ARGB32.red(colour), FastColor.ARGB32.green(colour), FastColor.ARGB32.blue(colour), 255);
+        Minecraft.getInstance().levelRenderer.requestOutlineEffect();
+        return into;
+    }
+
+    private static void draw(Seen body, RenderLevelStageEvent event, Vec3 eye, MultiBufferSource into) {
+        Entity entity = body.entity;
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         float partialTick = event.getPartialTick()
                 .getGameTimeDeltaPartialTick(!entity.level().tickRateManager().isEntityFrozen(entity));

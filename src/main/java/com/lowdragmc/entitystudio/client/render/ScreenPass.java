@@ -96,6 +96,17 @@ public final class ScreenPass {
         }
     }
 
+    /** Draws the depth {@code shader} gives each pixel alone, whatever is there, from the lower left corner on. */
+    static void drawDepth(ShaderInstance shader, int framebuffer, int width, int height) {
+        draw(shader, framebuffer, 0, 0, width, height, () -> {
+            GlStateManager._colorMask(false, false, false, false);
+            GlStateManager._enableDepthTest();
+            GlStateManager._depthFunc(GL11.GL_ALWAYS);
+            GlStateManager._depthMask(true);
+        });
+        GlStateManager._depthFunc(GL11.GL_LEQUAL);
+    }
+
     /** Frees the shader, which is loaded again, from the resources as they are then, when it is next asked for. */
     public void release() {
         if (shader != null) {

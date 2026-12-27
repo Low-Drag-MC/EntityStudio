@@ -4,6 +4,7 @@
   "package": "com.lowdragmc.entitystudio.client.render.iris.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "IrisRenderingPipelineMixin",
     "ShadowRendererMixin"
   ],
   "injectors": {

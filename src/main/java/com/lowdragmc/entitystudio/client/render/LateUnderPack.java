@@ -156,13 +156,7 @@ final class LateUnderPack {
             shader.setSampler("Now", now);
             shader.setSampler("Laid", LAID.texture());
             shader.setSampler("Before", beforeLaid);
-            ScreenPass.draw(shader, layer.framebuffer(), 0, 0, region.width(), region.height(), () -> {
-                GlStateManager._colorMask(false, false, false, false);
-                GlStateManager._enableDepthTest();
-                GlStateManager._depthFunc(GL11.GL_ALWAYS);
-                GlStateManager._depthMask(true);
-            });
-            GlStateManager._depthFunc(GL11.GL_LEQUAL);
+            ScreenPass.drawDepth(shader, layer.framebuffer(), region.width(), region.height());
         }
         beforeLaid = 0;
     }
