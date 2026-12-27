@@ -890,4 +890,76 @@ public final class RigidBodyComponentGameTest {
             helper.succeed();
         });
     }
+
+    /** Boxes at places no float has exactly, up to nine blocks out: what a turn makes of those differs in the last bits. */
+    private static ESObject raft() {
+        ESObject root = new ESObject("Raft");
+        for (int i = 0; i < 60; i++) {
+            ColliderComponent plank = box(0.3f + i * 0.00137f, i % 7 / 3f);
+            plank.offset().add((i % 10 - 5) * 1.7331f, 0f, (i / 10 - 3) * 2.1117f);
+            root.addComponent(plank);
+        }
+        root.addComponent(new RigidBodyComponent()).setSimulatePhysics(false);
+        return root;
+    }
+
+    /** One made large, a plank of it thirty blocks out: what a float loses there is more. */
+    private static ESObject largeRaft() {
+        ESObject root = new ESObject("Large");
+        for (int i = 0; i < 12; i++) {
+            ColliderComponent plank = box(0.3f + i * 0.00137f, i % 7 / 3f);
+            plank.offset().add(i * 0.2331f + 1.3f, 0f, 0.7117f);
+            root.addComponent(plank);
+        }
+        root.addComponent(new RigidBodyComponent()).setSimulatePhysics(false);
+        root.transform().localScale(8f, 8f, 8f);
+        return root;
+    }
+
+    /**
+     * Its shapes are made once and not again as it goes along and turns: each time they are, its clients are sent it
+     * anew and whoever stands on it is left behind for a moment.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_turning", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void turningItsShapesStayAsTheyWereMade(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        StudioEntity raft = carrying(helper, new BlockPos(3, 12, 3), RigidBodyComponentGameTest::raft);
+        StudioEntity large = carrying(helper, new BlockPos(3, 40, 3), RigidBodyComponentGameTest::largeRaft);
+        int[] made = new int[2];
+        helper.runAfterDelay(2, () -> {
+            made[0] = rigidBody(raft).currentBody().shapesRevision();
+            made[1] = rigidBody(large).currentBody().shapesRevision();
+        });
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (tick < 3 || tick > 150) {
+                return;
+            }
+            for (StudioEntity one : List.of(raft, large)) {
+                one.setPos(one.getX() + 0.0123, one.getY(), one.getZ() - 0.0071);
+                rigidBody(one)
+                        .owner()
+                        .transform()
+                        .localRotation(new Quaternionf().rotationYXZ(tick * 0.0331f, tick * 0.0017f, tick * 0.0009f));
+                assertTrue(
+                        helper,
+                        (one == raft ? "" : "the large one is ") + "made once, not again by tick " + tick,
+                        rigidBody(one).currentBody().shapesRevision() == made[one == raft ? 0 : 1]);
+            }
+        });
+        helper.runAfterDelay(155, () -> {
+            ColliderComponent plank = rigidBody(raft).owner().getComponent(ColliderComponent.class);
+            plank.offset().add(0.001f, 0f, 0f);
+        });
+        helper.runAfterDelay(158, () -> {
+            assertTrue(
+                    helper,
+                    "and again for a millimetre one of them was moved",
+                    rigidBody(raft).currentBody().shapesRevision() != made[0]);
+            helper.succeed();
+        });
+    }
 }

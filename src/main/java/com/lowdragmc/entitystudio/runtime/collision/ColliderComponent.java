@@ -2445,10 +2445,15 @@ public class ColliderComponent extends ESComponent {
      * body asks this of a collider before the collider's own tick has placed it.
      */
     public EsShape worldShape(EsShape dest) {
+        resolveHull();
+        return shape.scaled(worldScale(new Vector3f()), dest);
+    }
+
+    /** Looks up the mesh a hull is made of, once it is there; nothing for any other shape. */
+    public void resolveHull() {
         if (shape.hullOfMesh()) {
             resolveMesh();
         }
-        return shape.scaled(worldScale(new Vector3f()), dest);
     }
 
     /**

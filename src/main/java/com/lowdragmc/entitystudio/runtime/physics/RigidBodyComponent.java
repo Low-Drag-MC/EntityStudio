@@ -187,7 +187,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @Nullable
     private transient Body body;
     /** What the colliders under it were when its shapes were made */
-    private transient long builtFrom;
+    private transient Recipe builtFrom = new Recipe();
+    /** What they are now, asked each tick */
+    private transient Recipe wanted = new Recipe();
     /** The locks its body was last given, as {@link #locks} reads them */
     private transient int lockedWith;
     /** The static body its lock joint holds it to; null with none */
@@ -664,7 +666,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
         body = null;
         scene = null;
-        builtFrom = 0;
+        builtFrom.forget();
         heldBy = null;
         placedHost.set(Double.NaN);
     }
@@ -674,13 +676,13 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /** Its body, made or made again from what the colliders under it are; false with none. */
     private boolean ensureBody(Level level) {
         List<ColliderComponent> colliders = colliders();
-        long from = signature(colliders);
+        Recipe from = recipe(colliders);
         LevelPhysicsScene now = LevelPhysicsScene.of(level);
         if (now == null) {
             release();
             return false;
         }
-        if (body != null && body.isValid() && scene == now && from == builtFrom) {
+        if (body != null && body.isValid() && scene == now && from.isAs(builtFrom)) {
             // the Inspector writes the lock rows' axes straight into them, which no setter hears
             refreshLocks();
             return true;
@@ -727,6 +729,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             release();
             return false;
         }
+        wanted = builtFrom;
         builtFrom = from;
         BodyType was = body.type();
         // Box3D weighs only a moving body's shapes, and weighs them afresh whenever it turns moving: what they weigh
@@ -802,33 +805,92 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** What the shapes would be made from: change any of it and they are made again. */
-    private long signature(List<ColliderComponent> colliders) {
-        long hash = 17;
-        Matrix4f relative = new Matrix4f();
-        for (ColliderComponent collider : colliders) {
-            hash = hash * 31 + System.identityHashCode(collider);
-            hash = hash * 31 + collider.objectType().hashCode();
-            hash = hash * 31 + collider.responses().hashCode();
-            // by value: a shape has no hashCode of its own, and a fresh one's identity remade the body every tick
-            EsShape shape = collider.worldShape(new EsShape());
-            hash = hash * 31 + shape.kind.ordinal();
-            hash = hash * 31 + Math.round(shape.radius * 1.0e5f);
-            hash = hash * 31 + Math.round(shape.halfHeight * 1.0e5f);
-            hash = hash * 31 + Math.round(shape.halfExtents.x * 1.0e5f);
-            hash = hash * 31 + Math.round(shape.halfExtents.y * 1.0e5f);
-            hash = hash * 31 + Math.round(shape.halfExtents.z * 1.0e5f);
-            hash = hash * 31 + Arrays.hashCode(shape.hullPoints());
-            hash = hash * 31 + (collider.contributesToMass() ? 1 : 0);
-            hash = hash * 31 + collider.canCharacterStepUpOn().ordinal();
-            if (relativePlace(collider, relative)) {
-                // to a hundredth of a millimetre: a bone's float noise does not remake the body every tick
-                for (int i = 0; i < 16; i++) {
-                    hash = hash * 31 + Math.round(relative.get(i / 4, i % 4) * 1.0e5f);
+    /**
+     * What shapes are made from: change any of it and they are made again. The places are compared as numbers, not
+     * hashed: worked out through where the body is, they differ in their last bits as it goes about.
+     */
+    private static final class Recipe {
+        /** Nearer than this is the same, by the block the collider is from the body's middle; no less than at four. */
+        private static final float SAME = 1.25e-5f;
+        /** Of each collider: how it is stretched, and its place */
+        private static final int EACH = 3 + 16;
+
+        /** Hash of what is compared exactly */
+        private long kinds;
+
+        private float[] numbers = new float[0];
+        private int count = -1;
+
+        private boolean isAs(Recipe other) {
+            if (count < 0 || count != other.count || kinds != other.kinds) {
+                return false;
+            }
+            for (int from = 0; from < count * EACH; from += EACH) {
+                float largest = 4f;
+                for (int i = from; i < from + EACH; i++) {
+                    largest = Math.max(largest, Math.abs(numbers[i]));
+                }
+                for (int i = from; i < from + EACH; i++) {
+                    if (!(Math.abs(numbers[i] - other.numbers[i]) <= largest * SAME)) {
+                        return false;
+                    }
                 }
             }
+            return true;
         }
-        return hash;
+
+        /** Equal to nothing from now on, itself included. */
+        private void forget() {
+            count = -1;
+        }
+
+        private void begin(int colliders) {
+            kinds = 17;
+            count = 0;
+            if (numbers.length < colliders * EACH) {
+                numbers = new float[colliders * EACH];
+            }
+        }
+
+        private void kind(long value) {
+            kinds = kinds * 31 + value;
+        }
+    }
+
+    /** What the shapes would be made from now, in {@link #wanted}. */
+    private Recipe recipe(List<ColliderComponent> colliders) {
+        Recipe out = wanted;
+        out.begin(colliders.size());
+        Matrix4f relative = new Matrix4f();
+        Vector3f stretch = new Vector3f();
+        for (ColliderComponent collider : colliders) {
+            EsShape shape = collider.shape(); // as authored; its stretch is worked out anew each time, so it is below
+            collider.resolveHull();
+            out.kind(System.identityHashCode(collider));
+            out.kind(collider.objectType().hashCode());
+            out.kind(collider.responses().hashCode());
+            out.kind(shape.kind.ordinal());
+            out.kind(Float.floatToIntBits(shape.radius));
+            out.kind(Float.floatToIntBits(shape.halfHeight));
+            out.kind(Float.floatToIntBits(shape.halfExtents.x));
+            out.kind(Float.floatToIntBits(shape.halfExtents.y));
+            out.kind(Float.floatToIntBits(shape.halfExtents.z));
+            out.kind(Arrays.hashCode(shape.hullPoints()));
+            out.kind(collider.contributesToMass() ? 1 : 0);
+            out.kind(collider.canCharacterStepUpOn().ordinal());
+            boolean placed = relativePlace(collider, relative);
+            out.kind(placed ? 1 : 0);
+            // by how far it puts the furthest corner a shape has
+            collider.worldScale(stretch).mul((float) EsShape.MAX_SIZE);
+            int at = out.count++ * Recipe.EACH;
+            out.numbers[at++] = stretch.x;
+            out.numbers[at++] = stretch.y;
+            out.numbers[at++] = stretch.z;
+            for (int i = 0; i < 16; i++) {
+                out.numbers[at++] = placed ? relative.get(i / 4, i % 4) : 0f;
+            }
+        }
+        return out;
     }
 
     /** Where {@code collider} is in this body's frame — the body's place unscaled; false with nowhere to be. */
@@ -1046,7 +1108,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
         body = null;
         scene = null;
-        builtFrom = 0;
+        builtFrom.forget();
         // a body made afresh is nobody's: its mover's target, holding the one that went, takes the new one again
         heldBy = null;
         drivenAt.set(Double.NaN);
@@ -1652,7 +1714,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @ConfigSetter(field = "physicalMaterial")
     public void setPhysicalMaterial(AssetRef material) {
         physicalMaterial = material == null ? AssetRef.EMPTY : material;
-        builtFrom = 0;
+        builtFrom.forget();
     }
 
     /**
