@@ -24,6 +24,7 @@ import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
 import com.lowdragmc.photon.client.gameobject.emitter.data.model.DynamicMeshSource;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
 import com.lowdragmc.photon.client.gameobject.emitter.data.shape.MeshData;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
@@ -327,7 +328,8 @@ public final class PhotonFxInstance implements FxHandle {
     /**
      * Overrides one of {@code object}'s runtime slots — {@code path} is the same dotted key the FX
      * timeline's control track uses ({@code "physics.friction"}); the slots an object kind offers
-     * are its type's {@code runtimeBindings()}. False when there is no such object or slot.
+     * are its type's {@code runtimeBindings()}. False when there is no such object or slot, or it cannot hold the value;
+     * {@link #clear} takes an override off, not a null.
      */
     @Override
     public boolean set(String object, String path, Object value) {
@@ -335,7 +337,11 @@ public final class PhotonFxInstance implements FxHandle {
         if (binding == null) {
             return false;
         }
-        binding.slot(target(object)).setRaw(coerce(binding.type, value));
+        Object held = coerce(binding.type, value);
+        if (held == null) {
+            return false;
+        }
+        binding.slot(target(object)).setRaw(held);
         return true;
     }
 
@@ -356,8 +362,7 @@ public final class PhotonFxInstance implements FxHandle {
      *
      * <p>Photon's list, not a lookup of our own: building a {@code ConfigPropertyType} from the binding reads like the
      * obvious shortcut for {@code config.} paths, but it throws from its first apply on a colour slot. Nor through
-     * {@link #set}, which takes an already-typed value and only coerces numbers: a function slot handed a float would
-     * hold the wrong type and fail its first read.
+     * {@link #set}, which takes an already-typed value and only coerces a single number.
      */
     @Override
     public boolean drive(String object, String property, float[] values, int channels) {
@@ -416,10 +421,14 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /**
-     * A number arriving for a slot is given the slot's own numeric type: a script's float into an
-     * int slot would otherwise sit in the slot as a Float and fail the first read.
+     * A number arriving for a slot is given the slot's own type: a script's float into an int slot or into a function
+     * slot (a beam's {@code width}, a particle's {@code startSize}) would otherwise sit in the slot as a Float and fail
+     * the first read, which for a function slot is in the middle of a frame.
+     *
+     * @return what the slot holds then; null when it can hold no number, as a colour slot cannot
      */
-    private static Object coerce(ConfigValueType type, Object value) {
+    @Nullable
+    static Object coerce(ConfigValueType type, Object value) {
         if (!(value instanceof Number number)) {
             return value;
         }
@@ -427,6 +436,10 @@ public final class PhotonFxInstance implements FxHandle {
             case INT -> number.intValue();
             case FLOAT -> number.floatValue();
             case BOOL -> number.floatValue() != 0f;
+            case NUMBER_FUNCTION -> NumberFunction.constant(number);
+            case NUMBER_FUNCTION3 -> new NumberFunction3(number, number, number);
+            case COLOR -> null;
+            // a kind of slot newer than this
             default -> value;
         };
     }
