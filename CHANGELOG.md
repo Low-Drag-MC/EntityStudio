@@ -1,32 +1,56 @@
-## v21.0.0.4.alpha
-* Added convex hull and mesh colliders: a hull wraps its own points or a named mesh and can be part of a rigid body or a query, while a mesh collider is only there to be hit, like a concave mesh collider. A new Solid collider preset makes walls, floors and rocks
-* Added a Tools menu to the editor's top bar, with tools registered from Java by `EditorTools.register`, and a Collider Generator tool that gives each mesh of the selected objects, or of the whole prefab, its own collider: the cheapest sphere, capsule, box or convex hull that follows it closely enough, or the mesh itself, picked from a list and optionally made a rigid body
-* Added multi-select to the prefab editor: Ctrl and Shift in the Hierarchy and Ctrl+click in the viewport select several objects, which Delete, Duplicate, Copy, Paste and the transform gizmo act on together, the gizmo turning and scaling them about the last one selected, which the Inspector shows
-* Added a right-click menu to the prefab viewport, with the Hierarchy's actions, Hide in Editor, Frame Selected, Frame All and Reset Camera, and clicking the middle of the axis triad while looking along an axis turns to the opposite view
-* Added excluding with a leading `-` to the Hierarchy and runtime panel searches, and Ctrl+A to the Hierarchy, selecting every row shown
-* Added dragging a mesh into the Hierarchy, making an object with a Mesh Renderer and the mesh's imported materials
-* Added Custom Primitive Data: numbers each renderer gives the material parameters that read them, so renderers sharing a material can look different and still be drawn together. Shader graph variables and plain GLSL shaders (`MaterialParam#withCustomPrimitiveData`) can read them, renderers set their defaults in the Inspector, and scripts change them at runtime
-* Added mod asset folders: mods and resource packs can ship EntityStudio assets, looked up in the game folder first, then resource packs, then mod jars
-* Added riding prefab bodies: the player vanilla names as a body's controlling passenger steers its mover, a component implementing `Rideable` answers vanilla's riding questions (seats, who steers, where riders get off), the built-in player has a Ride animation layer, and script nodes tell who rides what
-* Added movers moving by their prefab's root rigid body, so a vehicle's body can be made of its prefab's colliders, and extension points for movers written in Java
-* Added the Audio component, a sound that plays where its object is and follows changes to its fields from scripts, animations and sequences while it plays
-* Added the built-in player's other hand on the bow string or the crossbow stock, following the view's pitch, and its hands on fishing rods and potions
-* Added a config screen to EntityStudio's entry in the mod list
-* Requires LDLib2 2.2.50 and Photon 2.2.12 or newer; bundles KilaGraph 21.1.0.19 and MineBox3D 21.1.0.5
-* Improved drawing many prefabs, editor viewports included: one instance upload a frame, sorted draws, draws shared across meshes and posing in one dispatch under shader packs, flat draw lists for trees that are not moving, and material and static bounds caches, each switchable in the client config
-* Improved culling: placed prefabs, editor viewports and shadow passes skip what is out of view, and placed prefabs now cast shadows
-* Improved memory use: idle render pools and per-frame buffers shrink, and draw lists and meshes no longer used are freed
-* Improved big prefabs with many colliders: solid colliders that are not moving are no longer walked and placed again every tick
-* Improved the editor's frame rate with big hierarchies, and resizing the resource panel
-* Fixed undo history in the prefab editor: component switches are recorded, edits that change nothing are not, undoing a reparent or a cancelled gizmo drag puts objects back exactly, undo finds components replaced since, the Inspector shows what undo brought back, and 100 steps are kept instead of 20
-* Fixed mesh thumbnails blanking editor panels
-* Fixed editor text vanishing under shader packs, `es:lit` emission not glowing under them, shadows on large faces under them, and two-sided faces lit wrong from behind
-* Fixed see-through materials still writing depth, and see-through World UIs hidden by bodies drawn after them
-* Fixed glTF imports taking linear colours as shown and metalness as 0, and colour-only materials importing as the missing texture
-* Fixed ragdolls falling through solid colliders that are not moving, and parts joined to a rigid body falling on clients before the body arrived
-* Fixed a mover loaded from a save starting again from rest, and movement mode pickers offering other movers' modes
-* Fixed a single-player world's server reading the player's keys, moving bodies nobody controlled with the player's input
-* Fixed players getting off a ride landing as if from a fall, swinging round, and waiting a second before stepping round
-* Fixed montage root motion carrying the mesh off its body for riders and bodies with no mover; such montages now play in place
-* Fixed Play on a scene turning Edit Mode off
-* Fixed the built-in player's walk, and its upper and lower body blending at the waist
+## v21.0.0.5.alpha
+* Added shader graph materials lit by the shader pack: a lit graph takes the sun, shadows and block light of the pack in use, see-through surfaces included, instead of being lit apart from it, and unlit graphs and emission show their own colours under every pack
+* Added refraction for shader graph materials, with and without a shader pack
+* Added Static Batching on Mesh Renderers, for parts that stay where they are within their prefab: thousands of them are drawn merged in a few draws. A switch in the client settings turns it off
+* Added Combine Meshes to model imports, merging a model's many small parts into fewer meshes, whole or by group, and a text or regular expression filter over the import's rows
+* Added buildable colliders: with Buildable ticked, blocks can be placed against a collider's faces, and torches, signs, ladders, rails, carpets, vines and fluids hold on them. Collider roofs also keep off the weather, and colliders give cover from vanilla explosions
+* Added colliders that block visibility to vanilla's line of sight, so mobs do not see through them
+* Added the Lock On component, a target lock for players: the view keeps the body framed, the player faces it, a marker sits on it or points to it from the edge of the screen, and a flick of the mouse switches bodies
+* Added the Damage Numbers component, showing damage, heals, critical hits, blocks and immunity where hits land
+* Added health, hunger, mana, stamina and poise bars made of LDLib2 UI elements, for HUDs and over bodies with the World Bars component. Client settings say when bars show over bodies, and can turn them on for every living body
+* Added the Hit Reaction component: flinches by the side a hit comes from, and montages for being staggered, knocked down or held in another state. The built-in player has one filled in, and a weapon can replace any of them
+* Added poise effects, bodies immune to crowd control, `es:disarm`, `es:wither`, `es:in_combat` with the `state.in_combat` tag, and `effect.critical` with a formula node that marks a hit with it
+* Added prefabs mounted by default on an entity type, with the `es:default_mounts` data map
+* Added the `es:attack_items` and `es:guard_items` item tags, vanilla melee as an attribute (`es:vanilla_melee`), and a mob's own blows counting as hits for abilities, effects and cues
+* Added built-in looks for burning, poisoned, stunned, healed, rooted, silenced, disarmed, cleansed and guard-broken bodies
+* Added effect shapes that follow a body: given off by its surface, going round it, or chaining it to the ground, and afterimages that copy its pose
+* Added to gameplay cues where on the body their effect plays, whether it shows in first person, tag requirements for each row, and playing at the point an attack hit. Cues and tags now also reach clients for bodies with no Ability System
+* Added lifecycle events in Java and script graphs for entities, mounts, prefabs and components, and events for riding, movers, physics bodies and sequences
+* Added double precision positions (`Vector3d` values and pins) for places far from the world origin
+* Added sequence tracks for material parameters and custom primitive data, and a colour picker for their keys
+* Added the Inertialization and Dead Blending nodes, fades for animation layers and more options for layered blends
+* Added root motion for bodies with no mover, along a player's view for dodges, and kept on imported clips when the model is imported again
+* Added blends between cameras on a body and while starting to steer a vehicle, and cameras stopping at model colliders
+* Added the Player Facing component: a player's body faces vanilla's way, toward its walk or toward the camera, and turns as fast as set
+* Added clients running the physics movers of other players' vehicles, so that they move without lag
+* Added ridden bodies staying in the world when their player leaves
+* Added Light Sampling to Mesh Renderers, lighting large meshes at each vertex instead of at one place
+* Added drawing see-through meshes from far to near, and Back Then Front for two-sided see-through materials
+* Added turning off the hotbar's mouse wheel to input contexts, and move windows to montages, during which a body cannot walk, jump or crouch
+* Added setting an actor's rotation, following the view as a switch, and aiming at the ground under a body
+* Added preloading for sequences, Java abilities and cues, and what slow frames were spent on to `/es spikes`
+* Changed ability tag and event listeners to return a `Subscription`, closed to stop listening
+* Changed the built-in bar UIs to the two default ones
+* Requires LDLib2 2.2.53 and Photon 2.2.15 or newer; bundles KilaGraph 21.1.0.21.a and MineBox3D 21.1.0.7
+* Improved the editor with scenes of thousands of parts: importing, listing, gizmo drags and the resource panel no longer stall
+* Improved the curve editor: showing one curve alone fits the range to it, and Alt and the wheel zoom about the cursor (thanks @Cupelt)
+* Improved path finding over model floors, and stutters from checking prefab files and scanning the disk for assets
+* Fixed a crash and a frozen simulation with C2ME, model floors missed by mobs' paths with Lithium, and bodies lost or hidden with EntityCulling
+* Fixed placed prefabs turning round by half a turn, front vectors pointing backwards, and control and base rotations not matching an object's
+* Fixed rotations losing their heading when looking straight up or down
+* Fixed anim dynamics chains drifting far from the world origin
+* Fixed health and hunger set by scripts being undone by the next tick, and a body dying twice within one hit
+* Fixed montages on watching clients missing their first notifies or firing all they had passed, montage pauses not reaching them, and notifies of clips played by an overlay layer
+* Fixed effects and cues left running after their body went, cues playing for damage that was refused, and effects brought by a blow being lost on bodies with no Ability System
+* Fixed sequences jumping ahead and back after a long frame, playing before their scene came in, and never catching up on slow clients
+* Fixed a player's own moves being lost while a sequence has the view, and names showing over bodies in a cutscene
+* Fixed calls and state lost while a body is loading, comes in during a long frame, or a weapon is put on or taken off
+* Fixed bodies turned with gravity falling through prefabs or being teleported into the ground, and crates pushed on walls creeping
+* Fixed glow maps painting black, imported meshes' textures warping and additive materials adding the fog's colour under some shader packs
+* Fixed normals under a non-uniform scale and tangents of mirrored poses
+* Fixed blend materials with cut-out textures showing their inside
+* Fixed importing glTF files with sparse shape keys
+* Fixed mobs turning in place on colliders, and two-sided meshes and moving surfaces in navigation
+* Fixed effects and lights still showing under a hidden object
+* Fixed a blank world after a far teleport, and the old world being kept after a server reconfigures the client
+* Fixed saving assets failing while the file is briefly being read, and every prefab entity being called Prefab Body
