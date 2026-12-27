@@ -214,14 +214,23 @@ public class MeshLevelsScenario implements UIScenario {
 
     /** Whether every subject of {@code row} is drawn as the mesh itself, or as its coarser level. */
     static boolean drawnAs(TestContext ctx, int[] bare, int[] now, String row, boolean itself) {
+        return drawnAs(ctx, bare, now, row, itself, 25, 12);
+    }
+
+    /**
+     * @param shown  of 255, how much darker a place is on average with a box there
+     * @param hidden and at most without one
+     */
+    static boolean drawnAs(
+            TestContext ctx, int[] bare, int[] now, String row, boolean itself, double shown, double hidden) {
         boolean all = true;
         for (int i = 0; i < SUBJECTS.length; i++) {
             double above = changed(ctx, bare, now, row, i, 1f, 0.27f);
             double middle = changed(ctx, bare, now, row, i, 0f, 0.13f);
             double below = changed(ctx, bare, now, row, i, -1f, 0.27f);
             boolean as = itself
-                    ? above > SHOWN && middle > SHOWN && below < HIDDEN
-                    : above < HIDDEN && middle < HIDDEN && below > SHOWN;
+                    ? above > shown && middle > shown && below < hidden
+                    : above < hidden && middle < hidden && below > shown;
             all &= as;
             ctx.log(String.format(
                     Locale.ROOT,
@@ -234,9 +243,6 @@ public class MeshLevelsScenario implements UIScenario {
         }
         return all;
     }
-
-    /** Of 255, how much darker a place is on average with a box there, and at most without one. */
-    private static final double SHOWN = 25, HIDDEN = 12;
 
     private static double changed(
             TestContext ctx, int[] bare, int[] now, String row, int subject, float up, float radius) {

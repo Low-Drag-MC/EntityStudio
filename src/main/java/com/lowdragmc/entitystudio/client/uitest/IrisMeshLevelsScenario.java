@@ -44,8 +44,9 @@ public class IrisMeshLevelsScenario implements UIScenario {
         MeshLevelsScenario.frames(s, 20);
         s.check("the near row the mesh itself, the far one its coarser level", ctx -> {
             int[] bare = EsUiTest.screenSnapshot(), rows = ctx.get(ROWS);
-            return MeshLevelsScenario.drawnAs(ctx, bare, rows, MeshLevelsScenario.NEAR, true)
-                    & MeshLevelsScenario.drawnAs(ctx, bare, rows, MeshLevelsScenario.FAR, false);
+            // its clouds drift between the two pictures even so
+            return MeshLevelsScenario.drawnAs(ctx, bare, rows, MeshLevelsScenario.NEAR, true, 60, 45)
+                    & MeshLevelsScenario.drawnAs(ctx, bare, rows, MeshLevelsScenario.FAR, false, 60, 45);
         });
     }
 }

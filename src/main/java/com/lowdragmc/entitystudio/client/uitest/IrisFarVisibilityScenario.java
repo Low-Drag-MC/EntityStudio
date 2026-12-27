@@ -73,7 +73,7 @@ public class IrisFarVisibilityScenario implements UIScenario {
     private static final String OPAQUE = "FarOpaque";
     private static final String BLENDS = "FarBlends";
     private static final String BLENDS_UNLIT = "FarBlendsUnlit";
-    private static final String NAME = "IrisFarRow";
+    static final String NAME = "IrisFarRow";
 
     /** Eight chunks: 128 blocks. */
     private static final int CHUNKS = 8;
@@ -83,10 +83,10 @@ public class IrisFarVisibilityScenario implements UIScenario {
     /** Where the wall and the glass stand: nearer than the render distance, further than a pack is told the body is. */
     private static final int COVER = 84;
 
-    private static final float SIZE = 16f;
+    static final float SIZE = 16f;
 
     /** The cubes, by where along the x axis they stand from the body. */
-    private enum Part {
+    enum Part {
         BLOCK(-36),
         MESH(-12),
         SEE_THROUGH(12),
@@ -188,7 +188,7 @@ public class IrisFarVisibilityScenario implements UIScenario {
         return true;
     }
 
-    private static void removeFromLibrary(TestContext ctx) {
+    static void removeFromLibrary(TestContext ctx) {
         EsFixtures.removeAsset(ctx, MeshResource.INSTANCE, CUBE);
         for (String material : new String[] {OPAQUE, BLENDS, BLENDS_UNLIT}) {
             EsFixtures.removeAsset(ctx, MaterialResource.INSTANCE, material);
@@ -284,17 +284,25 @@ public class IrisFarVisibilityScenario implements UIScenario {
             cover(sc, Part.BLOCK, Blocks.AIR);
         });
 
-        lookFrom(s, 505, pack + ", 505 blocks off");
-        s.screenshot(name + "_505");
+        standsOut(s, pack, name, 410, "on its way out of sight, some of it", 0.2, 0.8);
+        standsOut(s, pack, name, 505, "at the end of how far it is seen, hardly there", 0, 0.2);
+        lookFrom(s, 250, pack + ", back");
+    }
+
+    /** How much it stands out from the sky that far away, of how much it does where it is seen clearly. */
+    private static void standsOut(
+            ScenarioBuilder s, String pack, String name, int away, String what, double least, double most) {
+        String at = pack + ", " + away + " blocks off";
+        lookFrom(s, away, at);
+        s.screenshot(name + "_" + away);
         withAndWithout(
                 s,
-                pack + ", 505 blocks off",
-                () -> s.check("⭐ " + pack + ": at the end of how far it is seen, hardly there", ctx -> {
-                    double left = strength(ctx, 505) / Math.max(1, ctx.<Double>get(CLEAR));
-                    ctx.log(String.format(Locale.ROOT, "%s, 505 blocks off: %.2f of how it stood out", pack, left));
-                    return left < 0.35;
+                at,
+                () -> s.check("⭐ " + pack + ": " + what, ctx -> {
+                    double left = strength(ctx, away) / Math.max(1, ctx.<Double>get(CLEAR));
+                    ctx.log(String.format(Locale.ROOT, "%s: %.2f of how it stood out", at, left));
+                    return left >= least && left < most;
                 }));
-        lookFrom(s, 250, pack + ", back");
     }
 
     private static void lookFrom(ScenarioBuilder s, double away, String at) {
@@ -328,7 +336,7 @@ public class IrisFarVisibilityScenario implements UIScenario {
         return share(ctx, ctx.get(WITH), EsUiTest.screenSnapshot(), part, away);
     }
 
-    private static double share(TestContext ctx, int[] with, int[] without, Part part, double away) {
+    static double share(TestContext ctx, int[] with, int[] without, Part part, double away) {
         double side = side(ctx, away);
         return PackScenes.count(PackScenes.within(ctx, PackScenes.mask(with, without), centre(ctx, part), 9))
                 / (side * side);
@@ -356,14 +364,14 @@ public class IrisFarVisibilityScenario implements UIScenario {
     }
 
     /** How many pixels a cube is wide that far away: flying widens the view by a tenth. */
-    private static double side(TestContext ctx, double away) {
+    static double side(TestContext ctx, double away) {
         return SIZE
                 / away
                 / (2 * Math.tan(Math.toRadians(70 * 1.1 / 2)))
                 * ctx.mc().getMainRenderTarget().height;
     }
 
-    private static Vec3 centre(TestContext ctx, Part part) {
+    static Vec3 centre(TestContext ctx, Part part) {
         return FarVisibilityScenario.towerAt(FarVisibilityScenario.eye(ctx)).add(part.x, SIZE / 2, 0);
     }
 
@@ -380,7 +388,7 @@ public class IrisFarVisibilityScenario implements UIScenario {
     private static PrefabInstance body(TestContext ctx) {
         UUID id = ctx.get(BODY);
         var copy = FarCopies.of(id);
-        var body = copy != null ? copy : FarVisibilityScenario.real(id);
+        var body = copy != null ? copy : FarWatch.itself(id);
         return body == null ? null : ESEntityRuntime.instance(body, ESMount.BODY);
     }
 
@@ -403,9 +411,12 @@ public class IrisFarVisibilityScenario implements UIScenario {
 
     // ---- the body
 
-    private static ESObject row() {
+    static ESObject row() {
+        return row(FarVisibilityScenario.seen(NAME));
+    }
+
+    static ESObject row(ESObject root) {
         String cube = CharacterExample.writeAsset(MeshResource.INSTANCE, CUBE, EsFixtures.propCube());
-        ESObject root = FarVisibilityScenario.seen(NAME);
         ESObject block = object(Part.BLOCK);
         BlockRendererComponent look = new BlockRendererComponent();
         look.setBlockState(Blocks.GOLD_BLOCK.defaultBlockState());

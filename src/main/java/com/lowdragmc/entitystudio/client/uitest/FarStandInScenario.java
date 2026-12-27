@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -105,14 +106,15 @@ public class FarStandInScenario implements UIScenario {
         s.check("⭐ one that carries as far is", ctx -> isHeard(ctx, 20f));
 
         s.server("the level frozen", sc -> sc.server().tickRateManager().setFrozen(true));
-        s.settleMs(500).server("the prefabs read again", sc -> {
+        s.settleMs(500).step("what stands here built again", ctx -> ESLevelRuntime.reloadPrefabs(ctx.mc().level));
+        s.settleMs(500).check("⭐ still on its side", ctx -> isLaid(ctx));
+        s.server("the prefabs read again", sc -> {
             var source = sc.server().createCommandSourceStack();
             sc.server().getCommands().performPrefixedCommand(source, "es reload");
         });
         s.settleMs(500);
         FarVisibilityScenario.seenEachFrame(s, TOWER, "frozen, its prefab read again");
         FarVisibilityScenario.seenEachFrame(s, CRATE, "and the crate");
-        s.check("⭐ still on its side", ctx -> isLaid(ctx));
         s.server("moved four blocks up", sc -> server(sc, TOWER)
                 .setPos(server(sc, TOWER).position().add(0, 4, 0)));
         s.timeoutMs(3_000)
@@ -177,7 +179,7 @@ public class FarStandInScenario implements UIScenario {
 
     @Nullable
     private static Body physics(Entity body) {
-        ESEntityRuntime trees = FarVisibilityScenario.trees(body);
+        ESEntityRuntime trees = FarWatch.trees(body);
         return trees == null
                 ? null
                 : trees.findAllCached(RigidBodyComponent.class).getFirst().currentBody();
@@ -189,7 +191,7 @@ public class FarStandInScenario implements UIScenario {
 
     @Nullable
     private static ESEntityRuntime trees(TestContext ctx, ResourceLocation prefab) {
-        return FarVisibilityScenario.trees(FarCopies.of(id(ctx, prefab)));
+        return FarWatch.trees(FarCopies.of(id(ctx, prefab)));
     }
 
     private static UUID id(TestContext ctx, ResourceLocation prefab) {
