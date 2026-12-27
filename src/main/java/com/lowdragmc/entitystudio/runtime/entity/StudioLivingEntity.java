@@ -145,6 +145,11 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
         return super.hasExactlyOnePlayerPassenger() && body.savedWithPlayer();
     }
 
+    @Override
+    public boolean shouldRiderSit() {
+        return body.ridersSit();
+    }
+
     // ---- what a spawn says about it, as StudioEntity's ----
 
     /** Sent to no player — see {@link StudioEntity#setServerOnly}. */

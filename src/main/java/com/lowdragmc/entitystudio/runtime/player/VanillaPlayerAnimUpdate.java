@@ -684,6 +684,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             airTime = 0f;
             jumpTimer = 0f;
             landTimer = 0f;
+            if (!body.getVehicle().shouldRiderSit()) {
+                return BaseState.STAND;
+            }
             return rowing(body) ? BaseState.ROW : BaseState.RIDE;
         }
         if (body.isAutoSpinAttack()) {

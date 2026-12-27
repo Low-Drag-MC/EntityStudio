@@ -201,4 +201,9 @@ public final class StudioBody {
         Rideable rideable = Rideable.of(entity);
         return rideable == null || rideable.savedWithPlayer(entity);
     }
+
+    public boolean ridersSit() {
+        Rideable rideable = Rideable.of(entity);
+        return rideable == null || rideable.ridersSit(entity);
+    }
 }

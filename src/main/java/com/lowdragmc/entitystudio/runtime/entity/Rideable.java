@@ -84,6 +84,14 @@ public interface Rideable {
     }
 
     /**
+     * {@code Entity.shouldRiderSit}: whether its riders are drawn sitting. False for what is stood on: a platform, a
+     * raft, the footboard of a chariot.
+     */
+    default boolean ridersSit(Entity vehicle) {
+        return true;
+    }
+
+    /**
      * Whether the body is saved with the one player riding it, as vanilla saves a horse or a boat: taken out of the
      * level as they leave, and put back as they return. False for what belongs to its place and is only sat in (a
      * turret, a ferris wheel): saved with the level whoever rides it, and left standing there, empty, as they leave.

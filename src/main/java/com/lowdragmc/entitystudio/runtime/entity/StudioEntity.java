@@ -316,6 +316,11 @@ public class StudioEntity extends Entity implements StudioBodied {
         return super.hasExactlyOnePlayerPassenger() && body.savedWithPlayer();
     }
 
+    @Override
+    public boolean shouldRiderSit() {
+        return body.ridersSit();
+    }
+
     /** Nothing of its own: its mounts' saved state is an attachment ({@link MountStates}), as on any entity. */
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {}

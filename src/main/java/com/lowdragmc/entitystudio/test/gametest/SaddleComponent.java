@@ -32,6 +32,9 @@ public final class SaddleComponent extends ESComponent implements Rideable {
     /** Whether the body stays in the level as the one player riding it leaves ({@link Rideable#savedWithPlayer}). */
     public boolean stays;
 
+    /** Whether its riders stand ({@link Rideable#ridersSit}). */
+    public boolean standing;
+
     /** How often each notice came, for a test that it did. */
     public int added, removed, turned;
 
@@ -90,6 +93,11 @@ public final class SaddleComponent extends ESComponent implements Rideable {
     @Override
     public boolean savedWithPlayer(Entity vehicle) {
         return !stays;
+    }
+
+    @Override
+    public boolean ridersSit(Entity vehicle) {
+        return !standing;
     }
 
     @Nullable

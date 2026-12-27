@@ -22,7 +22,9 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.gui.editor.player.PlayerBlueprintAsset;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -1177,6 +1179,30 @@ public final class PlayerPrefabGameTest {
             assertEq(helper, "paddling, it rows", ROW, base(instance));
             player.stopRiding();
             boat.discard();
+        });
+        helper.succeed();
+    }
+
+    /** On what its riders stand on ({@code Rideable.ridersSit}), a platform, it stands as the vanilla player does. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRiderWhoStandsStands(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            SaddleComponent.register();
+            StudioEntity platform = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+            SaddleComponent saddle = MoverPrefabs.giveBody(platform, () -> {
+                        ESObject root = new ESObject("Platform");
+                        root.addComponent(new SaddleComponent());
+                        return root;
+                    })
+                    .root()
+                    .getComponent(SaddleComponent.class);
+            assertTrue(helper, "aboard", player.startRiding(platform, true));
+            assertEq(helper, "it sits", RIDE, base(instance));
+            saddle.standing = true;
+            assertEq(helper, "or stands", STAND, base(instance));
+            player.stopRiding();
+            platform.discard();
         });
         helper.succeed();
     }
