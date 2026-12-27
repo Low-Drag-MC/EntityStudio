@@ -116,6 +116,16 @@ runs {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
     }
 
+    // A client with Distant Horizons (doc 99 §2.4), and with Iris too when asked. A run and a directory of its own as
+    // clientIris, for the same reasons; the mod is downloaded for this run alone (the gated localRuntime entry below).
+    //
+    //   ./gradlew runClientDh -PesDh [-PesIris]
+    clientDh {
+        runType 'client'
+        workingDirectory project.file('runs/clientDh')
+        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+    }
+
     server {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         programArgument '--nogui'
@@ -238,7 +248,7 @@ runs.matching { it.name.startsWith('uiTestShard') || it.name.startsWith('mp') }.
 // Collects garbage while the game runs. The collector a JVM picks by itself stops it for 5 to 17 ms every few seconds, a
 // frame or two long: a hitch (doc 88 §17.2). Only the clients one plays in, and
 // the scenarios run in them; the shards and the multiplayer tests keep their small heaps and their collector.
-runs.matching { it.name in ['client', 'client2', 'clientIris'] }.configureEach {
+runs.matching { it.name in ['client', 'client2', 'clientIris', 'clientDh'] }.configureEach {
     jvmArguments '-XX:+UseZGC', '-XX:+ZGenerational'
 }
 
@@ -332,18 +342,27 @@ tasks.register('syncClientIrisAssets', Copy) {
     into project.file('runs/clientIris/ldlib2')
 }
 
-// The Iris client runs scenarios too. Shader-pack compatibility is a question about pictures, and
-// the scenario suite is how pictures get taken and compared here — driving it by hand would make
-// "does it still look right under BSL" a thing nobody re-checks.
+tasks.register('syncClientDhAssets', Copy) {
+    group = 'entitystudio'
+    description = 'Copies the dev client asset library and dev-assets into the Distant Horizons client.'
+    from project.file('runs/client/ldlib2')
+    from esDevLibrary
+    into project.file('runs/clientDh/ldlib2')
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+// The Iris client runs scenarios too, and so does Distant Horizons'. Compatibility with either is a
+// question about pictures, and the scenario suite is how pictures get taken and compared here —
+// driving it by hand would make "does it still look right under BSL" a thing nobody re-checks.
 //
 // Mirrored here rather than added to gradle/ldlib2-uitest.gradle, which is a vendored copy of
 // LDLib2's script: that file attaches to `it.name == 'client'` by name, and the less this project
 // edits inside it the easier it is to take an update.
 if (project.hasProperty('ldTest')) {
-    def irisOutDir = layout.buildDirectory.dir('ldlib2-uitest').get().asFile.absolutePath
-    runs.matching { it.name == 'clientIris' }.configureEach { run ->
+    def uitestOutDir = layout.buildDirectory.dir('ldlib2-uitest').get().asFile.absolutePath
+    runs.matching { it.name in ['clientIris', 'clientDh'] }.configureEach { run ->
         run.systemProperty 'ldlib2.uitest.run', project.property('ldTest')
-        run.systemProperty 'ldlib2.uitest.out', irisOutDir
+        run.systemProperty 'ldlib2.uitest.out', uitestOutDir
         run.systemProperty 'ldlib2.uitest.exclude', project.findProperty('ldTestExclude') ?: ''
         run.systemProperty 'ldlib2.uitest.guiScale', project.findProperty('ldTestGuiScale') ?: '2'
         run.systemProperty 'ldlib2.uitest.window', project.findProperty('ldTestWindow') ?: ''
@@ -371,6 +390,18 @@ tasks.matching { it.name == 'runClientIris' }.configureEach {
     }
 }
 
+tasks.matching { it.name == 'runClientDh' }.configureEach {
+    dependsOn 'syncClientDhAssets'
+    dependsOn 'ldlib2CleanUiTestReport'
+    finalizedBy 'verifyUiTest'
+    doFirst {
+        if (!project.hasProperty('esDh')) {
+            throw new GradleException("runClientDh without -PesDh would start a client with no Distant Horizons in it. "
+                    + "Run: ./gradlew runClientDh -PesDh")
+        }
+    }
+}
+
 // The other half of the same guard. Sodium in a UI test shard replaces the terrain renderer under
 // every pixel assertion in the suite, and a sweep that goes red for that reason costs an afternoon
 // before anyone suspects the build file.
@@ -379,6 +410,15 @@ tasks.matching { it.name in ['runClient', 'runClient2', 'runParTest', 'runMpTest
         if (project.hasProperty('esIris')) {
             throw new GradleException("-PesIris puts Sodium and Iris in every dev run. ${name} is "
                     + "not the Iris client — drop the flag, or use runClientIris.")
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith('run') && it.name != 'runClientDh' }.configureEach {
+    doFirst {
+        if (project.hasProperty('esDh')) {
+            throw new GradleException("-PesDh puts Distant Horizons in every dev run. ${name} is "
+                    + "not its client — drop the flag, or use runClientDh.")
         }
     }
 }
@@ -615,8 +655,12 @@ dependencies {
     }
 
     // Distant Horizons' public API, for bodies seen from afar to stand in its terrain (doc 99 §2.4): compiled against,
-    // by `client/render/dh` alone, and neither shipped nor in a development run.
+    // by `client/render/dh` and its uitest alone, and not shipped. The mod itself is in no run but the one asked for
+    // with -PesDh.
     compileOnly 'maven.modrinth:distanthorizonsapi:ZLWfEcCV' // 7.4.0, of 3.5.0
+    if (project.hasProperty('esDh')) {
+        localRuntime 'maven.modrinth:distanthorizons:tEprc6zx' // 3.5.0-1.21.1
+    }
 
     // JUnit 5 (src/test/java unit tests)
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'
