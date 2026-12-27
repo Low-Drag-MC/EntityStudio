@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
@@ -11,7 +12,6 @@ import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.project.ProjectType;
 import com.lowdragmc.lowdraglib2.editor.resource.Resources;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.io.File;
 import java.io.IOException;
 import java.util.Optional;
@@ -199,7 +199,7 @@ public class ESSceneProject implements IProject {
     private static final class SceneProjectType extends ProjectType {
 
         private SceneProjectType() {
-            super(IGuiTexture.EMPTY, "es_scene", SceneFile.EXTENSION, ESSceneProject::new);
+            super(ESIcons.SCENE, "es_scene", SceneFile.EXTENSION, ESSceneProject::new);
         }
 
         /** {@code <assets>/es/scenes}: where the loader looks, so where saving starts. */

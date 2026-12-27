@@ -3,7 +3,7 @@
 32x32 pixel art, drawn at the size the editor shows them: a type-strip or list icon is 16 GUI units, 32 screen
 pixels at GUI scale 2, and Minecraft samples GUI textures nearest — a larger icon loses whole rows and columns there,
 its one-pixel outlines flickering in and out. (The hand-drawn 48-pixel icons beside these — skeleton, blueprint,
-abp, animation_clip, blend_space, prefab — are left as they are.)
+abp, animation_clip, blend_space — are left as they are.)
 
 Every shape is built from clean pixel primitives, never from a rasterised polygon or ellipse: circles from a
 per-pixel distance test (symmetric, even steps), slopes only at 1:1, 1:2, 2:1 or 3:4, small organic shapes (heart,
@@ -53,6 +53,17 @@ WOOD_TOP = ((158, 118, 78, 255), (190, 152, 106, 255))
 WOOD_DARK = ((86, 58, 34, 255), (118, 82, 50, 255))
 CYAN = ((78, 137, 172, 255), (150, 198, 222, 255))
 PINK = ((178, 56, 128, 255), (226, 120, 184, 255))
+SKY = ((112, 176, 208, 255), (176, 222, 240, 255))
+SKY_LEFT = ((66, 122, 160, 255), (150, 198, 222, 255))
+SKY_RIGHT = ((44, 84, 118, 255), (108, 160, 190, 255))
+LEAF = ((92, 142, 74, 255), (132, 180, 108, 255))
+LEAF_LEFT = ((62, 100, 52, 255), (62, 100, 52, 255))
+LEAF_RIGHT = ((44, 74, 40, 255), (44, 74, 40, 255))
+GRASS = ((98, 152, 76, 255), (138, 190, 110, 255))
+# a slab's two sides, left then right
+GRASS_LIP = ((74, 118, 60, 255), (56, 92, 48, 255))
+DIRT = ((118, 82, 50, 255), (86, 58, 34, 255))
+DIRT_FLECK = ((146, 106, 68, 255), (66, 44, 26, 255))
 VOLUME = (110, 200, 104)
 VOLUME_EDGE = (176, 240, 160, 255)
 
@@ -296,6 +307,30 @@ def iso_box(x0, half, top, depth):
     return faces
 
 
+def block(img, x0, half, top, depth, colors, outline=True):
+    """An iso_box painted: its top's colours, its left side's, its right side's."""
+    faces = iso_box(x0, half, top, depth)
+    whole = set().union(*faces)
+    if outline:
+        put(img, grow(whole) - whole, INK)
+    for face, pair in zip(faces, colors):
+        fill(img, face, pair)
+
+
+def ground(img, x0, half, top, depth):
+    """A slab of ground: grass hanging unevenly over dirt."""
+    face, *sides = iso_box(x0, half, top, depth)
+    whole = face.union(*sides)
+    put(img, grow(whole) - whole, INK)
+    fill(img, face, GRASS)
+    for side, lip, dirt, fleck in zip(sides, GRASS_LIP, DIRT, DIRT_FLECK):
+        for x, y in side:
+            down = y - min(yy for xx, yy in side if xx == x)
+            hang = 3 if x // 2 % 3 == 0 else 2
+            speck = down > hang and (x * 5 + down * 3) % 11 == 0
+            put(img, {(x, y)}, lip if down < hang else fleck if speck else dirt)
+
+
 def volume(img, faces, inner_x):
     """A see-through box: its faces tinted, its edges drawn."""
     top, left, right = faces
@@ -309,6 +344,35 @@ def volume(img, faces, inner_x):
 
 
 # ------------------------------------------------------------------------------------------- the asset icons
+
+def prefab():
+    """Blocks put together into one object, the last one going into its place."""
+    img = canvas()
+    s = 5
+    back, right, left, front = (11, 10), (16, 12), (6, 12), (11, 15)
+    lower = [(x, y + s) for x, y in (back, right, left, front)]
+    blocks = lower + [back, right, left]
+    whole = set().union(*(face for x, y in blocks for face in iso_box(x, s, y, s)))
+    put(img, grow(whole) - whole, INK)
+    stone = (LIGHT, GRAY, STEEL)
+    # every other block a shade darker, which is all that parts them
+    worn = [(darken(face, 0.9), light) for face, light in stone]
+    for i, (x, y) in enumerate(blocks):
+        block(img, x, s, y, s, worn if i in (1, 2, 4) else stone, outline=False)
+    block(img, 11, s, 3, s, (SKY, SKY_LEFT, SKY_RIGHT))
+    return img
+
+
+def scene():
+    """A piece of ground with a tree and an object on it."""
+    img = canvas()
+    ground(img, 2, 14, 13, 4)
+    draw(img, Part(rect(11, 12, 13, 19), CORK))
+    put(img, rect(13, 12, 13, 19), WOOD_DARK[0])
+    block(img, 5, 7, 1, 7, (LEAF, LEAF_LEFT, LEAF_RIGHT))
+    block(img, 17, 6, 12, 6, (SKY, SKY_LEFT, SKY_RIGHT))
+    return img
+
 
 def source_model():
     img = canvas()
@@ -660,6 +724,8 @@ def shader_graph():
 
 
 ICONS = {
+    "prefab": prefab,
+    "scene": scene,
     "source_model": source_model,
     "ik_rig": ik_rig,
     "ik_retargeter": ik_retargeter,

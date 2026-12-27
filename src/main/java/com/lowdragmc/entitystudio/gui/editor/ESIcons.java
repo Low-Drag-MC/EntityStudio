@@ -13,8 +13,6 @@ public final class ESIcons {
     public static SpriteTexture BLEND_SPACE_BG = Icons.icon(EntityStudio.MODID, "blend_space_bg");
     public static SpriteTexture BLUEPRINT = Icons.icon(EntityStudio.MODID, "blueprint");
     public static SpriteTexture BLUEPRINT_BG = Icons.icon(EntityStudio.MODID, "blueprint_bg");
-    public static SpriteTexture PREFAB = Icons.icon(EntityStudio.MODID, "prefab");
-    public static SpriteTexture PREFAB_BG = Icons.icon(EntityStudio.MODID, "prefab_bg");
     public static SpriteTexture SKELETON = Icons.icon(EntityStudio.MODID, "skeleton");
     public static SpriteTexture SKELETON_BG = Icons.icon(EntityStudio.MODID, "skeleton_bg");
     public static SpriteTexture IK_RIG = Icons.icon(EntityStudio.MODID, "ik_rig");
@@ -23,6 +21,10 @@ public final class ESIcons {
     public static SpriteTexture IK_RETARGETER_BG = Icons.icon(EntityStudio.MODID, "ik_retargeter_bg");
 
     // asset types, each with the _BG a resource cell shows; drawn by tools/make_asset_icons.py
+    public static SpriteTexture PREFAB = Icons.icon(EntityStudio.MODID, "prefab");
+    public static SpriteTexture PREFAB_BG = Icons.icon(EntityStudio.MODID, "prefab_bg");
+    public static SpriteTexture SCENE = Icons.icon(EntityStudio.MODID, "scene");
+    public static SpriteTexture SCENE_BG = Icons.icon(EntityStudio.MODID, "scene_bg");
     public static SpriteTexture SOURCE_MODEL = Icons.icon(EntityStudio.MODID, "source_model");
     public static SpriteTexture SOURCE_MODEL_BG = Icons.icon(EntityStudio.MODID, "source_model_bg");
     public static SpriteTexture PHYSICS_ASSET = Icons.icon(EntityStudio.MODID, "physics_asset");

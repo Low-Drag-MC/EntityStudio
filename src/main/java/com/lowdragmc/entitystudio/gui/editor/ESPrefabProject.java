@@ -54,7 +54,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.ColorsResource;
 import com.lowdragmc.lowdraglib2.editor.resource.Resources;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.io.File;
 import java.io.IOException;
@@ -272,7 +271,7 @@ public class ESPrefabProject implements IProject {
     private static final class PrefabProjectType extends ProjectType {
 
         private PrefabProjectType() {
-            super(IGuiTexture.EMPTY, "es_prefab", PrefabFile.EXTENSION, ESPrefabProject::new);
+            super(ESIcons.PREFAB, "es_prefab", PrefabFile.EXTENSION, ESPrefabProject::new);
         }
 
         /** {@code <assets>/es/prefabs} — where the loader looks, so where saving starts. */
