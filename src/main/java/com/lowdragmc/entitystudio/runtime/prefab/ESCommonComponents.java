@@ -109,6 +109,8 @@ public final class ESCommonComponents {
                 .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of(BlockRendererComponent.TYPE, BlockRendererComponent::new)
                 .category(ESComponentType.RENDERING));
+        shipped(ESComponentType.of(BlobShadowComponent.TYPE, BlobShadowComponent::new)
+                .category(ESComponentType.RENDERING));
         // A user interface in the world (doc 40). The server knows an object carries one and how big it is (what a
         // hit query against an interactive one will need) and holds no drawing code, as Unreal keeps UWidgetComponent
         // on the server. Several to an object: a health bar and a name plate are two interfaces at two offsets.

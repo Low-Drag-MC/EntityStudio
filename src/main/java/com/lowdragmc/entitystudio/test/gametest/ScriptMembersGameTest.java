@@ -793,6 +793,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.class,
+            com.lowdragmc.entitystudio.runtime.prefab.BlobShadowComponent.class,
             com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class,
             com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.class,
             com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent.class,

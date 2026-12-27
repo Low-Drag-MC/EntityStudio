@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -12,6 +13,7 @@ import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import com.lowdragmc.entitystudio.runtime.prefab.BlobShadowComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -203,6 +205,32 @@ public class EntityRenderDispatcherMixin {
         if (frame != null) {
             stack.mulPose(frame.conjugate(new Quaternionf()));
         }
+    }
+
+    /** A Blob Shadow component of a prefab says what shadow its host has, in the place of the host's renderer. */
+    @WrapOperation(
+            method = "render",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;"
+                                    + "getShadowRadius(Lnet/minecraft/world/entity/Entity;)F"))
+    private float entitystudio$shadowRadius(
+            EntityRenderer<Entity> renderer,
+            Entity entity,
+            Operation<Float> original,
+            @Share("shadow") LocalRef<BlobShadowComponent> said) {
+        BlobShadowComponent shadow = BlobShadowComponent.of(entity);
+        said.set(shadow);
+        return shadow == null ? original.call(renderer, entity) : shadow.drawnRadius();
+    }
+
+    @ModifyExpressionValue(
+            method = "render",
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;shadowStrength:F"))
+    private float entitystudio$shadowStrength(float own, @Share("shadow") LocalRef<BlobShadowComponent> said) {
+        BlobShadowComponent shadow = said.get();
+        return shadow == null ? own : shadow.strength;
     }
 
     /**

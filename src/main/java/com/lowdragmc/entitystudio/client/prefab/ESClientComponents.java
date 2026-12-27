@@ -115,6 +115,7 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(ItemRendererComponent.TYPE), new ItemStackTexture(Items.DIAMOND_SWORD));
         ComponentIcons.register(ESComponents.of(InventoryRendererComponent.TYPE), new ItemStackTexture(Items.CHEST));
         ComponentIcons.register(ESComponents.of(BlockRendererComponent.TYPE), new ItemStackTexture(Items.STONE));
+        ComponentIcons.register(ESComponents.of(BlobShadowComponent.TYPE), new ItemStackTexture(Items.BLACK_CARPET));
         ComponentIcons.register(ESComponents.of(PlayerSkinComponent.TYPE), new ItemStackTexture(Items.PLAYER_HEAD));
         ComponentIcons.register(ESComponents.of(PlayerFacingComponent.TYPE), new ItemStackTexture(Items.COMPASS));
         ComponentIcons.register(ESComponents.of(CameraComponent.TYPE), Icons.CAMERA);

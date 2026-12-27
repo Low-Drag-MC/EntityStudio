@@ -41,6 +41,8 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(ESComponents.of(LightComponent.TYPE), LightGizmo.KIND, new LightGizmo());
         ComponentGizmos.register(
                 ESComponents.of(WindSourceComponent.TYPE), WindSourceGizmo.KIND, new WindSourceGizmo());
+        ComponentGizmos.register(
+                ESComponents.of(BlobShadowComponent.TYPE), BlobShadowGizmo.KIND, new BlobShadowGizmo());
         // and what a camera sees, over the viewport while it is selected
         ComponentOverlays.register(ESComponents.of(CameraComponent.TYPE), CameraOverlay.KIND, new CameraOverlay());
         // the one component that is a shape and draws nothing on its own
