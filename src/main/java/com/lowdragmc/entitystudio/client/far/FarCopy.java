@@ -1,0 +1,314 @@
+package com.lowdragmc.entitystudio.client.far;
+
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
+import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
+import com.lowdragmc.entitystudio.runtime.far.FarBodyWire;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.FlyingAnimal;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What stands for one body the server tells of from afar and does not send: an entity of its kind that is in no level,
+ * so nothing meets it, and whose trees run as those of any body this client watches, on the same state
+ * ({@link ESLevelRuntime#standIn}). Of a body that is not loaded they run on what it was when it went.
+ */
+final class FarCopy {
+
+    /** Ticks a body moves over to where it was last said to be: a little more than between two of those. */
+    private static final int MOTION_STEPS = 3;
+
+    /** Further than this in one go is a teleport, and not drawn sliding there. */
+    private static final double TELEPORT_BLOCKS = 32;
+
+    /** How many ticks the body itself has run before it is drawn: its first pose blended in, its state here. */
+    private static final int READY_TICKS = 3;
+
+    /** After this many it is drawn whatever it has: its prefab may be one this client does not have. */
+    private static final int WAIT_TICKS = 40;
+
+    /** Their entities' ids: far from the server's, which count up from 1, and from what else counts down from there. */
+    private static int nextId = Integer.MIN_VALUE / 2;
+
+    private final ClientLevel level;
+    private final UUID id;
+    private int serverId = FarBodiesPayload.Body.NOT_LOADED;
+
+    /** What it looks like, until there is an entity that does: a player's needs their profile, which may come later. */
+    private byte @Nullable [] look;
+
+    @Nullable
+    private FarBodyWire.Motion motion;
+
+    private int motionSteps;
+
+    /** Its whole state while it is not loaded, for trees that do not have it yet, and for those built after them. */
+    private byte @Nullable [] state;
+
+    private List<PrefabInstance> stateGivenTo = List.of();
+
+    @Nullable
+    private Entity entity;
+
+    /** The body itself, sent now, for as long as this is drawn in its place. */
+    @Nullable
+    private Entity real;
+
+    /** The server tells of it from afar no longer. */
+    private boolean ended;
+
+    FarCopy(ClientLevel level, UUID id) {
+        this.level = level;
+        this.id = id;
+    }
+
+    /** What stands for the body, or null while it cannot. */
+    @Nullable
+    Entity entity() {
+        return entity;
+    }
+
+    boolean standsInFor(Entity body) {
+        return real == body;
+    }
+
+    /** The light where the body is, the chunk of which this client may not have. */
+    int packedLight() {
+        if (motion == null || entity == null) {
+            return LightTexture.FULL_SKY;
+        }
+        return LightTexture.pack(entity.isOnFire() ? 15 : motion.block(), motion.sky());
+    }
+
+    void told(FarBodiesPayload.Body body) {
+        ended = false;
+        if (body.look() != null) {
+            look = body.look();
+        }
+        if (body.motion() != null) {
+            motion = FarBodyWire.Motion.read(body.motion());
+            motionSteps = MOTION_STEPS;
+        }
+        if (body.entityId() != serverId) {
+            unlink();
+            serverId = body.entityId();
+            link();
+        }
+        if (serverId != FarBodiesPayload.Body.NOT_LOADED) {
+            state = null;
+        } else if (body.state() != null) {
+            state = body.state();
+            stateGivenTo = List.of();
+        }
+        if (look != null) {
+            takeLook();
+        }
+        giveState();
+    }
+
+    /** The server tells of it no longer. The body itself may have come in its place, and then this goes when that is ready. */
+    void ended() {
+        ended = true;
+    }
+
+    /** The body itself joined the level. */
+    void joined(Entity body) {
+        real = body;
+    }
+
+    /** @return false once it is done with */
+    boolean tick() {
+        if (real != null) {
+            if (real.isRemoved()) {
+                real = null;
+            } else if (isReady(real)) {
+                return false;
+            }
+        }
+        if (ended && real == null) {
+            return false;
+        }
+        if (entity == null) {
+            if (look != null) {
+                takeLook();
+            }
+            giveState();
+            return true;
+        }
+        setOld(entity);
+        if (level.tickRateManager().isEntityFrozen(entity)) {
+            if (motionSteps > 0) {
+                motionSteps = 1;
+                move(entity);
+                setOld(entity);
+            }
+            return true;
+        }
+        entity.tickCount++;
+        move(entity);
+        ESEntityTicker.tickTrees(entity);
+        giveState();
+        if (entity instanceof LivingEntity living) {
+            living.calculateEntityAnimation(living instanceof FlyingAnimal);
+        }
+        return true;
+    }
+
+    private static boolean isReady(Entity body) {
+        if (body.tickCount >= WAIT_TICKS) {
+            return true;
+        }
+        ESEntityRuntime trees = ESEntityRuntime.of(body);
+        return body.tickCount >= READY_TICKS && trees != null && !trees.isEmpty();
+    }
+
+    void remove() {
+        unlink();
+        if (entity != null) {
+            // its trees go as those of any body whose chunk went, by the level's next sweep
+            entity.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            entity = null;
+        }
+    }
+
+    private void link() {
+        if (entity != null && serverId != FarBodiesPayload.Body.NOT_LOADED) {
+            ESLevelRuntime.standIn(level, serverId, entity);
+        }
+    }
+
+    private void unlink() {
+        if (serverId != FarBodiesPayload.Body.NOT_LOADED) {
+            ESLevelRuntime.standIn(level, serverId, null);
+        }
+    }
+
+    private void takeLook() {
+        FarBodyWire.Look read = FarBodyWire.Look.read(look, level.registryAccess());
+        if (entity != null) {
+            read.applyTo(entity, false);
+            look = null;
+            return;
+        }
+        Entity made = make(read);
+        if (made == null) {
+            return;
+        }
+        read.applyTo(made, true);
+        Body.of(made).setCollisionEnabled(false);
+        entity = made;
+        look = null;
+        motionSteps = 0;
+        link();
+        // now, not with the level's next tick: the body itself may have gone just before this, and its state comes next
+        setOld(made);
+        ESEntityTicker.tickTrees(made);
+    }
+
+    @Nullable
+    private Entity make(FarBodyWire.Look read) {
+        if (motion == null) {
+            return null;
+        }
+        Entity made;
+        if (read.type() == EntityType.PLAYER) {
+            var connection = Minecraft.getInstance().getConnection();
+            PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
+            made = info == null ? null : new RemotePlayer(level, info.getProfile());
+        } else {
+            made = read.type().create(level);
+        }
+        if (made == null) {
+            return null;
+        }
+        made.recreateFromPacket(new ClientboundAddEntityPacket(
+                nextId++,
+                id,
+                motion.x(),
+                motion.y(),
+                motion.z(),
+                motion.xRot(),
+                motion.yRot(),
+                read.type(),
+                read.data(),
+                Vec3.ZERO,
+                motion.headYaw()));
+        if (made instanceof LivingEntity living) {
+            living.yBodyRot = motion.bodyYaw();
+        }
+        return made;
+    }
+
+    private void giveState() {
+        ESEntityRuntime trees = state == null || entity == null ? null : ESEntityRuntime.of(entity);
+        if (trees == null || trees.isEmpty()) {
+            return;
+        }
+        List<PrefabInstance> now = trees.all();
+        long frame = ESLevelRuntime.of(level).timeline().latest();
+        if (now.equals(stateGivenTo) || !ESStateReceiver.applyWhole(trees, state, frame)) {
+            return;
+        }
+        stateGivenTo = now;
+        MovementComponent mover = trees.drivingMover();
+        if (mover != null) {
+            mover.standWhereTold();
+        }
+    }
+
+    private static void setOld(Entity entity) {
+        entity.setOldPosAndRot();
+        if (entity instanceof LivingEntity living) {
+            living.yBodyRotO = living.yBodyRot;
+            living.yHeadRotO = living.yHeadRot;
+        }
+    }
+
+    /**
+     * On towards where the body was last said to be. One a mover drives is where its state has it, turned as it says;
+     * only where it looks is taken from here, as from Minecraft's own packets of one nearby.
+     */
+    private void move(Entity entity) {
+        if (motion == null || motionSteps <= 0) {
+            return;
+        }
+        boolean driven = ESEntityRuntime.drivingMover(entity) != null;
+        Vec3 to = new Vec3(motion.x(), motion.y(), motion.z());
+        boolean teleported = !driven && entity.position().distanceToSqr(to) > TELEPORT_BLOCKS * TELEPORT_BLOCKS;
+        if (teleported) {
+            motionSteps = 1;
+        }
+        float part = 1f / motionSteps--;
+        if (!driven) {
+            entity.setPos(entity.position().lerp(to, part));
+        }
+        entity.setYRot(Mth.rotLerp(part, entity.getYRot(), motion.yRot()));
+        entity.setXRot(Mth.lerp(part, entity.getXRot(), motion.xRot()));
+        if (entity instanceof LivingEntity living) {
+            living.yHeadRot = Mth.rotLerp(part, living.yHeadRot, motion.headYaw());
+            if (!driven) {
+                living.yBodyRot = Mth.rotLerp(part, living.yBodyRot, motion.bodyYaw());
+            }
+        }
+        if (teleported) {
+            setOld(entity);
+        }
+    }
+}

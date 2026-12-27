@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
+import com.lowdragmc.entitystudio.client.far.FarDrawing;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import net.minecraft.client.Minecraft;
@@ -34,6 +35,17 @@ public abstract class GameRendererMixin {
     @ModifyExpressionValue(method = "bobHurt", at = @At(value = "INVOKE", target = "Ljava/lang/Double;doubleValue()D"))
     private double entitystudio$tiltAsTheCameraSays(double tilt) {
         return tilt * CameraComponent.hurtTiltOf(minecraft.getCameraEntity(), ESCameraDriver.perspective());
+    }
+
+    /**
+     * The projection reaches as far as the furthest body seen from afar ({@link FarDrawing}), and no further than it
+     * did without one. Depth is no coarser for it: how fine that is far away is up to the near plane.
+     */
+    @ModifyExpressionValue(
+            method = "getProjectionMatrix",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;getDepthFar()F"))
+    private float entitystudio$asFarAsTheFurthestBody(float far) {
+        return Math.max(far, FarDrawing.depthFar());
     }
 
     /**

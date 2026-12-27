@@ -17,6 +17,7 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
@@ -84,7 +85,8 @@ public final class LatePass {
             boolean beforeParticles,
             @Nullable float[] customData,
             float depth,
-            @Nullable KeptPlace inHands) {
+            @Nullable KeptPlace inHands,
+            @Nullable DrawFog fog) {
 
         /** Whether it is drawn among those that do, before all that blend over them. */
         boolean writesDepth() {
@@ -122,7 +124,8 @@ public final class LatePass {
                     beforeParticles,
                     customData,
                     depth,
-                    inHands);
+                    inHands,
+                    fog);
         }
 
         /** Whether it may be drawn along with {@code other}, over the pack's: a depth goes before what it is for. */
@@ -413,7 +416,8 @@ public final class LatePass {
                         pose.pose().m30(),
                         pose.pose().m31(),
                         pose.pose().m32()),
-                inHands);
+                inHands,
+                DrawFog.now());
     }
 
     /**
@@ -791,6 +795,7 @@ public final class LatePass {
                     asideFramebuffer = 0; // the hands go by what the level has drawn by now
                 }
                 drawPhase(queued, phase);
+                DrawFog.set(null);
                 if (lift.any()) {
                     lift(Lift.NONE);
                 }
@@ -801,6 +806,7 @@ public final class LatePass {
             aside = false;
             asideFramebuffer = 0;
             lift(Lift.NONE);
+            DrawFog.set(null);
             SceneTextures.clear();
             queued.clear();
         }
@@ -858,6 +864,13 @@ public final class LatePass {
                 }
                 lift(draw.lift());
                 aside(draw.aside());
+            }
+            if (!Objects.equals(draw.fog(), DrawFog.now())) {
+                if (batched > 0) {
+                    flushBatched();
+                    batched = 0;
+                }
+                DrawFog.set(draw.fog());
             }
             last = draw;
             int counted = draw.material().isDepthOnly() ? 0 : 1;

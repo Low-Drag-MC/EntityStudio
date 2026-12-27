@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -623,6 +624,62 @@ public final class ESLevelRuntime {
     public static ProxyTimeline timelineOf(Level level) {
         ESLevelRuntime runtime = existing(level);
         return runtime == null ? null : runtime.timeline;
+    }
+
+    // ---- bodies seen from afar (doc 99 §2.3) ----
+
+    /** Client side: what stands for a body the server tells of and does not send, by that body's id there. */
+    private final Int2ObjectMap<Entity> standIns = new Int2ObjectOpenHashMap<>(0);
+
+    /** {@code standIn} takes what the server says of its entity {@code serverId}; null for no longer. Client side. */
+    public static void standIn(Level level, int serverId, @Nullable Entity standIn) {
+        if (standIn != null) {
+            of(level).standIns.put(serverId, standIn);
+            return;
+        }
+        ESLevelRuntime runtime = existing(level);
+        if (runtime != null) {
+            runtime.standIns.remove(serverId);
+        }
+    }
+
+    /** The body the other side means by {@code id}: the level's own, else what stands for one not sent to this client. */
+    @Nullable
+    public static Entity bodyOf(Level level, int id) {
+        Entity entity = level.getEntity(id);
+        if (entity != null) {
+            return entity;
+        }
+        ESLevelRuntime runtime = existing(level);
+        return runtime == null ? null : runtime.standIns.get(id);
+    }
+
+    /** The server's id for {@code entity}, a client's: its own but for a stand-in. */
+    static int serverIdOf(Entity entity) {
+        ESLevelRuntime runtime = existing(entity.level());
+        if (runtime != null) {
+            for (Int2ObjectMap.Entry<Entity> each : runtime.standIns.int2ObjectEntrySet()) {
+                if (each.getValue() == entity) {
+                    return each.getIntKey();
+                }
+            }
+        }
+        return entity.getId();
+    }
+
+    /**
+     * Reads something off the trees of {@code entity}, which is in no level, with the state it was saved with: built
+     * for this, standing by with nothing of theirs in the level, and gone again after. Server side.
+     */
+    public static void readAside(Entity entity, Consumer<ESEntityRuntime> read) {
+        ESEntityRuntime trees = new ESEntityRuntime(entity);
+        of(entity.level()).entities.put(entity.getId(), trees);
+        try {
+            trees.buildAside(ESMounts.of(entity));
+            read.accept(trees);
+        } finally {
+            dropTrees(entity);
+        }
     }
 
     // ---- teardown ----

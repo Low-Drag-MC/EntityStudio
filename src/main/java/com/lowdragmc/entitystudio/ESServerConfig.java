@@ -27,6 +27,7 @@ public final class ESServerConfig {
     private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
     private static final ModConfigSpec.BooleanValue WEAR_BUILT_IN_PLAYER;
     private static final ModConfigSpec.BooleanValue BUILDABLE_COLLIDERS;
+    private static final ModConfigSpec.IntValue FAR_VISIBILITY_LIMIT;
 
     static final String[] PRELOAD_ON_SPAWN_COMMENT = {
         "When a prefab is first spawned, load in the background what it will only use later: the animations its",
@@ -42,6 +43,9 @@ public final class ESServerConfig {
         "until something pushes them, wakes them or stands them up. Resting ones are free and not counted, nor is a",
         "body with only an arm or the hair simulating. 0 is no limit. Each level counts its own, on each side."
     };
+
+    /** As far as the component itself goes. */
+    private static final int DEFAULT_FAR_VISIBILITY_LIMIT = 4096;
 
     private static final int DEFAULT_BUDGET_MICROS = 2000;
     private static final int DEFAULT_SIGHT_TRACES = 18;
@@ -134,7 +138,23 @@ public final class ESServerConfig {
                                 + " next it looks.")
                 .define("buildableColliders", true);
         builder.pop();
+        builder.comment("Far visibility").push("farVisibility");
+        FAR_VISIBILITY_LIMIT = builder.comment(
+                        "The furthest, in blocks, a body with a Far Visibility component is seen from, whatever its"
+                                + " Distance says. Each player within it is sent the body's state like one nearby.",
+                        "0 turns far visibility off: bodies are seen as far as Minecraft shows them.")
+                .defineInRange("maxDistance", DEFAULT_FAR_VISIBILITY_LIMIT, 0, DEFAULT_FAR_VISIBILITY_LIMIT);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** The furthest a body is seen from by its Far Visibility component, blocks; 0 for off (doc 99 §2.3). */
+    public static int farVisibilityLimit() {
+        try {
+            return FAR_VISIBILITY_LIMIT.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return DEFAULT_FAR_VISIBILITY_LIMIT; // not loaded yet
+        }
     }
 
     /** Whether colliders ticked Buildable are met as the faces of blocks (doc 83). */

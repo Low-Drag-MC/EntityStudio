@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import java.util.ArrayList;
@@ -143,7 +144,7 @@ public final class GameplayEventWire {
 
     @Nullable
     private static Entity entity(CompoundTag in, String key, Level level) {
-        return in.contains(key, Tag.TAG_INT) ? level.getEntity(in.getInt(key)) : null;
+        return in.contains(key, Tag.TAG_INT) ? Body.byId(level, in.getInt(key)) : null;
     }
 
     private static void putObject(CompoundTag out, String key, @Nullable Object object) {

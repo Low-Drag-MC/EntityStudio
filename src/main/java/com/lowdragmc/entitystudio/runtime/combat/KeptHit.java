@@ -231,8 +231,8 @@ public final class KeptHit {
         if (attack == null) {
             return null;
         }
-        Entity attacker = level == null || attack.attackerId() == 0 ? null : level.getEntity(attack.attackerId());
-        Entity causer = level == null || attack.causerId() == 0 ? null : level.getEntity(attack.causerId());
+        Entity attacker = level == null || attack.attackerId() == 0 ? null : Body.byId(level, attack.attackerId());
+        Entity causer = level == null || attack.causerId() == 0 ? null : Body.byId(level, attack.causerId());
         PrefabInstance tree = attacker == null ? null : attack.attackerTree().get();
         AttackInfo info = new AttackInfo(
                 attacker,

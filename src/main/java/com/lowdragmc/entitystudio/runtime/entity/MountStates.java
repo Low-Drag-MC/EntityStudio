@@ -103,6 +103,36 @@ public final class MountStates {
     }
 
     /**
+     * Whether one of {@code trees} is still on its prefab's values, what was read for it coming with its next tick. Not
+     * asked by a mount with no tree, whose state may wait for good.
+     */
+    public static boolean isOwedTo(Entity entity, ESEntityRuntime trees) {
+        MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
+        if (states != null && !states.pending.isEmpty()) {
+            for (String mountId : states.pending.getAllKeys()) {
+                if (trees.instance(mountId) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Gives what was read to {@code trees}, built aside for a body in no level ({@code ESLevelRuntime.readAside}). */
+    static void applyAside(Entity entity, ESEntityRuntime trees) {
+        MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
+        if (states == null) {
+            return;
+        }
+        for (String mountId : states.pending.getAllKeys()) {
+            List<ESComponent> slots = trees.slotsStandingBy(mountId);
+            if (slots != null) {
+                ESStateSync.restore(slots, states.pending.getCompound(mountId));
+            }
+        }
+    }
+
+    /**
      * {@code entity} was just moved from outside (the editor's tools, a scene's placement). While its read state still
      * waits for its trees, that state would put it back where it was saved, so it is put here again once applied.
      * Server side; never a player, whose client says where it is.

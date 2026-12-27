@@ -1,0 +1,204 @@
+package com.lowdragmc.entitystudio.runtime.far;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.mixin.SynchedEntityDataAccessor;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.mojang.datafixers.util.Pair;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerEntity;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.LightLayer;
+import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+
+/**
+ * What a client is told of a body it does not track, beside its components' state: what Minecraft itself tells of one it
+ * does, in Minecraft's own encodings, as bytes the server can compare with what it said before ({@link FarBodies}).
+ */
+public final class FarBodyWire {
+
+    private static final StreamCodec<RegistryFriendlyByteBuf, EntityType<?>> TYPE =
+            ByteBufCodecs.registry(Registries.ENTITY_TYPE);
+
+    private FarBodyWire() {}
+
+    /**
+     * Where a body is and how it is turned.
+     *
+     * @param sky   the sky light where it is, as its own level has it: the chunk it is in is not on the client
+     * @param block the light of blocks there
+     */
+    public record Motion(
+            double x, double y, double z, float yRot, float xRot, float headYaw, float bodyYaw, int sky, int block) {
+
+        static Motion of(Entity entity) {
+            BlockPos at = BlockPos.containing(entity.getLightProbePosition(1f));
+            return of(
+                    entity,
+                    entity.level().getBrightness(LightLayer.SKY, at),
+                    entity.level().getBrightness(LightLayer.BLOCK, at));
+        }
+
+        static Motion of(Entity entity, int sky, int block) {
+            return new Motion(
+                    entity.getX(),
+                    entity.getY(),
+                    entity.getZ(),
+                    entity.getYRot(),
+                    entity.getXRot(),
+                    entity.getYHeadRot(),
+                    entity instanceof LivingEntity living ? living.yBodyRot : entity.getYRot(),
+                    sky,
+                    block);
+        }
+
+        byte[] write() {
+            ESStateBytes out = new ESStateBytes(48);
+            out.f64(x);
+            out.f64(y);
+            out.f64(z);
+            out.f32(yRot);
+            out.f32(xRot);
+            out.f32(headYaw);
+            out.f32(bodyYaw);
+            out.i8(sky << 4 | block);
+            return out.toByteArray();
+        }
+
+        public static Motion read(byte[] bytes) {
+            ESStateBytes in = ESStateBytes.reading(bytes);
+            double x = in.f64(), y = in.f64(), z = in.f64();
+            float yRot = in.f32(), xRot = in.f32(), headYaw = in.f32(), bodyYaw = in.f32();
+            int light = in.i8() & 0xFF;
+            return new Motion(x, y, z, yRot, xRot, headYaw, bodyYaw, light >> 4, light & 15);
+        }
+    }
+
+    /** What {@code entity} is and what it looks like, for {@link Look#read}. */
+    static byte[] look(ServerLevel level, Entity entity) {
+        RegistryFriendlyByteBuf out =
+                new RegistryFriendlyByteBuf(Unpooled.buffer(256), level.registryAccess(), ConnectionType.NEOFORGE);
+        try {
+            TYPE.encode(out, entity.getType());
+            // the number some kinds are made with, a falling block's block or a painting's side: their own packet says
+            // it
+            var spawn = entity.getAddEntityPacket(new ServerEntity(level, entity, 0, false, packet -> {}));
+            out.writeVarInt(spawn instanceof ClientboundAddEntityPacket add ? add.getData() : 0);
+            List<SynchedEntityData.DataValue<?>> values = new ArrayList<>();
+            for (var item : ((SynchedEntityDataAccessor) entity.getEntityData()).entitystudio$items()) {
+                values.add(item.value());
+            }
+            ClientboundSetEntityDataPacket.STREAM_CODEC.encode(out, new ClientboundSetEntityDataPacket(0, values));
+            out.writeBoolean(entity instanceof LivingEntity);
+            if (entity instanceof LivingEntity living) {
+                ClientboundUpdateAttributesPacket.STREAM_CODEC.encode(
+                        out,
+                        new ClientboundUpdateAttributesPacket(
+                                0, living.getAttributes().getSyncableAttributes()));
+                List<Pair<EquipmentSlot, ItemStack>> worn = new ArrayList<>();
+                for (EquipmentSlot slot : EquipmentSlot.values()) {
+                    worn.add(Pair.of(slot, living.getItemBySlot(slot).copy()));
+                }
+                ClientboundSetEquipmentPacket.STREAM_CODEC.encode(out, new ClientboundSetEquipmentPacket(0, worn));
+            }
+            ESMounts.STREAM_CODEC.encode(out, ESMounts.of(entity));
+            if (entity instanceof IEntityWithComplexSpawn complex) {
+                complex.writeSpawnData(out);
+            }
+            byte[] bytes = new byte[out.readableBytes()];
+            out.readBytes(bytes);
+            return bytes;
+        } finally {
+            out.release();
+        }
+    }
+
+    /** {@link #look} read again. Its last part is read by the entity it is applied to, so it is applied once. */
+    public static final class Look {
+
+        private final RegistryFriendlyByteBuf in;
+        private final EntityType<?> type;
+        private final int data;
+        private final List<SynchedEntityData.DataValue<?>> values;
+        private final List<ClientboundUpdateAttributesPacket.AttributeSnapshot> attributes;
+        private final List<Pair<EquipmentSlot, ItemStack>> worn;
+        private final ESMounts mounts;
+
+        private Look(RegistryFriendlyByteBuf in) {
+            this.in = in;
+            type = TYPE.decode(in);
+            data = in.readVarInt();
+            values = ClientboundSetEntityDataPacket.STREAM_CODEC.decode(in).packedItems();
+            boolean living = in.readBoolean();
+            attributes = living
+                    ? ClientboundUpdateAttributesPacket.STREAM_CODEC.decode(in).getValues()
+                    : List.of();
+            worn = living
+                    ? ClientboundSetEquipmentPacket.STREAM_CODEC.decode(in).getSlots()
+                    : List.of();
+            mounts = ESMounts.STREAM_CODEC.decode(in);
+        }
+
+        public static Look read(byte[] bytes, RegistryAccess registries) {
+            return new Look(
+                    new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes), registries, ConnectionType.NEOFORGE));
+        }
+
+        public EntityType<?> type() {
+            return type;
+        }
+
+        public int data() {
+            return data;
+        }
+
+        /** @param made whether {@code entity} was made for this just now, to be told what its kind is spawned with */
+        public void applyTo(Entity entity, boolean made) {
+            entity.getEntityData().assignValues(values);
+            if (entity instanceof LivingEntity living) {
+                for (var each : attributes) {
+                    AttributeInstance instance = living.getAttributes().getInstance(each.attribute());
+                    if (instance != null) {
+                        instance.setBaseValue(each.base());
+                        instance.removeModifiers();
+                        for (AttributeModifier modifier : each.modifiers()) {
+                            instance.addTransientModifier(modifier);
+                        }
+                    }
+                }
+                for (var each : worn) {
+                    if (!ItemStack.matches(living.getItemBySlot(each.getFirst()), each.getSecond())) {
+                        living.setItemSlot(each.getFirst(), each.getSecond());
+                    }
+                }
+            }
+            if (!mounts.equals(ESMounts.of(entity))) {
+                entity.setData(ESAttachments.MOUNTS, mounts);
+            }
+            if (made && entity instanceof IEntityWithComplexSpawn complex) {
+                complex.readSpawnData(in);
+            }
+        }
+    }
+}

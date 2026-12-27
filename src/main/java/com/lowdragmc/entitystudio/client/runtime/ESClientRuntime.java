@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.combat.DamageNumbersView;
 import com.lowdragmc.entitystudio.client.combat.LockOnView;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
+import com.lowdragmc.entitystudio.client.far.FarCopies;
+import com.lowdragmc.entitystudio.client.far.FarDrawing;
 import com.lowdragmc.entitystudio.client.fx.ClientFrames;
 import com.lowdragmc.entitystudio.client.fx.ClientFxPlayback;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
@@ -59,6 +61,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
+import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.light.Lights;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
@@ -241,6 +244,8 @@ public final class ESClientRuntime {
                 ClothInstance.trackDraws(true);
                 // and a sequence's client half: the clock its playbacks run on, and its camera cuts (doc 69)
                 ClientSequences.install();
+                // and what the server tells of bodies it does not send (doc 99 §2.3)
+                FarBodiesPayload.install(FarCopies::receive);
                 // and what draws a light component: Photon's dynamic lights
                 Lights.install(PhotonLightBackend.INSTANCE);
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the
@@ -308,6 +313,7 @@ public final class ESClientRuntime {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             LatePass.openLevel();
             WorldUIDrawer.openLevel();
+            FarDrawing.openLevel();
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
@@ -358,6 +364,8 @@ public final class ESClientRuntime {
         // visible by a memory barrier before a draw reads it. One batch, one barrier.
         DeformScheduler.runQueuedWork();
         InstanceBatcher.flush();
+        // the bodies seen from further than the entity pass draws, queued and flushed by the fog each is seen through
+        FarDrawing.draw(event);
         // and under a shader pack, what the entity pass queued to draw many to a draw (doc 37 §8)
         IrisBatch.flushLevel();
         // and the world UIs seen through everything, over the bodies just drawn

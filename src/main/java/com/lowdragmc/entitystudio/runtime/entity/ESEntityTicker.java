@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyCopies;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.far.FarBodies;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
@@ -153,6 +154,7 @@ public final class ESEntityTicker {
         // the volumes that noticed it to say so (Unreal ends an actor's overlaps when it is unregistered). Before the
         // trees go, so a handler still finds the entity's own volumes where they were
         OverlapLedger.endEverythingWith(entity);
+        FarBodies.left(event.getLevel(), entity);
         if (entity.isRemoved()) {
             // told before its trees go, so a script on one hears it (doc 90)
             EndPlayReason reason = EntityLifecycle.reasonFor(entity);
@@ -175,6 +177,9 @@ public final class ESEntityTicker {
     public static void onLevelTick(LevelTickEvent.Post event) {
         // after every entity has had its say: changes are collected per entity and sent once per player
         ESStateSync.flush(event.getLevel());
+        // whoever starts seeing one from afar is sent its whole state as it is now, and the changes from the next tick
+        // on
+        FarBodies.tick(event.getLevel());
         // a remote call held for a tree that never comes is aged out, not left for good
         ESRpc.expirePending(event.getLevel());
         StudioProfiler.onLevelTick(

@@ -5314,6 +5314,18 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * What this copy was told is the last there is, and nobody moves the body any more: it stands there, not still on
+     * its way as it was then. For a body seen from afar whose chunk is gone.
+     */
+    public void standWhereTold() {
+        MoveState told = replicated.at(replicated.newestFrame());
+        for (MoveState each : told == null ? new MoveState[] {state} : new MoveState[] {told, received, state}) {
+            each.velocity.zero();
+            each.angularVelocityDegrees.zero();
+        }
+    }
+
+    /**
      * Unreal's {@code TeleportThreshold} for an interpolated body, 500 cm: two frames further apart than this are a
      * teleport, drawn at the second rather than lerped across.
      */
@@ -5873,7 +5885,7 @@ public abstract class MovementComponent extends ESComponent
     /** {@link MoveEnv#entities}: the host's level, asked by id. */
     private final EntityLocator entityLocator = (id, dest) -> {
         Entity host = hostEntity();
-        Entity found = host == null ? null : host.level().getEntity(id);
+        Entity found = host == null ? null : ESLevelRuntime.bodyOf(host.level(), id);
         if (found == null) {
             return false;
         }

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
+import com.lowdragmc.entitystudio.runtime.far.FarBodies;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
@@ -118,9 +119,25 @@ public final class ESStateSync {
         return withSelf;
     }
 
-    /** Whether {@code watcher} is told about {@code entity} — see {@link #recipients}. Tests. */
+    /**
+     * {@link #recipients}, and the players who see {@code entity} from afar ({@link FarBodies}): all who are told its
+     * components' state and its remote calls, whose clients have trees for them.
+     */
+    public static List<ServerPlayer> watchers(ServerLevel level, Entity entity) {
+        List<ServerPlayer> near = recipients(level, entity);
+        List<ServerPlayer> far = FarBodies.watching(level, entity);
+        if (far.isEmpty()) {
+            return near;
+        }
+        List<ServerPlayer> all = new ArrayList<>(near.size() + far.size());
+        all.addAll(near);
+        all.addAll(far);
+        return all;
+    }
+
+    /** Whether {@code watcher} is told {@code entity}'s state — see {@link #watchers}. */
     public static boolean isTold(ServerLevel level, Entity entity, ServerPlayer watcher) {
-        return recipients(level, entity).contains(watcher);
+        return watchers(level, entity).contains(watcher);
     }
 
     /** Bodies for one player, and how many entities they describe. */
@@ -290,7 +307,7 @@ public final class ESStateSync {
     private static void collect(ServerLevel serverLevel, Pending pending, Map<ServerPlayer, Outbox> outboxes) {
         for (int i = 0; i < pending.entities.size(); i++) {
             Entity entity = pending.entities.get(i);
-            for (ServerPlayer watcher : recipients(serverLevel, entity)) {
+            for (ServerPlayer watcher : watchers(serverLevel, entity)) {
                 Outbox outbox = outboxes.computeIfAbsent(watcher, key -> new Outbox());
                 outbox.bodies.writeSlice(pending.buffer, pending.offsets.getInt(i), pending.lengths.getInt(i));
                 outbox.count++;
@@ -302,7 +319,7 @@ public final class ESStateSync {
             ServerPlayer owner = pending.owners.get(i);
             // a client that cannot see the entity has nothing to apply this to; it is told with the
             // snapshot when it starts watching (sendFull)
-            if (!recipients(serverLevel, pending.ownedEntities.get(i)).contains(owner)) {
+            if (!isTold(serverLevel, pending.ownedEntities.get(i), owner)) {
                 continue;
             }
             Outbox outbox = outboxes.computeIfAbsent(owner, key -> new Outbox());
@@ -366,7 +383,7 @@ public final class ESStateSync {
     }
 
     /** Everything about one entity, with the schema fingerprints a stranger needs. */
-    static void sendFull(ServerPlayer watcher, Entity target) {
+    public static void sendFull(ServerPlayer watcher, Entity target) {
         byte[] message = fullMessage(target, watcher);
         if (message != null) {
             // through ESPackets, so a connection that cannot take our channels does not take the server down from
@@ -432,6 +449,28 @@ public final class ESStateSync {
             ESStateWire.write(slots, ownerMasks, true, message);
         }
         return message.toByteArray();
+    }
+
+    /**
+     * All that {@code trees} tell their watchers, as one entity's part of a message is after its id, for
+     * {@link ESStateReceiver#applyWhole}: a body that is going, or in no level, whose trees may only stand by with what
+     * it was saved with. Null when they tell nothing.
+     */
+    public static byte @Nullable [] wholeState(ESEntityRuntime trees) {
+        List<ESComponent> slots = trees.replicating();
+        long[] masks = new long[slots.size()];
+        long any = 0L;
+        for (int i = 0; i < slots.size(); i++) {
+            masks[i] = slots.get(i).watcherMask(slots.get(i).stateSchema());
+            any |= masks[i];
+        }
+        if (any == 0L) {
+            return null;
+        }
+        ESStateBytes state = new ESStateBytes(128);
+        state.i16(trees.shapeHash());
+        ESStateWire.write(slots, masks, true, state);
+        return state.toByteArray();
     }
 
     /**

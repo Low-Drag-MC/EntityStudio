@@ -829,6 +829,16 @@ public final class ESEntityRuntime {
         }
     }
 
+    /**
+     * Builds the trees of a body in no level, with the state it was saved with: they stand by and nothing of them is put
+     * in the level ({@code ESLevelRuntime.readAside}).
+     */
+    void buildAside(ESMounts mounts) {
+        build(mounts, true);
+        numberSlots(mounts, shapeEpoch(mounts));
+        MountStates.applyAside(entity, this);
+    }
+
     /** Whether any of its trees stands by: what is addressed to them waits for the body's tick. */
     public boolean isStandingBy() {
         for (PrefabInstance tree : instanceTrees) {
@@ -970,9 +980,17 @@ public final class ESEntityRuntime {
     @Nullable
     public List<ESComponent> slotsOf(String mountId) {
         PrefabInstance tree = instances.get(mountId);
-        if (tree == null || tree.isStandingBy()) {
-            return null;
-        }
+        return tree == null || tree.isStandingBy() ? null : slotsOf(tree);
+    }
+
+    /** The same of a tree that only stands by too, for giving it what was saved. */
+    @Nullable
+    List<ESComponent> slotsStandingBy(String mountId) {
+        PrefabInstance tree = instances.get(mountId);
+        return tree == null ? null : slotsOf(tree);
+    }
+
+    private static List<ESComponent> slotsOf(PrefabInstance tree) {
         List<ESComponent> slots = new ArrayList<>();
         collectSlots(tree.root(), slots);
         return slots;

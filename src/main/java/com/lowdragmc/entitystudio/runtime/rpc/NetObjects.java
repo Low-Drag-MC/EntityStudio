@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -285,7 +286,7 @@ public final class NetObjects {
      */
     @Nullable
     private static ESObject objectOf(@Nullable Level level, int entityId, String mountId, @Nullable UUID uuid) {
-        Entity entity = level == null || uuid == null ? null : level.getEntity(entityId);
+        Entity entity = level == null || uuid == null ? null : ESLevelRuntime.bodyOf(level, entityId);
         ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
         PrefabInstance tree = runtime == null ? null : runtime.instance(mountId);
         return tree == null ? null : tree.root().findByUuid(uuid);

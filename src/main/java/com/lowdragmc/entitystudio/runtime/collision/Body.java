@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import com.lowdragmc.entitystudio.runtime.entity.EntityRiding;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -390,10 +391,13 @@ public final class Body {
         return entity instanceof PartEntity<?> part ? part.getParent() : entity;
     }
 
-    /** The entity with this network id, a vanilla part included — a level's own {@code getEntity(int)} skips parts. */
+    /**
+     * The entity with this network id, a vanilla part included — a level's own {@code getEntity(int)} skips parts. On a
+     * client also what stands for one it sees from afar ({@link ESLevelRuntime#bodyOf}).
+     */
     @Nullable
     public static Entity byId(Level level, int id) {
-        Entity found = level.getEntity(id);
+        Entity found = ESLevelRuntime.bodyOf(level, id);
         if (found != null) {
             return found;
         }

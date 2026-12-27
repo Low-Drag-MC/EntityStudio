@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.far.FarDrawing;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.MaterialPass;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
@@ -356,7 +357,11 @@ public final class MeshDrawing {
             float[] box,
             Matrix4f pose,
             @Nullable MeshRendererBase renderer) {
-        if (sampling == LightSampling.POINT || context.cull() == null || intoScreen() || IrisCompat.isShadowPass()) {
+        if (sampling == LightSampling.POINT
+                || context.cull() == null
+                || intoScreen()
+                || IrisCompat.isShadowPass()
+                || FarDrawing.isDrawingCopy()) {
             return false;
         }
         Vector3f corner = LIGHT_CORNER;

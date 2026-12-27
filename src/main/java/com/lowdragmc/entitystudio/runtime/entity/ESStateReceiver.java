@@ -48,7 +48,7 @@ public final class ESStateReceiver {
             in.i16();
             ESStateWire.skip(in);
             int end = in.readerIndex();
-            Entity entity = level.getEntity(entityId);
+            Entity entity = ESLevelRuntime.bodyOf(level, entityId);
             if (entity == null) {
                 // unreachable in practice: ServerEntity.addPairing sends the spawn bundle before the first state, and
                 // the stream is ordered
@@ -81,8 +81,20 @@ public final class ESStateReceiver {
             }
         }
         if (handle.wantsResync() && handle.requestResync()) {
-            PacketDistributor.sendToServer(new ESStateResyncPayload(entity.getId()));
+            PacketDistributor.sendToServer(new ESStateResyncPayload(ESLevelRuntime.serverIdOf(entity)));
         }
+    }
+
+    /**
+     * Takes a whole state ({@link ESStateSync#wholeState}) into {@code handle}'s trees.
+     *
+     * @return false when they are not the trees it is about, or not yet: try again after their next tick
+     */
+    public static boolean applyWhole(ESEntityRuntime handle, byte[] state, long frame) {
+        ESStateWire.OnReps owed = new ESStateWire.OnReps();
+        boolean applied = applyOne(handle, ESStateBytes.reading(state), 0, state.length, frame, owed);
+        owed.run();
+        return applied;
     }
 
     /**

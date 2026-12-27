@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -172,7 +173,7 @@ public final class ESRpc {
                 }
                 if (host.level() instanceof ServerLevel level) {
                     ESRpcPayload payload = new ESRpcPayload(message);
-                    for (ServerPlayer watcher : ESStateSync.recipients(level, host)) {
+                    for (ServerPlayer watcher : ESStateSync.watchers(level, host)) {
                         ESPackets.sendTo(watcher, payload);
                     }
                 }
@@ -461,7 +462,7 @@ public final class ESRpc {
     private static void receiveOnClient(byte[] message, Level level, boolean waited) {
         ESStateBytes in = ESStateBytes.reading(message);
         int entityId = in.varInt();
-        Entity entity = level.getEntity(entityId);
+        Entity entity = ESLevelRuntime.bodyOf(level, entityId);
         if (entity == null) {
             return; // gone before the call arrived; nothing to run it on
         }

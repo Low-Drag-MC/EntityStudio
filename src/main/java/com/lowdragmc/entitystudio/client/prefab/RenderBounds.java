@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.far.FarCopies;
+import com.lowdragmc.entitystudio.client.far.FarDrawing;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
@@ -128,13 +130,21 @@ public final class RenderBounds {
             letGoOfDrawnBox(studio);
             return null;
         }
+        if (FarCopies.standsInFor(entity)) {
+            letGoOfDrawnBox(studio);
+            return false;
+        }
         rollFrame();
         boolean prop = entity instanceof StudioEntity studioEntity && !studioEntity.hasBox();
-        culled = entity;
         BEYOND.remove(entity);
+        boolean far = !IrisCompat.isShadowPass() && FarDrawing.reaches(entity, camX, camY, camZ);
+        if (far && FarDrawing.takes(entity, camX, camY, camZ)) {
+            return false;
+        }
+        culled = entity;
         // distance first, before anything is measured: every entity in the level is asked every frame. Past it, only
         // renderers never culled by distance are drawn (Unreal's bNeverDistanceCull), not the entity's own model
-        boolean beyond = !prop && !entity.shouldRender(camX, camY, camZ);
+        boolean beyond = !far && !prop && !entity.shouldRender(camX, camY, camZ);
         if (beyond && !anyNeverDistanceCulled(entity)) {
             letGoOfDrawnBox(studio);
             return entity.noCulling ? null : false;
@@ -152,7 +162,7 @@ public final class RenderBounds {
         culledBy = frustum;
         AABB box = cullingBox(entity);
         Flags flags = FLAGS.get(entity);
-        if (prop) {
+        if (prop && !far) {
             if (box == NOT_CULLED) {
                 beyond = !entity.shouldRender(camX, camY, camZ);
             } else {
@@ -176,6 +186,18 @@ public final class RenderBounds {
             return holder != null && frustum.isVisible(holder.getBoundingBoxForCulling());
         }
         return false;
+    }
+
+    /**
+     * {@link #shouldRender} for one about to be drawn from afar ({@link FarDrawing}), which has asked how far it is
+     * itself: by the frustum alone.
+     */
+    public static boolean inViewFromAfar(Entity entity, Frustum frustum) {
+        rollFrame();
+        BEYOND.remove(entity);
+        culled = entity;
+        culledBy = frustum;
+        return isInView(entity, frustum);
     }
 
     /** Whether what {@code entity} draws, however far away, is in {@code frustum}: yes when some of it cannot say where. */

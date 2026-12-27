@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -757,7 +758,7 @@ final class ReplicatedScriptVariables {
     private static ESObject mountRoot(@Nullable ESObject near, int entityId, String mount) {
         PrefabInstance here = near == null ? null : near.tree();
         Level level = here == null ? null : here.level();
-        Entity entity = level == null ? null : level.getEntity(entityId);
+        Entity entity = level == null ? null : ESLevelRuntime.bodyOf(level, entityId);
         ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
         PrefabInstance tree = runtime == null ? null : runtime.instance(mount);
         return tree == null ? null : tree.root();

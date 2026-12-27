@@ -59,6 +59,7 @@
     "SpawnEggItemMixin",
     "StableDestinationSurfaceMixin",
     "StructureTemplateAccessor",
+    "SynchedEntityDataAccessor",
     "TamableAnimalMixin",
     "ThrowableProjectileMixin",
     "TickRateManagerMixin",
