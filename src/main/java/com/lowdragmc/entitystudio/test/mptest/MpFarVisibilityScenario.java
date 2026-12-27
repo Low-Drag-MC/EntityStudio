@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -61,9 +60,8 @@ public class MpFarVisibilityScenario implements MPScenario {
     static {
         Prefabs.register(TOWER, () -> {
             ESObject root = new ESObject("tower");
-            FarVisibilityComponent far = new FarVisibilityComponent();
-            far.setDistance(DISTANCE);
-            root.addComponent(far);
+            root.setVisibleDistance(DISTANCE);
+            root.setReplicated(true);
             ESObject block = new ESObject("block");
             block.transform().localPosition(-8f, 0f, -8f);
             block.transform().localScale(16f, 16f, 16f);
@@ -118,7 +116,7 @@ public class MpFarVisibilityScenario implements MPScenario {
 
         s.server("seen from further, and moved up", sc -> {
             Entity body = body(sc);
-            ESEntityRuntime.find(body, FarVisibilityComponent.class).setDistance(FURTHER);
+            ESEntityRuntime.of(body).all().getFirst().root().setVisibleDistance(FURTHER);
             body.setPos(AT.add(0, UP, 0));
         });
         s.client(EsMpStage.WATCHER, "⭐ told of both", b -> changed(b, ctx -> FarWatch.standIn(id(ctx, BODY))));

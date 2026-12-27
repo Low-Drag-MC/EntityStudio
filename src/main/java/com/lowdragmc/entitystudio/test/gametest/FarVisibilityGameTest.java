@@ -27,7 +27,6 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.far.FarBodies;
 import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
 import com.lowdragmc.entitystudio.runtime.far.FarBodyWire;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -64,6 +63,7 @@ import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -105,6 +105,9 @@ public final class FarVisibilityGameTest {
     /** Alone: it sets how far the server lets any be seen. */
     private static final String LIMIT = "es_far_visibility_limit";
 
+    /** Alone: it sets the server's view distance. */
+    private static final String VIEW_DISTANCE = "es_far_visibility_view_distance";
+
     /** Alone: others have the prefabs read again, and what is told of one is then not ready for up to ten ticks. */
     private static final String AT_ONCE = "es_far_visibility_at_once";
 
@@ -114,12 +117,20 @@ public final class FarVisibilityGameTest {
     /** A crate the physics moves. */
     private static final ResourceLocation CRATE = ResourceLocation.fromNamespaceAndPath("estest", "far_crate");
 
+    /** One seen from no further than its chunk is loaded at a view distance of eight. */
+    private static final ResourceLocation NEAR = ResourceLocation.fromNamespaceAndPath("estest", "far_near");
+
     private static final float DISTANCE = 400f;
 
     static {
         ESComponents.register(ESComponentType.of(Held.TYPE, Held::new));
         Prefabs.register(SEEN, FarVisibilityGameTest::seen);
         Prefabs.register(PASSING, FarVisibilityGameTest::seen);
+        Prefabs.register(NEAR, () -> {
+            ESObject root = seen();
+            root.setVisibleDistance(100f);
+            return root;
+        });
         Prefabs.register(CRATE, () -> {
             ESObject root = seen();
             ColliderComponent box = new ColliderComponent();
@@ -136,9 +147,7 @@ public final class FarVisibilityGameTest {
 
     private static ESObject seen() {
         ESObject root = new ESObject("seen");
-        FarVisibilityComponent far = new FarVisibilityComponent();
-        far.setDistance(DISTANCE);
-        root.addComponent(far);
+        root.setVisibleDistance(DISTANCE);
         root.addComponent(new Held());
         return root;
     }
@@ -393,10 +402,8 @@ public final class FarVisibilityGameTest {
         return all.getFirst();
     }
 
-    private static FarVisibilityComponent visibility(Entity body) {
-        return ESEntityRuntime.of(body)
-                .findAllCached(FarVisibilityComponent.class)
-                .getFirst();
+    private static ESObject root(Entity body) {
+        return ESEntityRuntime.of(body).all().getFirst().root();
     }
 
     /** The number in a whole state, as a client's trees of the same prefab take it. */
@@ -456,7 +463,7 @@ public final class FarVisibilityGameTest {
                             body[0].getX(),
                             watcher[0].motion(body[0].getUUID()).x(),
                             1e-9);
-                    visibility(body[0]).setDistance(100f);
+                    root(body[0]).setVisibleDistance(200f);
                 })
                 .thenWaitUntil(() ->
                         assertTrue(helper, "⭐ seen less far, no longer told", watcher[0].of(body[0].getUUID()) == null))
@@ -464,23 +471,24 @@ public final class FarVisibilityGameTest {
                     assertTrue(
                             helper, "nor its state", !ESStateSync.isTold(ground.level(), body[0], watcher[0].player));
                     assertTrue(helper, "kept: it is still seen from afar", has(ground, body[0].getUUID()));
-                    visibility(body[0]).setDistance(DISTANCE);
+                    root(body[0]).setVisibleDistance(DISTANCE);
                 })
                 .thenWaitUntil(() -> assertTrue(helper, "⭐ and again", watcher[0].of(body[0].getUUID()) != null))
-                .thenExecute(() -> visibility(body[0]).setEnabled(false))
+                .thenExecute(() -> root(body[0]).setEnabled(false))
                 .thenWaitUntil(() -> assertTrue(
                         helper,
                         "⭐ switched off, it is forgotten",
                         watcher[0].of(body[0].getUUID()) == null && !has(ground, body[0].getUUID())))
-                .thenExecute(() -> visibility(body[0]).setEnabled(true))
+                .thenExecute(() -> root(body[0]).setEnabled(true))
                 .thenWaitUntil(() ->
                         assertTrue(helper, "⭐ switched on, told of again", watcher[0].of(body[0].getUUID()) != null))
-                .thenExecute(() -> visibility(body[0]).setDistance(0f))
+                // no further than Minecraft sends anything anyway
+                .thenExecute(() -> root(body[0]).setVisibleDistance(32f))
                 .thenWaitUntil(() -> assertTrue(
                         helper,
-                        "at no distance, forgotten",
+                        "⭐ seen from near alone, forgotten",
                         watcher[0].of(body[0].getUUID()) == null && !has(ground, body[0].getUUID())))
-                .thenExecute(() -> visibility(body[0]).setDistance(DISTANCE))
+                .thenExecute(() -> root(body[0]).setVisibleDistance(DISTANCE))
                 .thenWaitUntil(() -> assertTrue(
                         helper, "⭐ at some distance again, told of again", watcher[0].of(body[0].getUUID()) != null))
                 .thenExecute(() -> {
@@ -1309,6 +1317,57 @@ public final class FarVisibilityGameTest {
                     body[0].discard();
                     watcher[0].leave();
                     ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** Seen from less far than chunks are loaded round every player, it is not kept while its chunk is away, nor saved. */
+    @GameTest(template = "empty", batch = VIEW_DISTANCE, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void oneSeenFromCloseByIsNotKept(GameTestHelper helper) {
+        PlayerList players = helper.getLevel().getServer().getPlayerList();
+        int was = players.getViewDistance();
+        Ground ground = Ground.of(helper, 15);
+        ServerLevel level = ground.level();
+        UUID far = UUID.randomUUID(), near = UUID.randomUUID();
+        Entity[] left = new Entity[1];
+        Watcher[] watcher = new Watcher[1];
+        players.setViewDistance(8);
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    ground.put(ground.middle(), far);
+                    left[0] = ground.put(ground.middle(), near, NEAR);
+                    // its own view distance is two chunks: Minecraft sends it neither
+                    watcher[0] = new Watcher(helper, ground.middle().add(60, 0, 0));
+                })
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "⭐ told of both", watcher[0].isLive(left[0]) && watcher[0].of(far) != null))
+                .thenExecute(() -> {
+                    assertTrue(helper, "one in the file", has(ground, far));
+                    assertTrue(helper, "⭐ the other not", !has(ground, near));
+                    watcher[0].stand(ground.middle().add(300, 0, 0));
+                    ground.force(false);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "⭐ their chunk went, one told of still", left[0].isRemoved() && watcher[0].isAway(far)))
+                .thenExecute(() -> {
+                    assertTrue(helper, "one kept", has(ground, far));
+                    assertTrue(helper, "⭐ the other not", !has(ground, near) && watcher[0].of(near) == null);
+                    ground.force(true);
+                    watcher[0].stand(ground.middle().add(60, 0, 0));
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "⭐ told of again with its chunk",
+                        level.getEntity(near) != null && watcher[0].isLive(level.getEntity(near))))
+                .thenExecute(() -> {
+                    level.getEntity(far).discard();
+                    level.getEntity(near).discard();
+                    watcher[0].leave();
+                    ground.force(false);
+                    players.setViewDistance(was);
                 })
                 .thenSucceed();
     }

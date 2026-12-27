@@ -172,6 +172,9 @@ final class StaticBatchSet implements DrawStateListener {
     private boolean masked;
 
     private long checkedTape = NOT_CHECKED;
+    /** {@link ESObject#visibleDistanceEpoch} the parts were last all checked at. */
+    private int distances;
+
     private int rollAt;
 
     /** Where the tree stood when it was culled this frame, which the blocks are culled by. */
@@ -290,12 +293,15 @@ final class StaticBatchSet implements DrawStateListener {
         PerspectivePass pass = context.pass();
         RenderBounds.Cull cull = context.cull();
         boolean shadow = IrisCompat.isShadowPass();
+        float within = cull == null ? 0f : cull.seenWithin(root);
         for (int b = 0; b < blocks.length; b++) {
             StaticBatchRenderer proxy = proxies[b];
             if (shown[b] == null || pass != null && !pass.draws(proxy) || shadow && !proxy.castsShadow()) {
                 continue;
             }
-            if (boxed && cull != null && !RenderBounds.drawnBox(proxy.boundsSettings(), cull, worldBoxes, b * 6)) {
+            if (boxed
+                    && cull != null
+                    && !RenderBounds.drawnBox(proxy.boundsSettings(), cull, within, worldBoxes, b * 6)) {
                 continue;
             }
             MeshDrawing.draw(context, proxy, rootMatrix, null);
@@ -355,6 +361,7 @@ final class StaticBatchSet implements DrawStateListener {
         Set<MeshRendererBase> marked = Collections.newSetFromMap(new IdentityHashMap<>());
         List<ReadPart> parts = new ArrayList<>();
         visit(root, -1, objectList, parentList, watchedList, unresolvedList, marked, parts);
+        distances = root.visibleDistanceEpoch();
         watched = watchedList.toArray(new MeshRendererComponent[0]);
         for (MeshRendererComponent renderer : watched) {
             renderer.setDrawStateListener(this);
@@ -562,10 +569,16 @@ final class StaticBatchSet implements DrawStateListener {
 
     /**
      * Whether a renderer marked static draws in a way a merge can: no sorting, no values of its own, no morphs, culled
-     * by its mesh's own box and by no distance of its own (a block is culled by its geometry's box, as a whole).
+     * by its mesh's own box and by no distance but its whole tree's (a block is culled by its geometry's box, as a
+     * whole).
      */
     private static boolean mergeable(MeshRendererComponent renderer, Mesh mesh) {
         BoundsSettings bounds = renderer.boundsSettings();
+        if (!bounds.neverDistanceCull
+                && renderer.owner() != null
+                && renderer.owner().visibleWithin() > 0f) {
+            return false;
+        }
         if (mesh.submeshCount() > Long.SIZE
                 || renderer.sortMode() == MeshSortMode.DISTANCE
                 || renderer.hasMaterialParameterValues()
@@ -688,7 +701,10 @@ final class StaticBatchSet implements DrawStateListener {
             checkedTape = still == null ? NOT_CHECKED : still.tapeVersion;
         }
         lookAgainAtUnresolved(now);
-        for (int i = 0; i < ROLL_PARTS && i < partCount; i++) {
+        // all of them at once when an object was given another distance to be seen from, which no renderer is told of
+        int rolled = distances == root.visibleDistanceEpoch() ? Math.min(ROLL_PARTS, partCount) : partCount;
+        distances = root.visibleDistanceEpoch();
+        for (int i = 0; i < rolled; i++) {
             int p = rollAt;
             rollAt = (rollAt + 1) % partCount;
             if (blockOf[p] >= 0 && !dropped[p] && !drawsAsRead(p)) {

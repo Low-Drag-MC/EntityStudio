@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.far.FarCopies;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
+import com.lowdragmc.entitystudio.runtime.far.VisibleDistance;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,10 +90,7 @@ public final class FarWatch {
 
     /** From how far this client has that seen. */
     public static float distance(Entity body) {
-        return trees(body)
-                .findAllCached(FarVisibilityComponent.class)
-                .getFirst()
-                .distance();
+        return VisibleDistance.of(body);
     }
 
     @Nullable

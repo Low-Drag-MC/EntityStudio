@@ -274,7 +274,7 @@ public final class ESMountRenderer {
                 : RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
         if (cull != null && VanillaHitReactions.isTilted(entity)) {
             // measured where it would be on a body that stands
-            cull = new RenderBounds.Cull(null, cull.beyondReach());
+            cull = cull.withoutFrustum();
         }
         ESMounts mounts = ESMounts.of(entity);
         for (ESMount mount : mounts.mounts()) {

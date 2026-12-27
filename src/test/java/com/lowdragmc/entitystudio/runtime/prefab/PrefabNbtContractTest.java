@@ -33,10 +33,13 @@ class PrefabNbtContractTest {
     void optionalKeysAreOmittedWhenUnset() {
         CompoundTag plain = new ESObject("plain").serialize();
         assertFalse(plain.contains("unitHeight"));
+        assertFalse(plain.contains("visibleDistance"));
 
         ESObject root = new ESObject("root");
         root.setUnitHeight(1.75f);
+        root.setVisibleDistance(512f);
         assertEquals(1.75f, root.serialize().getFloat("unitHeight"), 1e-6f);
+        assertEquals(512f, root.serialize().getFloat("visibleDistance"));
     }
 
     /** An absent switch means on, for both: a tree written without them was running and drawn. */

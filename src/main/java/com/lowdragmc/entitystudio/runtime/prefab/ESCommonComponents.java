@@ -26,7 +26,6 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -305,10 +304,6 @@ public final class ESCommonComponents {
         // the other thing a prefab puts into the level around it. Both sides, though only a client's frame reads it;
         // nothing to tick: where it stands is read when the wind is asked for (runtime/wind/WindSources)
         shipped(ESComponentType.of(WindSourceComponent.TYPE, WindSourceComponent::new)
-                .category(ESComponentType.RENDERING));
-        // Has the body seen from further than Minecraft sends it (doc 99 §2.3). Both sides: the server reads it to know
-        // whom to tell of the body, a client how far away to draw it
-        shipped(ESComponentType.of(FarVisibilityComponent.TYPE, FarVisibilityComponent::new)
                 .category(ESComponentType.RENDERING));
         // Declares an input context and nothing else; the client reconciles what is declared (InputContextComponent).
         // Several to an object, because contexts are additive and picking one would be a silent loss.

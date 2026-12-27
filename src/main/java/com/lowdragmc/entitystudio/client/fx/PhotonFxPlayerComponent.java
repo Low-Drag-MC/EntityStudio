@@ -335,7 +335,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
             played = instance.fx();
             seenFx = FXHelper.generation();
             instance.setForcedDeath(forcedDeath);
-            instance.setDrawDistances(bounds);
+            instance.setDrawDistances(bounds, object);
             instance.setPerspective(perspective, hostEntity());
             instance.setShownWhile(this::isDrawn);
         }

@@ -133,9 +133,9 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /** Holds it to an FX player's draw distances ({@link PhotonFxExecutor#setDrawDistances}). Nothing on a test double. */
-    public void setDrawDistances(@Nullable BoundsSettings settings) {
+    public void setDrawDistances(BoundsSettings settings, ESObject on) {
         if (executor != null) {
-            executor.setDrawDistances(settings);
+            executor.setDrawDistances(settings, on);
         }
     }
 

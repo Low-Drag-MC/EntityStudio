@@ -140,15 +140,15 @@ public final class ESServerConfig {
         builder.pop();
         builder.comment("Far visibility").push("farVisibility");
         FAR_VISIBILITY_LIMIT = builder.comment(
-                        "The furthest, in blocks, a body with a Far Visibility component is seen from, whatever its"
-                                + " Distance says. Each player within it is sent the body's state like one nearby.",
+                        "The furthest, in blocks, a prefab with a Visible Distance on its root is seen from, whatever"
+                                + " that says. Each player within it is sent the body's state like one nearby.",
                         "0 turns far visibility off: bodies are seen as far as Minecraft shows them.")
                 .defineInRange("maxDistance", DEFAULT_FAR_VISIBILITY_LIMIT, 0, DEFAULT_FAR_VISIBILITY_LIMIT);
         builder.pop();
         SPEC = builder.build();
     }
 
-    /** The furthest a body is seen from by its Far Visibility component, blocks; 0 for off (doc 99 §2.3). */
+    /** The furthest a body is seen from by its prefab's visible distance, blocks; 0 for off (doc 99 §2.3). */
     public static int farVisibilityLimit() {
         try {
             return FAR_VISIBILITY_LIMIT.get();

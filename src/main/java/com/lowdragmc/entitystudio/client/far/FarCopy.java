@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
 import com.lowdragmc.entitystudio.runtime.far.FarBodyWire;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
+import com.lowdragmc.entitystudio.runtime.far.VisibleDistance;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -100,7 +100,7 @@ final class FarCopy {
     boolean isDrawn() {
         Player player = Minecraft.getInstance().player;
         return entity != null
-                && FarVisibilityComponent.distanceOf(entity) > 0
+                && VisibleDistance.allowed(entity) > 0
                 && (real == null || player == null || !real.hasIndirectPassenger(player));
     }
 

@@ -418,6 +418,20 @@ public class StaticBatchingScenario implements UIScenario {
                 stats -> dropped(stats, 1));
         sameAsOff(s, "a cube given a max draw distance", ctx -> renderer(ctx, PLACED, "Cube_0_2")
                 .setCullDistance(0f));
+        String armNear = "the arm the swing hangs from seen from four blocks";
+        change(s, armNear, ctx -> object(ctx, ARM).setVisibleDistance(4f), stats -> dropped(stats, 1));
+        s.check("the swing gone from the picture", ctx -> differing("a cube given a max draw distance", armNear) > 100);
+        sameAsOff(s, armNear, ctx -> object(ctx, ARM).setVisibleDistance(0f));
+        // the whole tree's distance takes no part out of a block
+        change(
+                s,
+                "the prop seen from four blocks",
+                ctx -> tree(ctx, PLACED).root().setVisibleDistance(4f),
+                stats -> merged(stats, 0));
+        s.check("none of it drawn", ctx -> StaticBatches.drawnLastFrame() == 0);
+        String propFar = "the prop seen from further than it is";
+        change(s, propFar, ctx -> tree(ctx, PLACED).root().setVisibleDistance(64f), stats -> merged(stats, 0));
+        sameAsOff(s, propFar, ctx -> tree(ctx, PLACED).root().setVisibleDistance(0f));
         change(
                 s,
                 "a cube put on a joint",

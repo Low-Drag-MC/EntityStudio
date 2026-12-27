@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.far.VisibleDistance;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -43,6 +44,10 @@ import org.joml.Vector3f;
  * Trees placed without an entity ({@link #cullPlaced}) and an editor's views ({@link #drawnInEditor}) are culled the
  * same way.
  *
+ * <p>An object's own {@link ESObject#visibleDistance} culls every renderer under it as a draw distance of its own does,
+ * but in blocks as they are: only an Entity Distance under 100% shortens it ({@link #visibleScale}). A root's holds for
+ * all of its prefab, in the level alone: an editor shows the prefab itself.
+ *
  * <p>Render thread only, but for {@link #boxForCulling}; the tables hold one frame and are cleared at its end
  * ({@link #endFrame}). A still tree's boxes are kept between frames ({@link #walkTree}).
  */
@@ -66,6 +71,9 @@ public final class RenderBounds {
 
     @Nullable
     private static Frustum culledBy;
+
+    /** {@link Cull#seenFrom} of {@link #culled}. */
+    private static float culledFrom;
 
     /** The frustum a shader pack's shadow pass last culled entities by, and the frame it did. */
     @Nullable
@@ -149,26 +157,31 @@ public final class RenderBounds {
             letGoOfDrawnBox(studio);
             return entity.noCulling ? null : false;
         }
+        AABB box = cullingBox(entity);
+        Flags flags = FLAGS.get(entity);
+        Vec3 eye = new Vec3(camX, camY, camZ);
+        culledFrom = seenWhole(entity, box, eye);
+        beyond |= !far && isPastItsDistance(entity, box, eye);
         // vanilla's never-culled entity stays so; its renderers' draw distances still hold
         if (entity.noCulling && !prop) {
             culledBy = null;
-            cullingBox(entity);
-            if (beyond) {
-                BEYOND.add(entity);
-                return true;
+            if (!beyond) {
+                return null;
             }
-            return null;
+            if (flags == null || !flags.neverDistanceCull) {
+                return false;
+            }
+            BEYOND.add(entity);
+            return true;
         }
         culledBy = frustum;
-        AABB box = cullingBox(entity);
-        Flags flags = FLAGS.get(entity);
         if (prop && !far) {
             if (box == NOT_CULLED) {
-                beyond = !entity.shouldRender(camX, camY, camZ);
+                beyond |= !entity.shouldRender(camX, camY, camZ);
             } else {
                 double dx = entity.getX() - camX, dy = entity.getY() - camY, dz = entity.getZ() - camZ;
                 double range = Math.max(1.0, box.getSize()) * 64.0 * Entity.getViewScale();
-                beyond = dx * dx + dy * dy + dz * dz >= range * range;
+                beyond |= dx * dx + dy * dy + dz * dz >= range * range;
             }
         }
         if (beyond) {
@@ -189,6 +202,31 @@ public final class RenderBounds {
     }
 
     /**
+     * Whether all {@code entity} shows is prefabs seen from less far than this camera is: it is then not drawn at all,
+     * its name and its shadow included.
+     */
+    private static boolean isPastItsDistance(Entity entity, AABB box, Vec3 eye) {
+        if (box == NOT_CULLED) {
+            return false;
+        }
+        double distance = VisibleDistance.ofAllShown(entity, !(entity instanceof StudioEntity)) * visibleScale();
+        return distance > 0 && box.distanceToSqr(eye) > distance * distance;
+    }
+
+    /** {@link Cull#seenFrom} of {@code entity}, whose box this is, from {@code eye}. */
+    private static float seenWhole(Entity entity, AABB box, Vec3 eye) {
+        float from = box == NOT_CULLED ? 0f : VisibleDistance.of(entity);
+        double distance = from * visibleScale();
+        return box.distanceToSqr(eye) <= distance * distance ? from : 0f;
+    }
+
+    /** What an object's {@link ESObject#visibleDistance} is taken times: Entity Distance, which never lengthens it. */
+    public static double visibleScale() {
+        return Math.min(
+                1.0, Minecraft.getInstance().options.entityDistanceScaling().get());
+    }
+
+    /**
      * {@link #shouldRender} for one about to be drawn from afar ({@link FarDrawing}), which has asked how far it is
      * itself: by the frustum alone.
      */
@@ -197,6 +235,7 @@ public final class RenderBounds {
         BEYOND.remove(entity);
         culled = entity;
         culledBy = frustum;
+        culledFrom = VisibleDistance.of(entity);
         return isInView(entity, frustum);
     }
 
@@ -228,8 +267,26 @@ public final class RenderBounds {
     /**
      * How an entity's renderers are culled as it is drawn: the frustum it was culled by (none for an entity vanilla
      * never culls), and whether it is drawn past its distance, for its never-distance-culled renderers only.
+     *
+     * @param seenFrom how far away the furthest seen of its prefabs is seen, when the nearest of what it draws is within
+     *                 that: that prefab is then drawn whole, and goes out of sight as one. 0 when it is not
      */
-    public record Cull(@Nullable Frustum frustum, boolean beyondReach) {}
+    public record Cull(@Nullable Frustum frustum, boolean beyondReach, float seenFrom) {
+
+        Cull(@Nullable Frustum frustum, boolean beyondReach) {
+            this(frustum, beyondReach, 0f);
+        }
+
+        public Cull withoutFrustum() {
+            return new Cull(null, beyondReach, seenFrom);
+        }
+
+        /** How far away every renderer of {@code root}'s tree is seen; 0 for no limit. */
+        float seenWithin(ESObject root) {
+            float distance = root.visibleDistance();
+            return seenFrom > 0f && distance >= seenFrom ? 0f : distance;
+        }
+    }
 
     /**
      * In the world as just culled; in a shader pack's shadow pass by the frustum the pack culls its entities by, so a
@@ -239,12 +296,16 @@ public final class RenderBounds {
     @Nullable
     public static Cull cullFor(Entity entity, boolean shadowPass) {
         if (shadowPass) {
-            cullingBox(entity);
+            AABB box = cullingBox(entity);
+            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             // as in the main pass, vanilla's never-culled entity has no frustum for its renderers to be culled by
             boolean prop = entity instanceof StudioEntity studio && !studio.hasBox();
-            return new Cull(entity.noCulling && !prop ? null : shadowFrustum(), BEYOND.contains(entity));
+            return new Cull(
+                    entity.noCulling && !prop ? null : shadowFrustum(),
+                    BEYOND.contains(entity),
+                    seenWhole(entity, box, eye));
         }
-        return culled == entity ? new Cull(culledBy, BEYOND.contains(entity)) : null;
+        return culled == entity ? new Cull(culledBy, BEYOND.contains(entity), culledFrom) : null;
     }
 
     /**
@@ -268,13 +329,14 @@ public final class RenderBounds {
     public static void forget() {
         culled = null;
         culledBy = null;
+        culledFrom = 0f;
     }
 
     /**
      * How a tree standing in the level by itself is culled, as a prop with no box of its own is
-     * ({@link #shouldRender}): what it draws seen as far as it is big, the whole tree by the frustum, then each renderer
-     * by {@link #drawn}. Null when none of it is drawn. A tree something of which cannot say where it draws is left to
-     * its renderers' own draw distances: there is no entity's box to measure it by instead.
+     * ({@link #shouldRender}): what it draws seen as far as its root says or it is big, the whole tree by the frustum,
+     * then each renderer by {@link #drawn}. Null when none of it is drawn. A tree something of which cannot say where it
+     * draws is left to its renderers' own draw distances: there is no entity's box to measure it by instead.
      */
     @Nullable
     public static Cull cullPlaced(PrefabInstance instance, @Nullable Frustum frustum, Vec3 camera) {
@@ -290,14 +352,15 @@ public final class RenderBounds {
         }
         AABB box = new AABB(GROWN[0], GROWN[1], GROWN[2], GROWN[3], GROWN[4], GROWN[5]);
         double range = Math.max(1.0, box.getSize()) * 64.0 * Entity.getViewScale();
-        boolean beyond = at.distanceToSqr(camera) >= range * range;
+        double own = instance.root().visibleDistance() * visibleScale();
+        boolean beyond = own > 0 ? box.distanceToSqr(camera) > own * own : at.distanceToSqr(camera) >= range * range;
         if (beyond && !neverDistanceCull) {
             return null;
         }
         if (frustum != null && !neverCulled && !frustum.isVisible(box.inflate(0.5))) {
             return null;
         }
-        return new Cull(frustum, beyond);
+        return new Cull(frustum, beyond, instance.root().visibleDistance());
     }
 
     /** Drawn past its distance for its never-distance-culled renderers alone: its own model is not drawn then. */
@@ -306,9 +369,21 @@ public final class RenderBounds {
     }
 
     /**
+     * How far away what is on {@code object} is seen by it and the objects it is under, {@code whole} being how far all
+     * of its tree is; 0 for no limit.
+     */
+    public static float seenWithin(@Nullable ESObject object, @Nullable BoundsSettings settings, float whole) {
+        if (object == null || settings != null && settings.neverDistanceCull) {
+            return 0f;
+        }
+        float part = object.visibleWithin();
+        return part == 0f || whole > 0f && whole < part ? whole : part;
+    }
+
+    /**
      * Whether a renderer is drawn as {@code cull} has its entity drawn: within its draw distances as Unreal measures
-     * them ({@link BoundsSettings#drawnAt}) and in the frustum unless never culled. One with no bounds this frame is
-     * never frustum-culled and is measured to its object.
+     * them ({@link BoundsSettings#drawnAt}), within how far the objects it is under are seen, and in the frustum unless
+     * never culled. One with no bounds this frame is never frustum-culled and is measured to its object.
      */
     public static boolean drawn(ESComponent component, Cull cull) {
         BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
@@ -316,7 +391,10 @@ public final class RenderBounds {
             return false;
         }
         Seen seen = COMPONENTS.get(component);
-        if (settings != null && settings.cullsByDistance()) {
+        ESObject object = component.owner();
+        PrefabInstance tree = object == null ? null : object.tree();
+        float within = seenWithin(object, settings, tree == null ? 0f : cull.seenWithin(tree.root()));
+        if (within > 0f || settings != null && settings.cullsByDistance()) {
             Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             double distance = -1, radius = 0;
             if (seen != null) {
@@ -330,8 +408,7 @@ public final class RenderBounds {
                     distance = eye.distanceTo(at);
                 }
             }
-            if (distance >= 0
-                    && !settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale())) {
+            if (distance >= 0 && !isNearEnough(settings, within, distance, radius)) {
                 return false;
             }
         }
@@ -343,12 +420,34 @@ public final class RenderBounds {
     }
 
     /**
-     * {@link #drawn} for a box its drawer measured in the level itself, six doubles at {@code at}: a static batch's
-     * block (doc 86), by its parts' settings, which cull by no draw distance.
+     * Whether what is in a ball is within its draw distances and {@code within}, {@link #seenWithin}.
+     *
+     * @param distance to the ball's middle
      */
-    static boolean drawnBox(BoundsSettings settings, Cull cull, double[] boxes, int at) {
+    public static boolean isNearEnough(
+            @Nullable BoundsSettings settings, float within, double distance, double radius) {
+        double closest = Math.max(0, distance - radius);
+        return (within == 0f || closest <= within * visibleScale())
+                && (settings == null || settings.drawnAt(closest, distance + radius, Entity.getViewScale()));
+    }
+
+    /**
+     * {@link #drawn} for a box its drawer measured in the level itself, six doubles at {@code at}: a static batch's
+     * block (doc 86), by its parts' settings, which cull by no draw distance but {@code within}, how far away the whole
+     * tree is seen.
+     */
+    static boolean drawnBox(BoundsSettings settings, Cull cull, float within, double[] boxes, int at) {
         if (cull.beyondReach() && !settings.neverDistanceCull) {
             return false;
+        }
+        if (within > 0f && !settings.neverDistanceCull) {
+            double x = boxes[at + 3] - boxes[at], y = boxes[at + 4] - boxes[at + 1], z = boxes[at + 5] - boxes[at + 2];
+            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            double distance =
+                    Math.sqrt(eye.distanceToSqr(boxes[at] + x / 2, boxes[at + 1] + y / 2, boxes[at + 2] + z / 2));
+            if (!isNearEnough(null, within, distance, Math.sqrt(x * x + y * y + z * z) / 2)) {
+                return false;
+            }
         }
         Frustum frustum = cull.frustum();
         return frustum == null
@@ -383,7 +482,8 @@ public final class RenderBounds {
      */
     public static boolean drawnInEditor(ESComponent component, PoseStack poseStack) {
         BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
-        boolean byDistance = settings != null && settings.cullsByDistance();
+        float within = seenWithin(component.owner(), settings, 0f);
+        boolean byDistance = within > 0f || settings != null && settings.cullsByDistance();
         if (!byDistance && settings != null && settings.neverCulled) {
             return true;
         }
@@ -422,8 +522,7 @@ public final class RenderBounds {
         } else {
             return true;
         }
-        double distance = VIEWED_AT.distance(VIEW_EYE);
-        return settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
+        return isNearEnough(settings, within, VIEWED_AT.distance(VIEW_EYE), radius);
     }
 
     /**
@@ -599,7 +698,11 @@ public final class RenderBounds {
     }
 
     /** Grows {@link #GROWN} by every renderer {@code PrefabRenderWalk} would draw; whether it grew. */
-    private static boolean walk(ESObject object, double ox, double oy, double oz, boolean started) {
+    private static boolean walk(ESObject root, double ox, double oy, double oz, boolean started) {
+        return walk(root, root, ox, oy, oz, started);
+    }
+
+    private static boolean walk(ESObject root, ESObject object, double ox, double oy, double oz, boolean started) {
         if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
             return false;
         }
@@ -617,8 +720,10 @@ public final class RenderBounds {
             }
             if (!boxOf(component, BOX)) {
                 known = false;
-                if (settings != null && settings.cullsByDistance() && component.owner() != null) {
-                    Vec3 place = placeOf(component.owner(), ox, oy, oz);
+                if (settings != null && settings.cullsByDistance()
+                        || root.visibleDistance() > 0f
+                        || object.visibleWithin() > 0f) {
+                    Vec3 place = placeOf(object, ox, oy, oz);
                     PLACES.put(component, place);
                     if (capturing != null) {
                         capturing.placed(component, place);
@@ -659,7 +764,7 @@ public final class RenderBounds {
         }
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
-            grew |= walk(children.get(i), ox, oy, oz, started || grew);
+            grew |= walk(root, children.get(i), ox, oy, oz, started || grew);
         }
         return grew;
     }
@@ -769,7 +874,7 @@ public final class RenderBounds {
         @Nullable
         ESObject root;
 
-        int structure;
+        int structure, distances;
 
         /** Whether what is written here may be answered again. */
         boolean holds;
@@ -802,7 +907,11 @@ public final class RenderBounds {
         }
 
         boolean readsAsWritten(ESObject root) {
-            return holds && this.root == root && structure == root.structureEpoch() && tape.matches(root);
+            return holds
+                    && this.root == root
+                    && structure == root.structureEpoch()
+                    && distances == root.visibleDistanceEpoch()
+                    && tape.matches(root);
         }
 
         boolean stillIn(int now) {
@@ -851,6 +960,7 @@ public final class RenderBounds {
             }
             this.root = root;
             structure = root.structureEpoch();
+            distances = root.visibleDistanceEpoch();
             writtenInFrame = now;
             stillInFrame = now;
             return true;
@@ -1168,7 +1278,7 @@ public final class RenderBounds {
     static boolean drawnInEditor(
             ESComponent component, PoseStack poseStack, FrustumIntersection view, float[] boxes, int at) {
         BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
-        if (settings != null && settings.cullsByDistance()) {
+        if (settings != null && settings.cullsByDistance() || seenWithin(component.owner(), settings, 0f) > 0f) {
             return drawnInEditor(component, poseStack);
         }
         return settings != null && settings.neverCulled

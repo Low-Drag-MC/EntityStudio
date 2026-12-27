@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
+import com.lowdragmc.entitystudio.runtime.far.VisibleDistance;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -39,10 +39,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * Draws the bodies seen from afar ({@link FarVisibilityComponent}), right after the level's entities: the stand-ins of
- * those the server does not send ({@link FarCopies}), and those it does send that the level's own fog would hide, or
- * whose piece of terrain is not there to be drawn with ({@link #takes}). Through a fog of their own ({@link DrawFog}),
- * which ends where each is seen no longer.
+ * Draws the bodies seen from afar ({@link VisibleDistance}), right after the level's entities: the stand-ins of those
+ * the server does not send ({@link FarCopies}), and those it does send that the level's own fog would hide, or whose
+ * piece of terrain is not there to be drawn with ({@link #takes}). Through a fog of their own ({@link DrawFog}), which
+ * ends where each is seen no longer.
  *
  * <p>Under water, in the Nether, blinded: a fog nearer than the render distance is what one sees through there, and
  * holds for these too. A shader pack fogs by itself, from the depth it finds, and some do not at all; and where another
@@ -67,10 +67,15 @@ public final class FarDrawing {
     /**
      * @param range    how far it is seen
      * @param away     how far it is
+     * @param near     how far the nearest of what it draws is
      * @param reach    how far what it draws goes from where it is; 0 when it cannot say
      * @param copy     what it stands in with, or null for the body itself
      */
-    private record Seen(Entity entity, double range, double away, double reach, @Nullable FarCopy copy) {}
+    private record Seen(Entity entity, double range, double away, double near, double reach, @Nullable FarCopy copy) {}
+
+    private static Seen seen(Entity entity, double away, Vec3 eye, @Nullable FarCopy copy) {
+        return new Seen(entity, rangeOf(entity), away, nearest(entity, away, eye), reachOf(entity), copy);
+    }
 
     /**
      * @param past   whether it is seen from further than the level is
@@ -124,10 +129,14 @@ public final class FarDrawing {
         return drawingCopy;
     }
 
-    /** Whether {@code entity} is seen from as far as this camera is by its Far Visibility, however small it is. */
+    /** Whether {@code entity} is seen from as far as this camera is by a distance of its own, however small it is. */
     public static boolean reaches(Entity entity, double camX, double camY, double camZ) {
         double range = rangeOf(entity);
-        return range > 0 && entity.distanceToSqr(camX, camY, camZ) <= range * range;
+        if (range <= 0) {
+            return false;
+        }
+        double away = Math.sqrt(entity.distanceToSqr(camX, camY, camZ));
+        return away <= range || nearest(entity, away, new Vec3(camX, camY, camZ)) <= range;
     }
 
     /** Whether {@code entity}, which this camera {@link #reaches}, is drawn here and not by the level's entity pass. */
@@ -145,13 +154,12 @@ public final class FarDrawing {
             return false;
         }
         double away = Math.sqrt(entity.distanceToSqr(camX, camY, camZ));
-        double reach = reachOf(entity);
         BlockPos at = entity.blockPosition();
-        if (away + reach < levelClear()
+        if (away + reachOf(entity) < levelClear()
                 && (level.isOutsideBuildHeight(at.getY()) || minecraft.levelRenderer.isSectionCompiled(at))) {
             return false;
         }
-        TAKEN.put(entity, new Seen(entity, rangeOf(entity), away, reach, null));
+        TAKEN.put(entity, seen(entity, away, new Vec3(camX, camY, camZ), null));
         return true;
     }
 
@@ -163,15 +171,14 @@ public final class FarDrawing {
                 : start;
     }
 
-    /** As its components say, and no further than the player has bodies drawn (Entity Distance). */
+    /** As its prefabs say, and no further than the player has bodies drawn ({@link RenderBounds#visibleScale}). */
     private static double rangeOf(Entity entity) {
-        double range = FarVisibilityComponent.distanceOf(entity);
-        if (range <= 0) {
-            return 0;
-        }
-        range *= Math.min(
-                1.0, Minecraft.getInstance().options.entityDistanceScaling().get());
-        return Math.max(Math.floor(range / RANGE_STEP) * RANGE_STEP, Math.min(range, RANGE_STEP));
+        return VisibleDistance.allowed(entity) * RenderBounds.visibleScale();
+    }
+
+    private static double nearest(Entity entity, double away, Vec3 eye) {
+        AABB box = RenderBounds.cullingBox(entity);
+        return box.getSize() == 0 ? away : Math.min(away, Math.sqrt(box.distanceToSqr(eye)));
     }
 
     private static double reachOf(Entity entity) {
@@ -191,10 +198,10 @@ public final class FarDrawing {
         for (FarCopy copy : FarCopies.all()) {
             if (copy.isDrawn()) {
                 Entity entity = copy.entity();
-                bodies.add(new Seen(entity, rangeOf(entity), entity.position().distanceTo(eye), reachOf(entity), copy));
+                bodies.add(seen(entity, entity.position().distanceTo(eye), eye, copy));
             }
         }
-        bodies.removeIf(body -> body.away - body.reach > body.range);
+        bodies.removeIf(body -> body.near > body.range);
         furthest = 0f;
         for (Seen body : bodies) {
             furthest = Math.max(furthest, (float) (body.away + (body.reach > 0 ? body.reach : UNKNOWN_REACH)) + 1f);
@@ -204,7 +211,7 @@ public final class FarDrawing {
         float renderDistance = Minecraft.getInstance().gameRenderer.getRenderDistance();
         boolean closedIn = event.getCamera().getFluidInCamera() != FogType.NONE || levelEnd < renderDistance - 1f;
         if (closedIn) {
-            bodies.removeIf(body -> body.away - body.reach > levelEnd);
+            bodies.removeIf(body -> body.near > levelEnd);
         }
         if (bodies.isEmpty()) {
             return;
@@ -221,12 +228,13 @@ public final class FarDrawing {
         float clearFrom = Math.min(levelStart, clearTo);
         List<Shown> shown = new ArrayList<>();
         for (Seen body : bodies) {
-            if (closedIn || clearTo >= body.range) {
+            float to = (float) Math.floor(body.range / RANGE_STEP) * RANGE_STEP;
+            if (closedIn || clearTo >= to) {
                 shown.add(new Shown(body, false, null, Dissolve.WHOLE));
                 continue;
             }
-            DrawFog end = new DrawFog(Math.max(clearFrom, (float) body.range * CLEAR), (float) body.range);
-            int pixels = dissolve ? Dissolve.of(end.leaves((float) body.away)) : Dissolve.WHOLE;
+            DrawFog end = new DrawFog(Math.max(clearFrom, to * CLEAR), to);
+            int pixels = dissolve ? Dissolve.of(end.leaves((float) body.near)) : Dissolve.WHOLE;
             if (pixels > 0) {
                 shown.add(new Shown(body, true, terrain == null || pack ? end : terrain.fog(), pixels));
             }

@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
+import com.lowdragmc.entitystudio.runtime.far.FarBodies;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -90,11 +91,22 @@ public class ESObject implements ESTarget, Destroyable {
      * it in the game too; the eye belongs to the editing session ({@code gui/editor/prefab/EditorVisibility}).
      */
     private boolean visible = true;
+    /** See {@link #visibleDistance()}. */
+    private float visibleDistance;
+    /** Root-only: bumped whenever an object of this tree is given another {@link #visibleDistance}. */
+    private int visibleDistanceEpoch;
+    /** What {@link #visibleWithin()} found, under which root and at which of its shapes and distances. */
+    private float within;
+
+    @Nullable
+    private ESObject withinRoot;
+
+    private int withinShape, withinDistances;
     /**
-     * Whether what the server changes about this object reaches clients: its two switches, its local position,
-     * rotation and scale, and what it is attached to ({@link #attachTo}). Saved; off by default, since a prefab and the scripts in it set an object up the same way on
-     * both sides. Unreal's {@code bReplicates} on a scene component. Not the parent: re-parenting changes what the
-     * entity's state is numbered by.
+     * Whether what the server changes about this object reaches clients: its two switches, how far away it is seen, its
+     * local position, rotation and scale, and what it is attached to ({@link #attachTo}). Saved; off by default, since a
+     * prefab and the scripts in it set an object up the same way on both sides. Unreal's {@code bReplicates} on a scene
+     * component. Not the parent: re-parenting changes what the entity's state is numbered by.
      */
     private boolean replicates;
     /** The slot {@link #replicates} sends through, made the first time it is asked for. */
@@ -218,6 +230,7 @@ public class ESObject implements ESTarget, Destroyable {
         this.enabled = enabled;
         stateChanged();
         refreshActiveSubtree();
+        seenFromAfar();
     }
 
     /** Enabled here and at every ancestor, saying nothing about whether anyone owns the tree. */
@@ -254,6 +267,82 @@ public class ESObject implements ESTarget, Destroyable {
         if (this.visible != visible) {
             this.visible = visible;
             stateChanged();
+        }
+    }
+
+    /** The furthest an object is seen from, blocks. */
+    public static final float MAX_VISIBLE_DISTANCE = 4096f;
+
+    /**
+     * How far away this object, with everything under it, is seen, in blocks; 0 for no distance of its own. Only
+     * drawing: it goes on as it was, seen or not.
+     *
+     * <p>A prefab's root says it for the whole entity: 0 is as far as Minecraft shows it, and any other distance takes
+     * the place of that, nearer or further — past the render distance, and where its chunk is not loaded. An object
+     * under it is hidden sooner than the rest at most, never seen from further.
+     *
+     * @implNote At a root Unreal's {@code AActor::NetCullDistanceSquared}, how far an actor is sent ({@code FarBodies},
+     *     doc 99 §2.3); under it {@code UPrimitiveComponent::LDMaxDrawDistance} for a whole branch, measured as that is,
+     *     to the nearest point of what each renderer draws ({@code RenderBounds}).
+     */
+    @ScriptCallable(name = "getVisibleDistance", pure = true, keywords = "far draw cull render view range")
+    public float visibleDistance() {
+        return visibleDistance;
+    }
+
+    /**
+     * Sets how far away this object, with everything under it, is seen. Set on the server alone it reaches the players
+     * when this object is set to replicate.
+     *
+     * @param distance in blocks, up to 4096; 0 for no distance of its own
+     */
+    @ScriptCallable(name = "setVisibleDistance", keywords = "far draw cull render view range")
+    public void setVisibleDistance(float distance) {
+        float now = visibleDistanceOf(distance);
+        if (now == visibleDistance) {
+            return;
+        }
+        visibleDistance = now;
+        root().visibleDistanceEpoch++;
+        stateChanged();
+        seenFromAfar();
+    }
+
+    private static float visibleDistanceOf(float distance) {
+        return distance > 0f ? Math.min(distance, MAX_VISIBLE_DISTANCE) : 0f;
+    }
+
+    public int visibleDistanceEpoch() {
+        return visibleDistanceEpoch;
+    }
+
+    /**
+     * The least {@link #visibleDistance} of this object and those above it, less the root's, which is the whole
+     * entity's; 0 for none.
+     */
+    public float visibleWithin() {
+        ESObject root = tree == null ? root() : tree.root();
+        if (withinRoot != root || withinShape != root.structureEpoch || withinDistances != root.visibleDistanceEpoch) {
+            float least = 0f;
+            for (ESObject object = this; object.parent != null; object = object.parent) {
+                float distance = object.visibleDistance;
+                if (distance > 0f && (least == 0f || distance < least)) {
+                    least = distance;
+                }
+            }
+            within = least;
+            withinRoot = root;
+            withinShape = root.structureEpoch;
+            withinDistances = root.visibleDistanceEpoch;
+        }
+        return within;
+    }
+
+    /** The server hears of a body whose prefab may have it seen from further than Minecraft sends it. */
+    private void seenFromAfar() {
+        Entity host = parent != null || visibleDistance == 0f || tree == null ? null : tree.host();
+        if (host != null) {
+            FarBodies.arrived(host);
         }
     }
 
@@ -772,6 +861,7 @@ public class ESObject implements ESTarget, Destroyable {
         }
         setTreePointer(owner);
         refreshActiveSubtree();
+        seenFromAfar();
     }
 
     /**
@@ -2034,6 +2124,9 @@ public class ESObject implements ESTarget, Destroyable {
         tag.putString("name", name);
         tag.putBoolean("enabled", enabled);
         tag.putBoolean("visible", visible);
+        if (visibleDistance > 0f) {
+            tag.putFloat("visibleDistance", visibleDistance);
+        }
         if (replicates) {
             tag.putBoolean("replicates", true);
         }
@@ -2072,6 +2165,7 @@ public class ESObject implements ESTarget, Destroyable {
         setName(tag.getString("name"));
         setEnabled(!tag.contains("enabled") || tag.getBoolean("enabled"));
         setVisible(!tag.contains("visible") || tag.getBoolean("visible"));
+        setVisibleDistance(tag.getFloat("visibleDistance"));
         setReplicated(tag.getBoolean("replicates"));
         setUnitHeight(tag.getFloat("unitHeight"));
         setWornAs(tag.contains("wornAs") ? tag.getInt("wornAs") : WORN_AS_AUTO);
@@ -2089,6 +2183,7 @@ public class ESObject implements ESTarget, Destroyable {
         // absent switches mean on
         enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
         visible = !tag.contains("visible") || tag.getBoolean("visible");
+        visibleDistance = visibleDistanceOf(tag.getFloat("visibleDistance"));
         replicates = tag.getBoolean("replicates");
         unitHeight = tag.getFloat("unitHeight");
         wornAs = tag.contains("wornAs") ? Math.max(WORN_AS_AUTO, tag.getInt("wornAs")) : WORN_AS_AUTO;

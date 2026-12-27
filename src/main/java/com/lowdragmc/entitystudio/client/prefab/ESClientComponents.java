@@ -24,7 +24,6 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
@@ -128,8 +127,6 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(AudioComponent.TYPE), new ItemStackTexture(Items.NOTE_BLOCK));
         // nor "a wind": the wind charge is the one thing in the game that looks like moving air
         ComponentIcons.register(ESComponents.of(WindSourceComponent.TYPE), new ItemStackTexture(Items.WIND_CHARGE));
-        // nor "seen from afar"
-        ComponentIcons.register(ESComponents.of(FarVisibilityComponent.TYPE), new ItemStackTexture(Items.SPYGLASS));
         ComponentIcons.register(ESComponents.of(WalkForwardComponent.TYPE), Icons.RIGHT);
         // a component that runs an asset looks like that asset
         icon("animation", "animation_clip");

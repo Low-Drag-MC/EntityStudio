@@ -188,13 +188,15 @@ public final class RuntimeObjectInspector implements IConfigurable {
                 new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
         var visibleRow =
                 new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
+        var distanceRow = ESObjectInspector.visibleDistanceRow(object);
         enabledRow.setId("es_runtime_enabled");
         visibleRow.setId("es_runtime_visible");
+        distanceRow.setId("es_runtime_visible_distance");
         father.addConfigurators(whereRow);
         if (authoring) {
             father.addConfigurators(prefabHeader());
         }
-        father.addConfigurators(enabledRow, visibleRow);
+        father.addConfigurators(enabledRow, visibleRow, distanceRow);
         int before = father.getConfigurators().size();
         object.transform().buildConfigurator(father);
         List<Configurator> transformRows = List.copyOf(father.getConfigurators()
@@ -202,11 +204,13 @@ public final class RuntimeObjectInspector implements IConfigurable {
         List<Configurator> ownRows = new ArrayList<>(transformRows);
         ownRows.add(enabledRow);
         ownRows.add(visibleRow);
+        ownRows.add(distanceRow);
         parts.clear();
         seen.clear();
         if (authoring) {
             parts.put(enabledRow, new Part(null, List.of("enabled")));
             parts.put(visibleRow, new Part(null, List.of("visible")));
+            parts.put(distanceRow, new Part(null, List.of("visibleDistance")));
             for (Configurator transformRow : transformRows) {
                 String saved = ESObjectInspector.transformKeyOf(transformRow);
                 if (saved != null) {

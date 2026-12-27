@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
@@ -82,10 +81,13 @@ public class FarVisibilityScenario implements UIScenario {
 
     static ESObject seen(String name) {
         ESObject root = new ESObject(name);
-        FarVisibilityComponent far = new FarVisibilityComponent();
-        far.setDistance(DISTANCE);
-        root.addComponent(far);
+        root.setVisibleDistance(DISTANCE);
+        root.setReplicated(true);
         return root;
+    }
+
+    static ESObject root(Entity body) {
+        return ESEntityRuntime.of(body).all().getFirst().root();
     }
 
     static ESObject block(Block block, float size) {
@@ -166,8 +168,7 @@ public class FarVisibilityScenario implements UIScenario {
         });
 
         // its state, as one of its watchers
-        s.server("seen from further", sc -> ESEntityRuntime.find(body(sc, TOWER), FarVisibilityComponent.class)
-                .setDistance(600f));
+        s.server("seen from further", sc -> root(body(sc, TOWER)).setVisibleDistance(600f));
         s.timeoutMs(3_000).waitUntil("⭐ told so", ctx -> FarWatch.distance(FarCopies.of(id(ctx, TOWER))) == 600f);
         s.server("moved four blocks up", sc -> body(sc, TOWER)
                 .setPos(body(sc, TOWER).position().add(0, 4, 0)));

@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 /**
  * What an object whose Replicates is on sends ({@link ESObject#isReplicated()}): whether it is on, whether it is shown,
- * its local position, rotation and scale, and what it is attached to in another mount — Unreal's scene component
- * replicating {@code bVisible}, its relative transform and its attachment.
+ * how far away it is seen, its local position, rotation and scale, and what it is attached to in another mount —
+ * Unreal's scene component replicating {@code bVisible}, its relative transform and its attachment.
  *
  * <p>A component only to the wire, which addresses slots and nothing else. It is in no object's component list, so
  * nothing that walks components — ticking, drawing, the Inspector, saving the prefab — meets it.
@@ -53,6 +53,11 @@ public final class ESObjectState extends ESComponent {
         builder.as(ESObjectState.class)
                 .bool("enabled", ESStateField.NET, s -> s.owner.isEnabled(), (s, v) -> s.owner.setEnabled(v))
                 .bool("visible", ESStateField.NET, s -> s.owner.isVisible(), (s, v) -> s.owner.setVisible(v))
+                .f32(
+                        "visibleDistance",
+                        ESStateField.NET,
+                        s -> s.owner.visibleDistance(),
+                        (s, v) -> s.owner.setVisibleDistance(v))
                 .vec3q(
                         "position",
                         ESStateField.NET,

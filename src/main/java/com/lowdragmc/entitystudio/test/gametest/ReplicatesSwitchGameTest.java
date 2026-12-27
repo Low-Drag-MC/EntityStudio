@@ -352,6 +352,17 @@ public final class ReplicatesSwitchGameTest {
             assertTrue(helper, "⭐ the copy turned the same, within a third of a degree: " + off, off < 1f / 3f);
             ESStateSync.flush(server.entity().level());
 
+            server.prop().setVisibleDistance(24f);
+            publish(server.entity());
+            assertEq(
+                    helper,
+                    "only how far away it is seen",
+                    bit(slot, "visibleDistance"),
+                    queuedMask(server.entity(), slot));
+            deliver(ESStateSync.queued(server.entity()), false, copy.entity());
+            assertEq(helper, "⭐ the copy is seen from as far", 24f, copy.prop().visibleWithin());
+            ESStateSync.flush(server.entity().level());
+
             server.prop().transform().localScale(2f, 0.5f, 1f);
             server.prop().setVisible(false);
             server.prop().setEnabled(false);

@@ -557,6 +557,74 @@ class ESObjectTest {
     }
 
     @Test
+    void aVisibleDistanceIsBetweenNoneAndTheMost() {
+        ESObject object = new ESObject("o");
+        assertEquals(0f, object.visibleDistance(), "none of its own unless said");
+        object.setVisibleDistance(48f);
+        assertEquals(48f, object.visibleDistance());
+        object.setVisibleDistance(1.0e9f);
+        assertEquals(ESObject.MAX_VISIBLE_DISTANCE, object.visibleDistance());
+        for (float none : new float[] {-3f, Float.NaN, Float.NEGATIVE_INFINITY}) {
+            object.setVisibleDistance(48f);
+            object.setVisibleDistance(none);
+            assertEquals(0f, object.visibleDistance(), () -> none + " is none");
+        }
+    }
+
+    /** What is found is kept until a distance is set or an object moved: asked again after each. */
+    @Test
+    void anObjectIsSeenWithinTheLeastDistanceAboveItButTheRoots() {
+        ESObject root = new ESObject("root");
+        ESObject hall = new ESObject("hall");
+        ESObject table = new ESObject("table");
+        ESObject cup = new ESObject("cup");
+        root.addChild(hall);
+        hall.addChild(table);
+        table.addChild(cup);
+        assertEquals(0f, cup.visibleWithin());
+
+        root.setVisibleDistance(16f);
+        assertEquals(0f, cup.visibleWithin(), "the root's is the whole entity's");
+        assertEquals(0f, root.visibleWithin());
+        hall.setVisibleDistance(64f);
+        assertEquals(64f, cup.visibleWithin());
+        table.setVisibleDistance(32f);
+        assertEquals(32f, cup.visibleWithin());
+        cup.setVisibleDistance(100f);
+        assertEquals(32f, cup.visibleWithin(), "never from further than what it is under");
+        assertEquals(64f, hall.visibleWithin(), "what is under it does not count");
+
+        table.setVisibleDistance(0f);
+        assertEquals(64f, cup.visibleWithin());
+        table.setParent(root, false);
+        assertEquals(100f, cup.visibleWithin(), "out of the hall");
+
+        ESObject other = new ESObject("other");
+        other.addChild(table);
+        assertEquals(100f, cup.visibleWithin(), "under another root");
+        cup.setVisibleDistance(8f);
+        assertEquals(8f, cup.visibleWithin());
+        cup.setParent(null, false);
+        assertEquals(0f, cup.visibleWithin(), "a root itself");
+    }
+
+    @Test
+    void aCopyIsSeenFromAsFar() {
+        ESObject root = new ESObject("root");
+        ESObject child = new ESObject("child");
+        root.addChild(child);
+        root.setVisibleDistance(512f);
+        child.setVisibleDistance(24f);
+        ESObject copy = ESObject.deserialize(root.serialize());
+        assertEquals(512f, copy.visibleDistance());
+        assertEquals(24f, copy.childObjects().getFirst().visibleWithin());
+
+        child.setVisibleDistance(0f);
+        copy.childObjects().getFirst().applyOwnProperties(child.ownProperties());
+        assertEquals(0f, copy.childObjects().getFirst().visibleWithin(), "a value left out is none");
+    }
+
+    @Test
     void componentLookupWalksUpTheTree() {
         ESObject root = new ESObject("root");
         FakePose pose = root.addComponent(new FakePose(twoJointSkeleton()));

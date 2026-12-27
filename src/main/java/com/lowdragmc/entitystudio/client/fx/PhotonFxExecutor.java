@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.DummyWorld;
 import com.lowdragmc.photon.client.fx.FX;
@@ -82,6 +84,9 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     @Nullable
     private BoundsSettings drawDistances;
+    /** The object it plays on, whose {@link ESObject#visibleDistance} and its parents' hold for it. */
+    @Nullable
+    private ESObject on;
 
     @Nullable
     private EffectPerspectiveSettings perspective;
@@ -252,9 +257,13 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         return ownerFacing;
     }
 
-    /** Out of these draw distances the whole effect is hidden and keeps simulating; read every frame. Null for none. */
-    public void setDrawDistances(@Nullable BoundsSettings settings) {
+    /**
+     * Out of these draw distances, or of how far away {@code on} is seen, the whole effect is hidden and keeps
+     * simulating; read every frame.
+     */
+    public void setDrawDistances(BoundsSettings settings, ESObject on) {
         this.drawDistances = settings;
+        this.on = on;
     }
 
     /**
@@ -416,7 +425,11 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     private boolean withinDrawDistances(IFXObject root) {
         BoundsSettings settings = drawDistances;
         Minecraft minecraft = Minecraft.getInstance();
-        if (settings == null || !settings.cullsByDistance() || getLevel() != minecraft.level) {
+        if (settings == null || on == null || getLevel() != minecraft.level) {
+            return true;
+        }
+        float within = RenderBounds.seenWithin(on, settings, on.root().visibleDistance());
+        if (within == 0f && !settings.cullsByDistance()) {
             return true;
         }
         double radius = 0;
@@ -428,7 +441,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         }
         Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
         double distance = Math.sqrt(eye.distanceToSqr(boundsCenter.x, boundsCenter.y, boundsCenter.z));
-        return settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
+        return RenderBounds.isNearEnough(settings, within, distance, radius);
     }
 
     /**

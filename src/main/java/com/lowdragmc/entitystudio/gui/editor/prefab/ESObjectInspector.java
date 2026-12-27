@@ -22,10 +22,12 @@ import com.lowdragmc.entitystudio.runtime.simulation.PreMounts;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -130,13 +132,14 @@ public class ESObjectInspector implements IConfigurable {
         nameRow.textField.setId("es_object_name");
         father.addConfigurators(nameRow);
         ownRows.put(nameRow, List.of("name"));
-        // The object's two saved switches, above the transform as in Unity and Unreal. Not the Hierarchy's eye,
+        // The object's saved switches, above the transform as in Unity and Unreal. Not the Hierarchy's eye,
         // which is this session's only (EditorVisibility): these go into the .esprefab, so they are here rather
         // than on a row you can hit while looking for something behind a mesh.
         var enabledRow =
                 new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
         var visibleRow =
                 new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
+        var distanceRow = visibleDistanceRow(object);
         var replicatesRow = new BooleanConfigurator(
                 "es.object.replicates", object::isReplicated, object::setReplicated, false, true);
         enabledRow.setTips(Component.translatable("es.object.enabled.tips"));
@@ -144,10 +147,12 @@ public class ESObjectInspector implements IConfigurable {
         replicatesRow.setTips(Component.translatable("es.object.replicates.tips"));
         enabledRow.setId("es_own_enabled");
         visibleRow.setId("es_own_visible");
+        distanceRow.setId("es_own_visible_distance");
         replicatesRow.setId("es_own_replicates");
-        father.addConfigurators(enabledRow, visibleRow, replicatesRow);
+        father.addConfigurators(enabledRow, visibleRow, distanceRow, replicatesRow);
         ownRows.put(enabledRow, List.of("enabled"));
         ownRows.put(visibleRow, List.of("visible"));
+        ownRows.put(distanceRow, List.of("visibleDistance"));
         ownRows.put(replicatesRow, List.of("replicates"));
         Configurator attachRow = attachRow();
         father.addConfigurators(attachRow);
@@ -252,6 +257,21 @@ public class ESObjectInspector implements IConfigurable {
             }
             nameStepsAfter(child, name);
         }
+    }
+
+    public static Configurator visibleDistanceRow(ESObject object) {
+        var row = new NumberConfigurator(
+                        "es.object.visible_distance",
+                        object::visibleDistance,
+                        distance -> object.setVisibleDistance(distance.floatValue()),
+                        0f,
+                        true)
+                .setRange(0f, ESObject.MAX_VISIBLE_DISTANCE)
+                .setWheel(1f)
+                .setType(ConfigNumber.Type.FLOAT);
+        row.setTips(Component.translatable(
+                object.parent() == null ? "es.object.visible_distance.root.tips" : "es.object.visible_distance.tips"));
+        return row;
     }
 
     /** Transform field → own-property key. */
