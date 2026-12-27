@@ -283,7 +283,6 @@ public record ImportSettings(
                 generateLods);
     }
 
-    /** The same with {@link #generateLods} set to {@code on}. */
     public ImportSettings withLodsGenerated(boolean on) {
         return new ImportSettings(
                 scale,

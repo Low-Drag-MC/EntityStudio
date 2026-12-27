@@ -169,7 +169,7 @@ final class ImportLods {
                 ofLevel[s] = indices[s].toIntArray();
             }
             double pixels = FIRST_LEVEL_SIZE / (1 << (entry.getKey() - 1));
-            lods.add(new MeshLod(ofLevel, (float) (diagonal(mesh) / pixels)));
+            lods.add(new MeshLod(ofLevel, (float) (mesh.diagonal() / pixels)));
             triangles = level.triangleCount(0);
             taken.add(level);
         }
@@ -204,7 +204,7 @@ final class ImportLods {
         for (int axis = 0; axis < 3; axis++) {
             double apart = Math.abs(box[axis] + box[axis + 3] - of[axis] - of[axis + 3]) / 2;
             // along each axis: levels put in a row beside a tall one are nearer to it than it is tall
-            if (apart > (box[axis + 3] - box[axis]) / 2 + diagonal(mesh) / 20) {
+            if (apart > (box[axis + 3] - box[axis]) / 2 + mesh.diagonal() / 20) {
                 return "it is not where '" + mesh.name() + "' is";
             }
         }
@@ -233,12 +233,6 @@ final class ImportLods {
         return weighted.isEmpty()
                 ? null
                 : "'" + mesh.name() + "' has no joint '" + weighted.iterator().next() + "'";
-    }
-
-    private static double diagonal(Mesh mesh) {
-        float[] box = mesh.bounds();
-        double x = box[3] - box[0], y = box[4] - box[1], z = box[5] - box[2];
-        return Math.sqrt(x * x + y * y + z * z);
     }
 
     private static SubMesh onJoints(SubMesh piece, byte[] joints) {

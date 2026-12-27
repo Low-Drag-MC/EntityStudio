@@ -121,7 +121,10 @@ public final class SortedMeshes {
      */
     private static void upload(Entry entry, Mesh mesh, int level, MeshStreams streams) {
         float[] centroids = streams.centroids(mesh);
-        ByteBuffer out = scratch(streams.indexBytes());
+        MeshSection last = streams.section(level, streams.submeshCount() - 1);
+        long from = streams.section(level, 0).indexByteOffset();
+        long to = last.indexByteOffset() + (long) last.indexCount() * Integer.BYTES;
+        ByteBuffer out = scratch((int) (to - from));
         for (int s = 0; s < streams.submeshCount(); s++) {
             MeshSection section = streams.section(level, s);
             int[] indices = mesh.indices(level, s);
@@ -141,8 +144,8 @@ public final class SortedMeshes {
         // and writing through it here would rewrite whichever array is bound. A buffer object is
         // untyped, so the storage is the same either way.
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, entry.indexBuffer);
-        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, streams.indexBytes(), GL15.GL_DYNAMIC_DRAW);
-        GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, streams.section(level, 0).indexByteOffset(), out);
+        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, to, GL15.GL_DYNAMIC_DRAW); // the coarser levels come after it
+        GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, from, out);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
     }
 

@@ -801,7 +801,8 @@ class GltfImporterTest {
                     String edited = mustReplace(
                             mustReplace(json, SKIN, ""),
                             SKINNED_NODE,
-                            "{\"name\": \"Statue\", \"mesh\": 1},\n{\"name\": \"Statue_LOD1\", \"mesh\": 2}");
+                            "{\"name\": \"Statue\", \"mesh\": 1},\n"
+                                    + "{\"name\": \"Statue_LOD1\", \"translation\": [0, 0.2, 0], \"mesh\": 2}");
                     edited = mustReplace(
                             edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 3]}]");
                     return mustReplace(
@@ -828,6 +829,8 @@ class GltfImporterTest {
             assertEquals(2, statue.triangleCount(0));
             assertEquals(1, statue.triangleCount(1));
         }
+        Mesh asHighAsAsked = asTheCacheMakesIt(file, fitted).meshes().getFirst();
+        assertEquals(2f, PrefabBuilder.measureHeight(asHighAsAsked), EPS, "and not with the level, which is higher up");
         assertSame(apart.converted(), ModelImport.rescan(on, off).result(), "and off again, as it was converted");
     }
 

@@ -136,7 +136,9 @@ public final class MeshCodec {
             for (int s = 0; s < indices.length; s++) {
                 indices[s] = indicesTag.getIntArray(s);
             }
-            lods[level] = new MeshLod(indices, lodTag.getFloat("error"));
+            // read as 0, it would be drawn from up close
+            float error = lodTag.contains("error") ? lodTag.getFloat("error") : Float.POSITIVE_INFINITY;
+            lods[level] = new MeshLod(indices, error);
         }
         return new Mesh(tag.getString("name"), skinJoints, invBind, submeshes, lods);
     }

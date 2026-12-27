@@ -95,7 +95,6 @@ class MeshStreamsTest {
         MeshStreams streams = new MeshStreams(mesh);
 
         assertEquals(2, streams.submeshCount());
-        assertEquals(6, streams.sections().length);
         assertEquals(4, streams.vertexCount(), "the vertices are in the streams once");
         assertEquals(6 + 9 + 3, streams.indexCount());
         assertSame(streams.section(3), streams.section(1, 1));

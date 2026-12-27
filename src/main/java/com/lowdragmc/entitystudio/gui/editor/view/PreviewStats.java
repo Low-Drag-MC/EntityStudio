@@ -111,12 +111,7 @@ public final class PreviewStats {
         if (mesh == null) {
             return counts; // a renderer whose mesh has not resolved draws nothing
         }
-        int vertices = 0;
-        for (int i = 0; i < mesh.submeshCount(); i++) {
-            vertices += mesh.submesh(i).vertexCount();
-        }
-        // the level is of the mesh last drawn, which this one may have replaced since
-        return counts.plus(mesh.triangleCount(Math.min(level, mesh.lodCount())), vertices);
+        return counts.plus(mesh.triangleCount(level), mesh.vertexCount(level));
     }
 
     /**

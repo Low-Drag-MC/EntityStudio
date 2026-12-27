@@ -28,6 +28,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -131,6 +134,26 @@ public class MeshLevelsScenario implements UIScenario {
         checkRow(s, "moved off, each drawn on its own", NEAR, false);
         change(s, "and near again", ctx -> root(ctx, NEAR).localPosition(0f, 0f, 0f));
         checkRow(s, "near, each drawn on its own", NEAR, true);
+
+        s.check("without perspective it is by how large that shows it, however far off", ctx -> {
+            Mesh mesh = mesh(MESH, 1f);
+            int half = pickWithoutPerspective(mesh, 0.5f, 2f), halfFar = pickWithoutPerspective(mesh, 0.5f, 900f);
+            int two = pickWithoutPerspective(mesh, 2f, 2f), twoFar = pickWithoutPerspective(mesh, 2f, 900f);
+            ctx.log("half a pixel a block: " + half + ", " + halfFar + "; two: " + two + ", " + twoFar);
+            return half == 1 && halfFar == 1 && two == 0 && twoFar == 0;
+        });
+    }
+
+    private static int pickWithoutPerspective(Mesh mesh, float pixelsPerBlock, float away) {
+        float up = GlStateManager.Viewport.height() / pixelsPerBlock / 2;
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(
+                new Matrix4f().setOrtho(-up, up, -up, up, 0.05f, 1000f), VertexSorting.ORTHOGRAPHIC_Z);
+        try {
+            return MeshLevels.pick(mesh, new Matrix4f().translation(0f, 0f, -away), null);
+        } finally {
+            RenderSystem.restoreProjectionMatrix();
+        }
     }
 
     // ---- shared with the scenario under a shader pack

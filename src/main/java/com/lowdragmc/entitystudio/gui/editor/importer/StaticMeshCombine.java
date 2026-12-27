@@ -171,21 +171,14 @@ final class StaticMeshCombine {
         return name;
     }
 
-    /** A submesh of a mesh to be merged. */
     private record Piece(Mesh mesh, int section) {
 
         SubMesh submesh() {
             return mesh.submesh(section);
         }
 
-        /** Its triangles at a level of the merged mesh: at its own coarsest past that. */
         int[] indices(int level) {
-            return mesh.indices(Math.min(level, mesh.lodCount()), section);
-        }
-
-        float error(int level) {
-            int own = Math.min(level, mesh.lodCount());
-            return own == 0 ? 0f : mesh.lod(own).error();
+            return mesh.indices(level, section);
         }
     }
 
@@ -220,7 +213,7 @@ final class StaticMeshCombine {
         for (int level = 0; level <= levels; level++) {
             long triangles = 0;
             for (Mesh mesh : members) {
-                triangles += mesh.triangleCount(Math.min(level, mesh.lodCount()));
+                triangles += mesh.triangleCount(level);
             }
             if (level == 0) {
                 last = triangles;
@@ -251,7 +244,7 @@ final class StaticMeshCombine {
             for (int slot = 0; slot < submeshes.length; slot++) {
                 indices[slot] = indices(slots.get(slot), level);
                 for (Piece piece : slots.get(slot)) {
-                    error = Math.max(error, piece.error(level));
+                    error = Math.max(error, piece.mesh().error(level));
                 }
             }
             lods[made] = new MeshLod(indices, error);

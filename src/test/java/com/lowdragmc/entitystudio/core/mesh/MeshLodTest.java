@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
@@ -57,6 +58,17 @@ class MeshLodTest {
         assertEquals(2, mesh.triangleCount(1));
         assertEquals(1, mesh.triangleCount(2));
         assertArrayEquals(new int[] {0, 5, 3}, mesh.indices(2, 0));
+        assertEquals(0f, mesh.error(0));
+        assertEquals(0.125f, mesh.error(1));
+        assertEquals(8, mesh.vertexCount(0), "not those of a level alone");
+        assertEquals(6, mesh.vertexCount(1));
+        assertEquals(3, mesh.vertexCount(2));
+        assertEquals(12, mesh().vertexCount(0), "without levels, all there are");
+
+        assertSame(mesh.indices(2, 0), mesh.indices(5, 0), "past the coarsest, that one");
+        assertEquals(0.25f, mesh.error(5));
+        assertEquals(1, mesh.triangleCount(5));
+        assertEquals(3, mesh.vertexCount(5));
 
         Mesh coarse = mesh.atLevel(2);
         assertEquals(0, coarse.lodCount());
@@ -119,6 +131,16 @@ class MeshLodTest {
         assertArrayEquals(HALF.indices(), back.lod(1).indices());
         assertArrayEquals(OUTER.indices(), back.lod(2).indices());
         assertArrayEquals(square(0).indices(), back.indices(0, 0));
+    }
+
+    @Test
+    void aLevelTheFileDoesNotSayTheErrorOfIsNeverNearEnough() {
+        CompoundTag tag = MeshCodec.write(mesh(HALF));
+        tag.getList("lods", Tag.TAG_COMPOUND).getCompound(0).remove("error");
+        assertEquals(Float.POSITIVE_INFINITY, MeshCodec.read(tag).error(1));
+
+        tag.getList("lods", Tag.TAG_COMPOUND).getCompound(0).remove("indices");
+        assertThrows(IllegalArgumentException.class, () -> MeshCodec.read(tag), "a file cut short, as anywhere in it");
     }
 
     /** Not a key more: a file with none is byte for byte what it was before there were levels. */

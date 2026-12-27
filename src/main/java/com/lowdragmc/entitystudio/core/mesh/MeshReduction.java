@@ -52,6 +52,12 @@ public final class MeshReduction {
     private static final double STRETCH = 1 / 32.0;
 
     /**
+     * How much a normal turned away shows beside a colour as far off, squared: much of the light is the same from all
+     * sides, and of the rest only what comes from the side it turned to changes.
+     */
+    private static final double LIGHT = 0.25;
+
+    /**
      * The most of the mesh's surface that goes: one leaf too small to see is not missed, but most of a tree's are, and
      * so is the half of each.
      */
@@ -235,11 +241,12 @@ public final class MeshReduction {
     /**
      * The coarser levels of {@code mesh}, finest first, each of about half the triangles of the one before; fewer than
      * {@link #LEVELS}, or none, where it has too few triangles or cannot lose more without showing it. The error of each
-     * is how far its surface, the texture and the colours on it, or its surface under one morph target and a joint bent
-     * at a right angle, is from the mesh's vertices, and no less than its longer edges count for ({@link #STRETCH}).
+     * is how far its surface, the texture, colours and light on it, or its surface under one morph target and a joint
+     * bent at a right angle, is from the mesh's vertices, and no less than its longer edges count for
+     * ({@link #STRETCH}).
      */
     public static List<MeshLod> levels(Mesh mesh) {
-        if (MeshEdgeSplit.triangleCount(mesh) < MIN_TRIANGLES) {
+        if (mesh.triangleCount(0) < MIN_TRIANGLES) {
             return List.of();
         }
         return new MeshReduction(mesh).reduce();
@@ -261,8 +268,7 @@ public final class MeshReduction {
             weigh(p);
         }
         List<MeshLod> levels = new ArrayList<>();
-        double furthest = radius() * MAX_ERROR;
-        furthest *= furthest;
+        double furthest = square(mesh.diagonal() / 2 * MAX_ERROR);
         int whole = live;
         int last = live;
         float error = 0f;
@@ -292,11 +298,6 @@ public final class MeshReduction {
             }
         }
         return levels;
-    }
-
-    private double radius() {
-        float[] box = mesh.bounds();
-        return Math.sqrt(square(box[3] - box[0]) + square(box[4] - box[1]) + square(box[5] - box[2])) / 2;
     }
 
     // ---- what the mesh is
@@ -636,7 +637,7 @@ public final class MeshReduction {
         double bx = at[to * 3], by = at[to * 3 + 1], bz = at[to * 3 + 2];
         double along = square(bx - ax) + square(by - ay) + square(bz - az);
         double nearest = Double.POSITIVE_INFINITY;
-        double slid = 0, faded = 0, carried = 0;
+        double slid = 0, shaded = 0, carried = 0;
         for (int i = 0; i < round.size(); i++) {
             int c = round.getInt(i);
             int d = after(c), e = after(d);
@@ -663,11 +664,12 @@ public final class MeshReduction {
                 int chart = chartOf[vertexAt[c]];
                 int own = chartFirst[chart], onto = chartFirst[mapped(chart)];
                 slid = slide(own, onto, vertexAt[d], vertexAt[e]);
-                faded = fade(own, onto, vertexAt[d], vertexAt[e]);
+                shaded = fade(own, onto, vertexAt[d], vertexAt[e])
+                        + relight(vertexAt[c], likest(mapped(chart), vertexAt[c]), vertexAt[d], vertexAt[e]);
                 carried = carried(submeshOf[c / 3], own, onto, vertexAt[d], vertexAt[e]);
             }
         }
-        cost += Math.min(slid, along) + faded * along + carried * carried;
+        cost += Math.min(slid, along) + shaded * along + carried * carried;
         // the nearest too: planes alone say nothing of a corner moved in from the rim of a sheet that has a back
         return Math.max(Math.max(cost, stretch), nearest);
     }
@@ -772,6 +774,19 @@ public final class MeshReduction {
             most = Math.max(most, Math.abs(shown - (colour[vertex * 4 + k] & 0xFF)) / 255);
         }
         return most * most * 0.25;
+    }
+
+    /** {@link #fade} for the light: by how much {@code vertex} faces another way than the triangle where it is nearest. */
+    private double relight(int vertex, int a, int b, int c) {
+        double length = 0, along = 0;
+        for (int axis = 0; axis < 3; axis++) {
+            double at = closest[0] * normal[a * 3 + axis]
+                    + closest[1] * normal[b * 3 + axis]
+                    + closest[2] * normal[c * 3 + axis];
+            length += at * at;
+            along += at * normal[vertex * 3 + axis];
+        }
+        return length == 0 ? 0 : Math.max(0, 1 - along / Math.sqrt(length)) * 0.5;
     }
 
     /**
@@ -1000,7 +1015,7 @@ public final class MeshReduction {
             looked.clear();
             looked.add(point);
             nearest = leastOff = Double.POSITIVE_INFINITY;
-            lookRound(point, chart);
+            lookRound(point, chart, Integer.MAX_VALUE);
             for (boolean on = nearest < Double.POSITIVE_INFINITY; on; ) {
                 on = lookOn(nearestTriangle, chart, looked) || lookOn(leastOffTriangle, chart, looked);
             }
@@ -1016,24 +1031,25 @@ public final class MeshReduction {
         for (int c = triangle * 3; c < triangle * 3 + 3; c++) {
             if (looked.indexOf(pointAt(c)) < 0) {
                 looked.add(pointAt(c));
-                lookRound(pointAt(c), chart);
+                lookRound(pointAt(c), chart, MOST_TRIANGLES_ROUND);
                 return true;
             }
         }
         return false;
     }
 
-    private void lookRound(int point, int chart) {
-        for (int c = firstCorner[point]; c >= 0; c = nextCorner[c]) {
+    private void lookRound(int point, int chart, int most) {
+        for (int c = firstCorner[point], left = most; c >= 0 && left > 0; c = nextCorner[c]) {
             if (!dead[c / 3]) {
                 lookAt(c / 3, chart);
+                left--;
             }
         }
     }
 
     /**
-     * How far {@code chart}, by itself and with its place in the texture, its colour and what carries it, is from a
-     * triangle.
+     * How far {@code chart}, by itself and with its place in the texture, its colour, its light and what carries it, is
+     * from a triangle.
      */
     private void lookAt(int triangle, int chart) {
         int v = vertexAt[triangle * 3], w = vertexAt[triangle * 3 + 1], x = vertexAt[triangle * 3 + 2];
@@ -1062,7 +1078,12 @@ public final class MeshReduction {
         double size = longest(a, b, c);
         double slid = size;
         if (submeshOf[triangle] == submeshAt(own)) {
-            slid = Math.max(Math.min(size, slide(own, v, w, x)), fade(own, v, w, x) * size);
+            double light = Double.POSITIVE_INFINITY;
+            for (int each = own; each >= 0; each = nextInChart[each]) {
+                light = Math.min(light, relight(each, v, w, x));
+            }
+            double shaded = Math.max(fade(own, v, w, x), light * LIGHT);
+            slid = Math.max(Math.min(size, slide(own, v, w, x)), shaded * size);
             away = square(Math.sqrt(away) + carried(submeshOf[triangle], own, v, w, x));
         }
         double off = Math.max(away, slid);

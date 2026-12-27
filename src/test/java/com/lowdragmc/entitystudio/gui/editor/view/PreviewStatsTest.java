@@ -329,7 +329,7 @@ class PreviewStatsTest {
         levels.drew(renderer, 1);
         assertEquals(10, kept.get(root, t + 1, still, null).triangles(), "not on every frame of a camera on its way");
         assertEquals(5, kept.get(root, t + quarter, still, null).triangles(), "3 + 2");
-        assertEquals(16, kept.get(root, t + quarter, still, null).vertices(), "over the mesh's own vertices");
+        assertEquals(1 + 4, kept.get(root, t + quarter, still, null).vertices(), "those its triangles are over");
         int version = levels.version();
         levels.drew(renderer, 1);
         levels.drew(plain, 0);

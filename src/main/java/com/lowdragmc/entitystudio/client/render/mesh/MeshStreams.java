@@ -113,13 +113,9 @@ public final class MeshStreams {
     }
 
     /**
-     * One per submesh, in the mesh's own order, carrying where that submesh sits in the streams; then as many again for
-     * each coarser level of the mesh.
+     * Where a submesh sits in the streams: one section for each, in the mesh's own order, then as many again for each
+     * coarser level of the mesh.
      */
-    public MeshSection[] sections() {
-        return sections.clone();
-    }
-
     public MeshSection section(int index) {
         return sections[index];
     }

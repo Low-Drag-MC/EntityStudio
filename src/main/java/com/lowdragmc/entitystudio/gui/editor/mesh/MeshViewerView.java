@@ -295,14 +295,11 @@ public class MeshViewerView extends View {
 
     private ConfiguratorGroup infoGroup() {
         ConfiguratorGroup group = new ConfiguratorGroup("es.mesh_viewer.info", false);
-        int vertices = 0;
         int morphs = 0;
-        Mesh finest = mesh.finest();
         for (int s = 0; s < mesh.submeshCount(); s++) {
-            vertices += finest.submesh(s).vertexCount();
             morphs = Math.max(morphs, mesh.submesh(s).morphTargetCount());
         }
-        int vertexCount = vertices;
+        int vertexCount = mesh.vertexCount(0);
         int triangleCount = mesh.triangleCount(0);
         int morphCount = morphs;
         float[] box = mesh.bounds();

@@ -39,6 +39,10 @@ class MeshLevelsTest {
         assertEquals(0, MeshLevels.pick(MESH, Double.NaN));
         assertEquals(0, MeshLevels.pick(MESH, Double.POSITIVE_INFINITY));
         assertEquals(0, MeshLevels.pick(MESH.withLods(), 0), "and where there are none");
+        assertEquals(
+                0,
+                MeshLevels.pick(MESH.withLods(level(Float.POSITIVE_INFINITY)), 0),
+                "nor a level of which it is not known how far it is off");
     }
 
     @Test

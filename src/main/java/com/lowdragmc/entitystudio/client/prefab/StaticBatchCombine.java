@@ -44,19 +44,14 @@ final class StaticBatchCombine {
             return mesh.submesh(section);
         }
 
-        /** Its triangles at a block's level: at its own coarsest past that. */
         private int[] indices(int level) {
-            return mesh.indices(Math.min(level, mesh.lodCount()), section);
+            return mesh.indices(level, section);
         }
 
-        /** How far it is off at a block's level, in the root's space. */
+        /** How far it is off at a level, in the root's space. */
         private float error(int level) {
-            int own = Math.min(level, mesh.lodCount());
-            if (own == 0) {
-                return 0f;
-            }
             Vector3f scale = toRoot.getScale(new Vector3f());
-            return mesh.lod(own).error() * Math.max(scale.x, Math.max(scale.y, scale.z));
+            return mesh.error(level) * Math.max(scale.x, Math.max(scale.y, scale.z));
         }
     }
 

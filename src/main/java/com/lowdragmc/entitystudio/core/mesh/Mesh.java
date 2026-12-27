@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.mesh;
 
+import java.util.BitSet;
 import java.util.Set;
 import org.joml.Matrix4f;
 
@@ -21,7 +22,6 @@ public final class Mesh {
 
     private static final MeshLod[] NO_LODS = new MeshLod[0];
 
-    /** Without coarser levels. */
     public Mesh(String name, String[] skinJoints, Matrix4f[] inverseBind, SubMesh[] submeshes) {
         this(name, skinJoints, inverseBind, submeshes, NO_LODS);
     }
@@ -104,9 +104,16 @@ public final class Mesh {
         return lods[level - 1];
     }
 
-    /** The triangles of submesh {@code submesh} at {@code level}, 0 for the mesh itself. */
+    /** The triangles of submesh {@code submesh} at {@code level}, 0 for the mesh itself; past the coarsest, that one's. */
     public int[] indices(int level, int submesh) {
-        return level == 0 ? submeshes[submesh].indices() : lods[level - 1].indices()[submesh];
+        int own = Math.min(level, lods.length);
+        return own == 0 ? submeshes[submesh].indices() : lods[own - 1].indices()[submesh];
+    }
+
+    /** {@link MeshLod#error} of {@code level}: none for the mesh itself; past the coarsest, that one's. */
+    public float error(int level) {
+        int own = Math.min(level, lods.length);
+        return own == 0 ? 0f : lods[own - 1].error();
     }
 
     /** The mesh {@code level} makes on its own, over only the vertices it uses; this one when it has no levels. */
@@ -136,6 +143,31 @@ public final class Mesh {
         }
         return count;
     }
+
+    /** How many vertices the triangles of {@code level} are over; all of them in a mesh without levels. */
+    public int vertexCount(int level) {
+        int[] counts = vertexCounts;
+        if (counts == null) {
+            counts = new int[1 + lods.length];
+            for (int l = 0; l < counts.length; l++) {
+                for (int s = 0; s < submeshes.length; s++) {
+                    if (lods.length == 0) {
+                        counts[l] += submeshes[s].vertexCount();
+                    } else {
+                        BitSet used = new BitSet(submeshes[s].vertexCount());
+                        for (int index : indices(l, s)) {
+                            used.set(index);
+                        }
+                        counts[l] += used.cardinality();
+                    }
+                }
+            }
+            vertexCounts = counts;
+        }
+        return counts[Math.min(level, lods.length)];
+    }
+
+    private volatile int[] vertexCounts;
 
     public boolean isSkinned() {
         return skinJoints.length > 0;
@@ -170,6 +202,12 @@ public final class Mesh {
     }
 
     private volatile float[] bounds;
+
+    public double diagonal() {
+        float[] box = bounds();
+        double x = box[3] - box[0], y = box[4] - box[1], z = box[5] - box[2];
+        return Math.sqrt(x * x + y * y + z * z);
+    }
 
     /**
      * The joints any vertex actually gives a non-zero weight to — Unreal's

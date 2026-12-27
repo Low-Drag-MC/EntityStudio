@@ -119,6 +119,9 @@ public final class GltfImporter implements ModelImporter {
         if (!probe.success()) {
             return settings.scale();
         }
+        if (settings.generateLods()) {
+            probe = ImportLods.takeAuthored(probe); // a level is not a part of the scene
+        }
         float tallest = 0f;
         if (settings.combineMeshes() != CombineMeshes.NONE) {
             // the tallest part of a scene is not the scene: combined, it is measured whole, as the prefab built from it

@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
+import com.lowdragmc.entitystudio.core.cloth.ClothMask;
+import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MeshReduction;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
@@ -236,6 +240,39 @@ class ImportLodsTest {
         for (int v = 0; v < all.vertexCount(); v++) {
             assertEquals(v < 81 ? 0 : 2, all.joints()[v * 4], "vertex " + v);
             assertEquals(1f, all.weights()[v * 4]);
+        }
+    }
+
+    /**
+     * A part painted as cloth before its level was taken in has changed, as after any other import of another mesh; its
+     * paint is carried over and stays where it is, both ways.
+     */
+    @Test
+    void paintStaysWhereItIsAsAPartIsGivenALevel() {
+        Mesh cape = skin("Cape", 8, 0, "root");
+        ClothAsset cloth = new ClothAsset();
+        cloth.renderSubmesh = 0;
+        cloth.remapTo(cape);
+        float[] painted = new float[cloth.particleCount()];
+        cloth.skinBlend = new float[cape.submesh(0).vertexCount()];
+        for (int i = 0; i < painted.length; i++) {
+            painted[i] = i;
+            cloth.skinBlend[i] = i / 100f;
+        }
+        cloth.masks.add(new ClothMask("far", ClothTarget.MAX_DISTANCE, true, painted.clone()));
+
+        Mesh leveled = taken(cape, skin("Cape_LOD1", 4, 0, "root")).meshes().getFirst();
+        assertEquals(1, leveled.lodCount());
+        for (Mesh next : List.of(leveled, cape)) {
+            assertTrue(cloth.isStale(next));
+            assertEquals(0f, cloth.remapTo(next));
+            assertFalse(cloth.isStale(next));
+            assertArrayEquals(painted, cloth.masks.getFirst().values);
+            for (int v = 0; v < 81; v++) {
+                assertEquals(v / 100f, cloth.skinBlend[v], "vertex " + v);
+            }
+            assertEquals(
+                    81, ClothBuild.of(cloth, next, null).particleCount(), "nothing hangs from the level's vertices");
         }
     }
 

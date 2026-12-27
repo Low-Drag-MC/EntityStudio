@@ -418,6 +418,28 @@ class MeshReductionTest {
         }
     }
 
+    /** The cap of a cylinder made as a fan: every triangle at one corner. */
+    @Test
+    void aCornerWhereAllTrianglesMeetIsNotLookedAtForEach() {
+        int rim = 32000;
+        float[] positions = new float[(rim + 1) * 3], normals = new float[positions.length];
+        int[] indices = new int[rim * 3];
+        for (int i = 0; i < rim; i++) {
+            positions[i * 3 + 3] = (float) Math.cos(i * Math.PI * 2 / rim);
+            positions[i * 3 + 5] = (float) Math.sin(i * Math.PI * 2 / rim);
+            indices[i * 3 + 1] = (i + 1) % rim + 1;
+            indices[i * 3 + 2] = i + 1;
+        }
+        for (int v = 0; v <= rim; v++) {
+            normals[v * 3 + 1] = 1;
+        }
+        Mesh fan = mesh(new SubMesh(0, positions, normals, new float[(rim + 1) * 2], null, null, null, indices));
+        assertEquals(
+                3,
+                assertTimeoutPreemptively(Duration.ofSeconds(4), () -> MeshReduction.levels(fan))
+                        .size());
+    }
+
     /** Where a vertex is once something has moved it. */
     private interface Pose {
         Vector3f at(SubMesh submesh, int vertex);
@@ -592,8 +614,67 @@ class MeshReductionTest {
                 "one colour running evenly into another is kept by any triangle");
     }
 
+    /** A flat sheet lit as if it had a dent: nothing but its normals says so. */
+    @Test
+    void whatTheLightShowsIsKept() {
+        Shape dented = (s, t, position, normal, uv) -> {
+            FLAT.at(s, t, position, normal, uv);
+            float x = s - 0.5f, z = t - 0.5f;
+            if (x * x + z * z < 0.04f) {
+                normal.set(x * 5, 1, z * 5).normalize();
+            }
+        };
+        SubMesh dent = sheet(0, 40, 20, 0, 1, dented);
+        MeshLod with = checked(mesh(dent)).get(1),
+                without = checked(mesh(sheet(0, 40, 20, 0, 1, FLAT))).get(1);
+        int lost = relit(dent, with), lostWithout = relit(dent, without);
+        assertTrue(lostWithout > 20, "what losing it looks like: " + lostWithout);
+        assertTrue(lost <= lostWithout / 4, "of the vertices, lit from another side: " + lost);
+
+        // every other vertex faces another way: no fewer triangles show that, and the level says so
+        SubMesh rough = sheet(0, 40, 20, 0, 1, (s, t, position, normal, uv) -> {
+            FLAT.at(s, t, position, normal, uv);
+            normal.set(Math.round(s * 40 + t * 20) % 2 == 0 ? 0.6f : -0.6f, 0.8f, 0);
+        });
+        assertTrue(
+                checked(mesh(rough)).get(1).error() > without.error() * 4,
+                "off by " + checked(mesh(rough)).get(1).error() + ", flat by " + without.error());
+    }
+
+    /** How many vertices of a flat sheet face a quarter of a radian another way where the level shows them. */
+    private static int relit(SubMesh sheet, MeshLod level) {
+        return shownOtherwise(
+                sheet,
+                level,
+                (v, a, b, c, ofB, ofC) -> normal(sheet, a)
+                                .mul(1 - ofB - ofC)
+                                .add(normal(sheet, b).mul(ofB))
+                                .add(normal(sheet, c).mul(ofC))
+                                .angle(normal(sheet, v))
+                        > 0.25f);
+    }
+
+    private static Vector3f normal(SubMesh submesh, int vertex) {
+        return new Vector3f(
+                submesh.normals()[vertex * 3], submesh.normals()[vertex * 3 + 1], submesh.normals()[vertex * 3 + 2]);
+    }
+
     /** How many vertices of a flat sheet are a quarter of the way to another colour where the level shows them. */
     private static int repainted(SubMesh sheet, byte[] colours, MeshLod level) {
+        return shownOtherwise(sheet, level, (v, a, b, c, ofB, ofC) -> {
+            float shown = (1 - ofB - ofC) * (colours[a * 4] & 0xFF)
+                    + ofB * (colours[b * 4] & 0xFF)
+                    + ofC * (colours[c * 4] & 0xFF);
+            return Math.abs(shown - (colours[v * 4] & 0xFF)) > 64;
+        });
+    }
+
+    private interface Otherwise {
+        /** Whether {@code vertex} is, where the triangle of the other three with so much of each is what is seen. */
+        boolean at(int vertex, int a, int b, int c, float ofB, float ofC);
+    }
+
+    private static int shownOtherwise(SubMesh sheet, MeshLod level, Otherwise otherwise) {
         int count = 0;
         int[] indices = level.indices()[0];
         for (int v = 0; v < sheet.vertexCount(); v++) {
@@ -606,10 +687,7 @@ class MeshReductionTest {
                 if (ofB < -1e-4f || ofC < -1e-4f || ofB + ofC > 1 + 1e-4f) {
                     continue;
                 }
-                float shown = (1 - ofB - ofC) * (colours[indices[i] * 4] & 0xFF)
-                        + ofB * (colours[indices[i + 1] * 4] & 0xFF)
-                        + ofC * (colours[indices[i + 2] * 4] & 0xFF);
-                count += Math.abs(shown - (colours[v * 4] & 0xFF)) > 64 ? 1 : 0;
+                count += otherwise.at(v, indices[i], indices[i + 1], indices[i + 2], ofB, ofC) ? 1 : 0;
                 break;
             }
         }

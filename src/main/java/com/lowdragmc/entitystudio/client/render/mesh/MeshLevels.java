@@ -48,7 +48,7 @@ public final class MeshLevels {
     /** The coarsest level that is off by no more than {@link #PIXELS} where a unit of the mesh is {@code pixels} long. */
     static int pick(Mesh mesh, double pixels) {
         int level = mesh.lodCount();
-        while (level > 0 && !(mesh.lod(level).error() * pixels <= PIXELS)) {
+        while (level > 0 && !(mesh.error(level) * pixels <= PIXELS)) {
             level--;
         }
         return level;
@@ -56,7 +56,7 @@ public final class MeshLevels {
 
     /** How far off a level is drawn from in the level, in blocks, for a mesh of its own size. */
     public static double from(Mesh mesh, int level) {
-        return level == 0 ? 0 : mesh.lod(level).error() * worldPixels() / PIXELS;
+        return mesh.error(level) * worldPixels() / PIXELS;
     }
 
     /** The largest axis scale of the pose, times the largest of the skinning matrices'. */
@@ -98,7 +98,6 @@ public final class MeshLevels {
             VIEW.set(RenderSystem.getModelViewMatrix());
         }
         float[] box = mesh.bounds();
-        double around = Math.sqrt(square(box[3] - box[0]) + square(box[4] - box[1]) + square(box[5] - box[2])) / 2;
         MIDDLE.set((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
         double nearest = Double.POSITIVE_INFINITY;
         int joints = palette == null ? 0 : palette.size();
@@ -110,16 +109,12 @@ public final class MeshLevels {
             nearest = Math.min(
                     nearest, VIEW.transformPosition(pose.transformPosition(AT)).length());
         }
-        return atOneBlock / Math.max(1e-3, nearest - around * scale);
+        return atOneBlock / Math.max(1e-3, nearest - mesh.diagonal() / 2 * scale);
     }
 
     /** How many pixels a block is long one block from the level's camera; 0 before the first frame of a level. */
     private static double worldPixels() {
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         return ESViewMetrics.screenMultiple() * (double) Math.min(main.width, main.height);
-    }
-
-    private static double square(double x) {
-        return x * x;
     }
 }

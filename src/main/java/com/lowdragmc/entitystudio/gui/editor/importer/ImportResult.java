@@ -36,7 +36,6 @@ public record ImportResult(
         @Nullable PhysicsAsset physics,
         Map<String, MeshGroup> meshGroups,
         Map<String, String> meshNodes) {
-    /** Without the nodes' names. */
     public ImportResult(
             @Nullable Skeleton skeleton,
             List<Mesh> meshes,
