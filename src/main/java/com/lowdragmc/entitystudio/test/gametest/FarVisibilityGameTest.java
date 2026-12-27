@@ -56,7 +56,9 @@ import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -253,6 +255,9 @@ public final class FarVisibilityGameTest {
         /** How often one was told from the start. */
         int looks;
 
+        /** How many packets each removed a body and told of one from the start, with its state. */
+        int handedOver;
+
         int clears;
         int calls;
         /** The most one payload took, and how many told of any body. */
@@ -281,22 +286,35 @@ public final class FarVisibilityGameTest {
         Watcher read() {
             channel.flushOutbound();
             for (Object sent; (sent = channel.readOutbound()) != null; ) {
-                if (sent instanceof ClientboundChunkBatchFinishedPacket) {
-                    player.connection.handleChunkBatchReceived(new ServerboundChunkBatchReceivedPacket(64f));
-                } else if (sent instanceof ClientboundCustomPayloadPacket packet) {
-                    if (packet.payload() instanceof ESStatePayload state) {
-                        // one goes out every tick, for its frame number alone when there is nothing to tell
-                        ESStateBytes in = ESStateBytes.reading(state.message());
-                        in.varLong();
-                        states += in.varInt();
-                    } else if (packet.payload() instanceof FarBodiesPayload far) {
-                        take(overTheWire(far));
-                    } else if (packet.payload() instanceof ESRpcPayload call) {
-                        calls += call.messages().size();
+                int looksBefore = looks, statesBefore = states;
+                boolean removes = take(sent);
+                if (sent instanceof ClientboundBundlePacket bundle) {
+                    for (Object part : bundle.subPackets()) {
+                        removes |= take(part);
                     }
                 }
+                handedOver += removes && looks > looksBefore && states > statesBefore ? 1 : 0;
             }
             return this;
+        }
+
+        /** @return whether it removes an entity */
+        private boolean take(Object sent) {
+            if (sent instanceof ClientboundChunkBatchFinishedPacket) {
+                player.connection.handleChunkBatchReceived(new ServerboundChunkBatchReceivedPacket(64f));
+            } else if (sent instanceof ClientboundCustomPayloadPacket packet) {
+                if (packet.payload() instanceof ESStatePayload state) {
+                    // one goes out every tick, for its frame number alone when there is nothing to tell
+                    ESStateBytes in = ESStateBytes.reading(state.message());
+                    in.varLong();
+                    states += in.varInt();
+                } else if (packet.payload() instanceof FarBodiesPayload far) {
+                    take(overTheWire(far));
+                } else if (packet.payload() instanceof ESRpcPayload call) {
+                    calls += call.messages().size();
+                }
+            }
+            return sent instanceof ClientboundRemoveEntitiesPacket;
         }
 
         private void take(FarBodiesPayload far) {
@@ -531,9 +549,11 @@ public final class FarVisibilityGameTest {
                 .thenIdle(12)
                 .thenExecute(() -> {
                     one.run();
+                    assertEq(helper, "not told of from afar yet", 0, watcher[0].handedOver);
                     watcher[0].stand(ground.middle().add(300, 0, 0));
                     assertTrue(helper, "away", !watcher[0].tracks(body[0]));
                     one.run();
+                    assertEq(helper, "⭐ removed and told of from afar in one packet", 1, watcher[0].handedOver);
                 })
                 .thenExecuteFor(25, one)
                 .thenExecute(() -> watcher[0].stand(ground.middle().add(4, 0, 0)))

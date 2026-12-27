@@ -45,6 +45,7 @@
     "ProjectileAccessor",
     "ProjectileMixin",
     "ProjectileUtilMixin",
+    "ServerEntityMixin",
     "ServerInteractReachMixin",
     "ServerLevelPreviewMixin",
     "ServerLevelSandboxMixin",

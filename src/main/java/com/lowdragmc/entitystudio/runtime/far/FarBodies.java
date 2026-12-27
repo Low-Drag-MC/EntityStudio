@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.entity.ESStatePayload;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import java.lang.ref.WeakReference;
@@ -25,6 +26,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -209,26 +212,22 @@ public final class FarBodies extends SavedData {
         }
     }
 
-    /** Told of from afar at once: the client has just been told to remove it, and nothing of it is to be missing. */
-    @SubscribeEvent
-    public static void onStopTracking(PlayerEvent.StopTracking event) {
-        Entity entity = event.getTarget();
+    /**
+     * What {@code player}, whom Minecraft sends {@code entity} no longer, is sent in place of its {@code removal}: that,
+     * and what they are told of it from afar, if they see it.
+     */
+    public static Packet<?> withRemoval(ServerPlayer player, Entity entity, Packet<?> removal) {
         FarBodies all = entity.level() instanceof ServerLevel level && !entity.isRemoved() ? existing(level) : null;
         Far far = all == null ? null : all.bodies.get(entity.getUUID());
-        if (far == null
-                || !(event.getEntity() instanceof ServerPlayer player)
-                || player.isRemoved()
-                || player.level() != entity.level()) {
-            return;
+        if (far == null || player.isRemoved() || player.level() != entity.level()) {
+            return removal;
         }
         if (far.isLive()) {
             place(far, entity);
         }
         all.look((ServerLevel) entity.level(), player, far);
         View view = all.views.get(player);
-        if (view != null) {
-            all.flush(player, view);
-        }
+        return view == null ? removal : ESPackets.together(player, removal, all.take(player, view));
     }
 
     // ---- the tick ----
@@ -507,24 +506,36 @@ public final class FarBodies extends SavedData {
     }
 
     private void flush(ServerPlayer player, View view) {
-        if (view.gone.isEmpty() && view.bodies.isEmpty()) {
-            return;
+        Packet<?> packet = ESPackets.together(player, null, take(player, view));
+        if (packet != null) {
+            player.connection.send(packet);
         }
-        ESPackets.sendTo(player, new FarBodiesPayload(view.fresh, List.copyOf(view.gone), List.copyOf(view.bodies)));
+    }
+
+    /** What {@code player} is still to be told: with a body told of for the first time all of its state, or a frame shows it without. */
+    private List<CustomPacketPayload> take(ServerPlayer player, View view) {
+        if (view.gone.isEmpty() && view.bodies.isEmpty()) {
+            return List.of();
+        }
+        List<CustomPacketPayload> taken = new ArrayList<>(1 + view.begun.size());
+        taken.add(new FarBodiesPayload(view.fresh, List.copyOf(view.gone), List.copyOf(view.bodies)));
         view.fresh = false;
         view.gone.clear();
         view.bodies.clear();
         view.bytes = 0;
         for (Far far : view.begun) {
             if (far.isLive()) {
-                // the first of its state is all of it, then what changes, as for one who starts tracking it
-                ESStateSync.sendFull(player, far.entity);
+                byte[] state = ESStateSync.fullMessage(far.entity, player);
+                if (state != null) {
+                    taken.add(new ESStatePayload(state));
+                }
                 if (!far.watching.contains(player)) {
                     far.watching.add(player);
                 }
             }
         }
         view.begun.clear();
+        return taken;
     }
 
     // ---- away ----
