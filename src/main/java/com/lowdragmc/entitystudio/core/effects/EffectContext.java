@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -147,12 +148,12 @@ public record EffectContext(
     /** Looked up rather than held: the entity may have died, unloaded or been replaced since — see the class note. */
     @Nullable
     public Entity instigator(@Nullable Level level) {
-        return level == null || instigatorId == 0 ? null : level.getEntity(instigatorId);
+        return level == null || instigatorId == 0 ? null : ESLevelRuntime.bodyOf(level, instigatorId);
     }
 
     @Nullable
     public Entity causer(@Nullable Level level) {
-        return level == null || causerId == 0 ? null : level.getEntity(causerId);
+        return level == null || causerId == 0 ? null : ESLevelRuntime.bodyOf(level, causerId);
     }
 
     /** Unreal's {@code GetActors}: the ones still in {@code level}. */
@@ -162,7 +163,7 @@ public record EffectContext(
         }
         List<Entity> out = new ArrayList<>(actorIds.size());
         for (int id : actorIds) {
-            Entity actor = level.getEntity(id);
+            Entity actor = ESLevelRuntime.bodyOf(level, id);
             if (actor != null) {
                 out.add(actor);
             }

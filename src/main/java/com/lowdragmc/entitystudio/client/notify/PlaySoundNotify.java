@@ -153,6 +153,9 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify implements At
             return;
         }
         Entity host = hostOf(ctx);
+        if (ClientSoundPlayback.isOutOfEarshot(host, event, volume)) {
+            return;
+        }
         ESObject body = bodyOf(ctx);
         if (follow && (host != null || body != null)) {
             sounds.play(new Following(event, category, volume, pitch, host, body, ctx.bones(), bone.name()));

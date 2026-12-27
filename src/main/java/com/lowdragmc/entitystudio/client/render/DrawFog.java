@@ -30,7 +30,6 @@ public record DrawFog(float start, float end) {
         return 1f - into * into * (3f - 2f * into);
     }
 
-    /** What is being drawn through, or null for the level's own. */
     @Nullable
     public static DrawFog now() {
         return now;

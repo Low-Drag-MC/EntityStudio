@@ -220,7 +220,12 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private transient boolean rootCame;
 
     private record SavedState(
-            Vector3d position, Quaternionf rotation, Vector3f velocity, Vector3f spin, boolean awake) {}
+            Vector3d position, Quaternionf rotation, Vector3f velocity, Vector3f spin, boolean awake) {
+
+        boolean hasTurn() {
+            return rotation.lengthSquared() > 1.0E-6f;
+        }
+    }
 
     @Override
     public String type() {
@@ -537,13 +542,44 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Its object — and the entity, for the root's — to where {@code from} is: at the tick, or drawn between ticks.
-     * Measured from the tree's place in the level, in doubles: a float of a level position is a block out far away.
+     * How the body that moves the entity of {@code trees} is turned, for those who see it from afar, to whom MineBox3D
+     * sends no copy of it; null when none does.
      */
+    @Nullable
+    public static Quaternionf turnOf(ESEntityRuntime trees) {
+        RigidBodyComponent root = drivingRoot(trees);
+        if (root == null) {
+            return null;
+        }
+        if (root.body != null && root.body.isValid()) {
+            return root.body.rotation(new Quaternionf());
+        }
+        return root.saved == null || !root.saved.hasTurn() ? null : new Quaternionf(root.saved.rotation);
+    }
+
+    /** Turns that body's object as told of from afar: {@link #turnOf} there. */
+    public static void turn(ESEntityRuntime trees, Quaternionf turn) {
+        RigidBodyComponent root = drivingRoot(trees);
+        Entity host = root == null ? null : root.hostEntity();
+        if (host != null) {
+            root.placeObject(new Vector3d(host.getX(), host.getY(), host.getZ()), turn, 1f);
+        }
+    }
+
+    @Nullable
+    private static RigidBodyComponent drivingRoot(ESEntityRuntime trees) {
+        List<RigidBodyComponent> all = trees.findAllCached(RigidBodyComponent.class);
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).isActive() && all.get(i).drivesEntity()) {
+                return all.get(i);
+            }
+        }
+        return null;
+    }
+
+    /** Its object — and the entity, for the root's — to where {@code from} is: at the tick, or drawn between ticks. */
     private void follow(Body from, float partialTicks, boolean drawn) {
-        ESObject owner = owner();
-        PrefabInstance tree = tree();
-        if (owner == null || tree == null || !from.isValid()) {
+        if (owner() == null || tree() == null || !from.isValid()) {
             return;
         }
         Vector3d at = drawn ? from.renderPosition(partialTicks, new Vector3d()) : from.position(new Vector3d());
@@ -553,6 +589,16 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (!drawn && isRoot() && host != null && !(host instanceof LivingEntity)) {
             host.setPos(at.x, at.y, at.z);
             placedHost.set(at);
+        }
+        placeObject(at, turn, partialTicks);
+    }
+
+    /** Measured from the tree's place in the level, in doubles: a float of a level position is a block out far away. */
+    private void placeObject(Vector3d at, Quaternionf turn, float partialTicks) {
+        ESObject owner = owner();
+        PrefabInstance tree = tree();
+        if (owner == null || tree == null) {
+            return;
         }
         Vec3 origin = tree.levelOrigin(partialTicks);
         Matrix4f levelToTree =
@@ -677,7 +723,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private boolean ensureBody(Level level) {
         List<ColliderComponent> colliders = colliders();
         Recipe from = recipe(colliders);
-        LevelPhysicsScene now = LevelPhysicsScene.of(level);
+        LevelPhysicsScene now = LevelPhysicsScene.of(this);
         if (now == null) {
             release();
             return false;
@@ -1328,7 +1374,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private void restore(SavedState state) {
         restored = true;
         Entity host = hostEntity();
-        if (!(state.rotation.lengthSquared() > 1.0E-6f) || !Double.isFinite(state.position.x) || host == null) {
+        if (!state.hasTurn() || !Double.isFinite(state.position.x) || host == null) {
             WarnOnce.warn(
                     "rigid-body-saved",
                     "a rigid body's saved state was not a place; it starts where its " + "object is");

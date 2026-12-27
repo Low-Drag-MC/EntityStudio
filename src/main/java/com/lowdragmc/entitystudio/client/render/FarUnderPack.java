@@ -115,12 +115,10 @@ public final class FarUnderPack {
         return into.copy(main.frameBufferId, main.getDepthTextureId());
     }
 
-    /** A pack's depth is the main target's. */
     private static RenderTarget main() {
         return Minecraft.getInstance().getMainRenderTarget();
     }
 
-    /** {@link #TOLD}, to draw into. */
     private static int told() {
         int saved = GlStateManager.getBoundFramebuffer();
         if (toldFramebuffer == 0) {

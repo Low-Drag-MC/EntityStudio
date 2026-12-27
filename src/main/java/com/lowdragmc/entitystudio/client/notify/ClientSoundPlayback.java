@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
@@ -55,7 +56,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
         }
         ResourceLocation id = ResourceLocation.tryParse(sound == null ? "" : sound);
         SoundEvent event = id == null ? null : BuiltInRegistries.SOUND_EVENT.get(id);
-        if (event == null) {
+        if (event == null || isOutOfEarshot(host, event, volume)) {
             return null;
         }
         // The sound engine stops whatever plays on a slider at 0 the tick after it starts (SoundEngine.tickNonPaused);
@@ -70,6 +71,20 @@ public final class ClientSoundPlayback implements SoundPlayback {
                 event, category, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow, looping);
         Minecraft.getInstance().getSoundManager().play(playing);
         return playing;
+    }
+
+    /**
+     * Whether {@code host} only stands for a body seen from afar that is not to be heard: further off than a sound of
+     * that volume is sent, where it would take one of the few there can be at a time, or here itself and making its own.
+     */
+    static boolean isOutOfEarshot(@Nullable Entity host, SoundEvent event, float volume) {
+        if (host == null || !ESLevelRuntime.isStandIn(host)) {
+            return false;
+        }
+        double range = event.getRange(volume);
+        Vec3 ear = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        return host.level().getEntity(ESLevelRuntime.serverIdOf(host)) != null
+                || host.distanceToSqr(ear) > range * range;
     }
 
     @Override

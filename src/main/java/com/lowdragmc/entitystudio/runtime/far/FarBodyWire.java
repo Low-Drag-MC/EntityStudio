@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.runtime.far;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.mixin.SynchedEntityDataAccessor;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.mojang.datafixers.util.Pair;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
@@ -31,6 +33,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LightLayer;
 import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
 import net.neoforged.neoforge.network.connection.ConnectionType;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * What a client is told of a body it does not track, beside its components' state: what Minecraft itself tells of one it
@@ -48,9 +52,19 @@ public final class FarBodyWire {
      *
      * @param sky   the sky light where it is, as its own level has it: the chunk it is in is not on the client
      * @param block the light of blocks there
+     * @param turn  how the physics has turned it, while that moves it ({@link RigidBodyComponent#turnOf})
      */
     public record Motion(
-            double x, double y, double z, float yRot, float xRot, float headYaw, float bodyYaw, int sky, int block) {
+            double x,
+            double y,
+            double z,
+            float yRot,
+            float xRot,
+            float headYaw,
+            float bodyYaw,
+            int sky,
+            int block,
+            @Nullable Quaternionf turn) {
 
         static Motion of(Entity entity) {
             BlockPos at = BlockPos.containing(entity.getLightProbePosition(1f));
@@ -61,6 +75,7 @@ public final class FarBodyWire {
         }
 
         static Motion of(Entity entity, int sky, int block) {
+            ESEntityRuntime trees = ESEntityRuntime.of(entity);
             return new Motion(
                     entity.getX(),
                     entity.getY(),
@@ -70,11 +85,12 @@ public final class FarBodyWire {
                     entity.getYHeadRot(),
                     entity instanceof LivingEntity living ? living.yBodyRot : entity.getYRot(),
                     sky,
-                    block);
+                    block,
+                    trees == null ? null : RigidBodyComponent.turnOf(trees));
         }
 
         byte[] write() {
-            ESStateBytes out = new ESStateBytes(48);
+            ESStateBytes out = new ESStateBytes(64);
             out.f64(x);
             out.f64(y);
             out.f64(z);
@@ -83,6 +99,13 @@ public final class FarBodyWire {
             out.f32(headYaw);
             out.f32(bodyYaw);
             out.i8(sky << 4 | block);
+            out.bool(turn != null);
+            if (turn != null) {
+                out.f32(turn.x);
+                out.f32(turn.y);
+                out.f32(turn.z);
+                out.f32(turn.w);
+            }
             return out.toByteArray();
         }
 
@@ -91,7 +114,8 @@ public final class FarBodyWire {
             double x = in.f64(), y = in.f64(), z = in.f64();
             float yRot = in.f32(), xRot = in.f32(), headYaw = in.f32(), bodyYaw = in.f32();
             int light = in.i8() & 0xFF;
-            return new Motion(x, y, z, yRot, xRot, headYaw, bodyYaw, light >> 4, light & 15);
+            Quaternionf turn = in.bool() ? new Quaternionf(in.f32(), in.f32(), in.f32(), in.f32()) : null;
+            return new Motion(x, y, z, yRot, xRot, headYaw, bodyYaw, light >> 4, light & 15, turn);
         }
     }
 

@@ -829,14 +829,21 @@ public final class ESEntityRuntime {
         }
     }
 
-    /**
-     * Builds the trees of a body in no level, with the state it was saved with: they stand by and nothing of them is put
-     * in the level ({@code ESLevelRuntime.readAside}).
-     */
+    /** Builds the trees of a body in no level, to stand by with the state it was saved with ({@code readAside}). */
     void buildAside(ESMounts mounts) {
         build(mounts, true);
         numberSlots(mounts, shapeEpoch(mounts));
         MountStates.applyAside(entity, this);
+    }
+
+    /** Whether every mount that builds a tree has one: false while the prefab of one is missing. */
+    public boolean isWhole(ESMounts mounts) {
+        for (ESMount mount : mounts.mounts()) {
+            if (!mounts.isReplaced(mount) && !instances.containsKey(mount.id())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether any of its trees stands by: what is addressed to them waits for the body's tick. */
@@ -994,6 +1001,16 @@ public final class ESEntityRuntime {
         List<ESComponent> slots = new ArrayList<>();
         collectSlots(tree.root(), slots);
         return slots;
+    }
+
+    /** {@link #waitsToBeBuilt(ESMounts)} of {@code entity} with what it declares, whether it has a runtime yet or not. */
+    public static boolean waitsToBeBuilt(Entity entity) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts == null || mounts.isEmpty()) {
+            return false;
+        }
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null || runtime.waitsToBeBuilt(mounts);
     }
 
     /**

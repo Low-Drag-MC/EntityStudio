@@ -2071,9 +2071,7 @@ public abstract class PoseSourceComponent extends ESComponent
      */
     @Nullable
     public PoseSourcePhysics physicsInLevel() {
-        PrefabInstance tree = tree();
-        Level level = tree == null ? null : tree.level();
-        LevelPhysicsScene scene = level == null ? null : LevelPhysicsScene.of(level);
+        LevelPhysicsScene scene = LevelPhysicsScene.of(this);
         if (scene == null) {
             return null;
         }

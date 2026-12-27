@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -54,13 +55,13 @@ public final class EntityBaseKind implements MovementBaseKind {
         if (part != BaseRef.NO_PART || key != (int) key) {
             return null;
         }
-        Entity entity = level.getEntity((int) key);
+        Entity entity = ESLevelRuntime.bodyOf(level, (int) key);
         return entity == null || !entity.isAlive() ? null : new Handle(entity, MovementBaseKinds.indexOf(this));
     }
 
     @Override
     public String describe(Level level, long key, int part) {
-        Entity entity = key == (int) key ? level.getEntity((int) key) : null;
+        Entity entity = key == (int) key ? ESLevelRuntime.bodyOf(level, (int) key) : null;
         return (entity == null ? "entity" : entity.getName().getString()) + " #" + key;
     }
 

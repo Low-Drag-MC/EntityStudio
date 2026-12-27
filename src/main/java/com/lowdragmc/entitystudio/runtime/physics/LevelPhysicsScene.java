@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.physics;
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.PhysicsWorld;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -89,6 +92,17 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
         LevelPhysicsScene made = new LevelPhysicsScene(level, physics);
         SCENES.put(level, made);
         return made;
+    }
+
+    /**
+     * The scene the bodies of {@code component} are in: its level's. None for what only stands for a body seen from
+     * afar: over ground this client does not have they would stay behind, and meet the body's own when that comes.
+     */
+    @Nullable
+    public static LevelPhysicsScene of(ESComponent component) {
+        Level level = component.level();
+        Entity host = component.hostEntity();
+        return level == null || host != null && ESLevelRuntime.isStandIn(host) ? null : of(level);
     }
 
     /** The level's scene if anything made one. */

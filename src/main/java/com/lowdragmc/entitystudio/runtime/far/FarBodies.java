@@ -29,7 +29,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -55,7 +54,6 @@ import org.jetbrains.annotations.Nullable;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class FarBodies extends SavedData {
 
-    /** Its file's name in the level's data. */
     public static final String ID = "es_far_bodies";
 
     private static final Factory<FarBodies> FACTORY = new Factory<>(FarBodies::new, FarBodies::load);
@@ -83,7 +81,6 @@ public final class FarBodies extends SavedData {
 
         int sky, block;
 
-        /** It in the level, or null. */
         @Nullable
         Entity entity;
 
@@ -94,7 +91,13 @@ public final class FarBodies extends SavedData {
         @Nullable
         CompoundTag saved;
 
-        /** What is told of it, each replaced when it changes; null before somebody sees it. */
+        /** What is told of it is still to be made from {@link #saved}. */
+        boolean unread;
+
+        /**
+         * What is told of it, each replaced when it changes; null before somebody sees it, and while it cannot be read,
+         * its prefab missing or another mod's part of it gone.
+         */
         byte @Nullable [] look;
 
         byte @Nullable [] state;
@@ -103,6 +106,9 @@ public final class FarBodies extends SavedData {
         /** The mounts {@link #look} was made with. */
         @Nullable
         ESMounts mounts;
+
+        /** The {@link #clock} it was made at. */
+        int lookedAt = -1;
 
         /** Who sees it from afar and is told its state as it changes: nobody while it is told of as it was. */
         final List<ServerPlayer> watching = new ArrayList<>(0);
@@ -153,7 +159,6 @@ public final class FarBodies extends SavedData {
 
     // ---- what the rest of the mod calls ----
 
-    /** A component on {@code entity} was switched on. */
     static void arrived(Entity entity) {
         if (entity.level() instanceof ServerLevel level) {
             level.getDataStorage().computeIfAbsent(FACTORY, ID).arrived.add(new WeakReference<>(entity));
@@ -165,25 +170,6 @@ public final class FarBodies extends SavedData {
         FarBodies all = existing(level);
         Far far = all == null || all.bodies.isEmpty() ? null : all.bodies.get(entity.getUUID());
         return far == null || far.entity != entity ? List.of() : far.watching;
-    }
-
-    /** How many bodies of {@code level} are seen from afar, those that are away included. */
-    public static int count(ServerLevel level) {
-        FarBodies all = existing(level);
-        return all == null ? 0 : all.bodies.size();
-    }
-
-    /** Whether {@code id} is one of them. */
-    public static boolean has(ServerLevel level, UUID id) {
-        FarBodies all = existing(level);
-        return all != null && all.bodies.containsKey(id);
-    }
-
-    /** Whether {@code player} is told of {@code id} from afar now. */
-    public static boolean isTold(ServerLevel level, UUID id, ServerPlayer player) {
-        FarBodies all = existing(level);
-        View view = all == null ? null : all.views.get(player);
-        return view != null && view.told.containsKey(id);
     }
 
     /** Once per level tick, after the tick's state was sent. */
@@ -273,10 +259,8 @@ public final class FarBodies extends SavedData {
                 continue;
             }
             for (ServerPlayer player : level.players()) {
-                if (far.saved != null && far.look == null && sees(level, player, far, false)) {
-                    if (readied && System.nanoTime() > deadline) {
-                        break;
-                    }
+                // one near enough whom Minecraft still sends it too: nothing of it is missing when that stops
+                if (far.unread && isNear(player, far, false) && !(readied && System.nanoTime() > deadline)) {
                     readied = true;
                     if (!makeReady(level, far)) {
                         all.remove();
@@ -313,13 +297,14 @@ public final class FarBodies extends SavedData {
     }
 
     /** @return false when it is not seen from afar after all */
-    private static boolean begin(ServerLevel level, Far far, Entity entity) {
+    private boolean begin(ServerLevel level, Far far, Entity entity) {
         if (!refresh(level, far)) {
             return false;
         }
         ESEntityRuntime trees = ESEntityRuntime.of(entity);
         if (trees != null && MountStates.isOwedTo(entity, trees)) {
             far.saved = save(entity); // told of as that has it until its trees do
+            far.unread = far.saved != null;
         }
         return true;
     }
@@ -329,7 +314,7 @@ public final class FarBodies extends SavedData {
      *
      * @return false when it is seen from afar no longer: it ended while it was away, or says so itself
      */
-    private static boolean refresh(ServerLevel level, Far far) {
+    private boolean refresh(ServerLevel level, Far far) {
         Entity entity = level.getEntity(far.id);
         if (entity == null) {
             far.entity = null;
@@ -355,6 +340,7 @@ public final class FarBodies extends SavedData {
             return false;
         }
         far.saved = null;
+        far.unread = false;
         far.state = null;
         place(far, entity);
         BlockPos at = BlockPos.containing(entity.getLightProbePosition(1f));
@@ -374,7 +360,8 @@ public final class FarBodies extends SavedData {
         far.chunk = entity.getRootVehicle().chunkPosition().toLong();
     }
 
-    private static void makeLook(ServerLevel level, Far far) {
+    private void makeLook(ServerLevel level, Far far) {
+        far.lookedAt = clock;
         far.mounts = ESMounts.of(far.entity);
         byte[] look = lookOf(level, far.entity);
         if (look != null && !Arrays.equals(look, far.look)) {
@@ -414,9 +401,9 @@ public final class FarBodies extends SavedData {
         }
         for (Far far : all.bodies.values()) {
             if (far.saved != null) {
+                far.unread = true;
                 far.look = null;
                 far.state = null;
-                far.motion = null;
                 far.distance = FarVisibilityComponent.MAX_DISTANCE; // until its prefab is asked
             }
         }
@@ -441,14 +428,17 @@ public final class FarBodies extends SavedData {
     private void look(ServerLevel level, ServerPlayer player, Far far) {
         View view = views.get(player);
         boolean told = view != null && view.told.containsKey(far.id);
-        if (!sees(level, player, far, told)) {
+        boolean cannotBeRead = far.saved != null && !far.unread && far.look == null;
+        if (cannotBeRead || !sees(level, player, far, told)) {
             if (told) {
                 stop(player, far);
             }
             return;
         }
         if (far.isLive() && (far.look == null || far.motion == null || far.watching.isEmpty())) {
-            makeLook(level, far);
+            if (far.lookedAt != clock) {
+                makeLook(level, far);
+            }
             move(far, FarBodyWire.Motion.of(far.entity));
         }
         if (far.look != null) {
@@ -457,6 +447,17 @@ public final class FarBodies extends SavedData {
     }
 
     private static boolean sees(ServerLevel level, ServerPlayer player, Far far, boolean already) {
+        return isNear(player, far, already)
+                && (far.entity == null
+                        || far.entity.broadcastToPlayer(player)
+                                && !level.getChunkSource()
+                                        .chunkMap
+                                        .getPlayersWatching(far.entity)
+                                        .contains(player));
+    }
+
+    /** @param already whether they see it now */
+    private static boolean isNear(ServerPlayer player, Far far, boolean already) {
         double reach = Math.min(far.distance, ESServerConfig.farVisibilityLimit());
         if (reach <= 0 || far.id.equals(player.getUUID())) {
             return false;
@@ -464,15 +465,7 @@ public final class FarBodies extends SavedData {
         if (already) {
             reach += MARGIN;
         }
-        if (player.distanceToSqr(far.x, far.y, far.z) > reach * reach) {
-            return false;
-        }
-        return far.entity == null
-                || far.entity.broadcastToPlayer(player)
-                        && !level.getChunkSource()
-                                .chunkMap
-                                .getPlayersWatching(far.entity)
-                                .contains(player);
+        return player.distanceToSqr(far.x, far.y, far.z) <= reach * reach;
     }
 
     private void tell(ServerPlayer player, Far far) {
@@ -553,11 +546,10 @@ public final class FarBodies extends SavedData {
             far.saved = saved;
             place(far, entity);
             if (trees == null || trees.isEmpty() || trees.isStandingBy() || MountStates.isOwedTo(entity, trees)) {
-                // its trees never had what it was saved with: made ready from that, as after a restart
-                far.look = null;
-                far.state = null;
-                far.motion = null;
+                // its trees never had what it was saved with: read from that again, told of as it was till then
+                far.unread = true;
             } else {
+                far.unread = false;
                 far.distance = FarVisibilityComponent.furthest(trees);
                 far.look = lookOf((ServerLevel) entity.level(), entity);
                 far.state = stateOf(trees);
@@ -587,32 +579,44 @@ public final class FarBodies extends SavedData {
     }
 
     /**
-     * Makes what is told of {@code far} from its save data.
+     * Makes what is told of {@code far} from its save data. One that cannot be read stays, told of to nobody, until the
+     * prefabs are read again or it is back.
      *
-     * @return false when it cannot be, or is not seen from afar by what its prefabs are now
+     * @return false when it is seen from afar no longer by what its prefabs are now
      */
     private static boolean makeReady(ServerLevel level, Far far) {
+        far.unread = false;
+        far.look = null;
         try {
             Entity entity = EntityType.create(far.saved, level).orElse(null);
             if (entity == null) {
-                return false;
+                return true;
             }
+            // one that rode was saved in the middle of what it rode
+            entity.setPos(far.x, far.y, far.z);
+            boolean[] stays = {true};
             ESLevelRuntime.readAside(entity, trees -> {
-                far.distance = FarVisibilityComponent.furthest(trees);
-                far.state = stateOf(trees);
+                float distance = FarVisibilityComponent.furthest(trees);
+                if (distance > 0f) {
+                    far.distance = distance;
+                    far.state = stateOf(trees);
+                    far.motion =
+                            FarBodyWire.Motion.of(entity, far.sky, far.block).write();
+                    far.look = lookOf(level, entity);
+                } else {
+                    stays[0] = !trees.isWhole(ESMounts.of(entity));
+                }
             });
-            far.look = lookOf(level, entity);
-            far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block).write();
             // never in the level: not one that arrives, though its component was switched on just now
             entity.setRemoved(Entity.RemovalReason.DISCARDED);
-            return far.look != null && far.distance > 0f;
+            return stays[0];
         } catch (RuntimeException e) {
             WarnOnce.warn(
                     "far-body-read-" + far.saved.getString("id"),
                     e,
                     "{} cannot be shown from afar as it was saved",
                     far.saved.getString("id"));
-            return false;
+            return true;
         }
     }
 
@@ -671,13 +675,12 @@ public final class FarBodies extends SavedData {
             far.x = each.getDouble("x");
             far.y = each.getDouble("y");
             far.z = each.getDouble("z");
-            far.chunk = each.contains("chunk", Tag.TAG_LONG)
-                    ? each.getLong("chunk")
-                    : ChunkPos.asLong(BlockPos.containing(far.x, far.y, far.z));
+            far.chunk = each.getLong("chunk");
             int light = each.getByte("light") & 0xFF;
             far.sky = light >> 4;
             far.block = light & 15;
             far.saved = each.getCompound("entity");
+            far.unread = true;
             all.bodies.put(far.id, far);
         }
         return all;

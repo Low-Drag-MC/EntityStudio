@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.warp.EntityLocator;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -48,7 +49,7 @@ public final class WorldEntityLocator implements EntityLocator {
 
     @Override
     public boolean locate(int entityId, String bone, double[] out) {
-        Entity entity = entityId > 0 ? level.getEntity(entityId) : null;
+        Entity entity = entityId > 0 ? ESLevelRuntime.bodyOf(level, entityId) : null;
         if (entity == null || entity.isRemoved()) {
             return false;
         }
@@ -94,7 +95,7 @@ public final class WorldEntityLocator implements EntityLocator {
         if (object == null) {
             return locate(entityId, bone, out);
         }
-        Entity entity = entityId > 0 ? level.getEntity(entityId) : null;
+        Entity entity = entityId > 0 ? ESLevelRuntime.bodyOf(level, entityId) : null;
         if (entity == null || entity.isRemoved()) {
             return false;
         }

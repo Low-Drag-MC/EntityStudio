@@ -16,6 +16,8 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.lang.ref.WeakReference;
@@ -629,19 +631,44 @@ public final class ESLevelRuntime {
 
     // ---- bodies seen from afar (doc 99 §2.3) ----
 
-    /** Client side: what stands for a body the server tells of and does not send, by that body's id there. */
-    private final Int2ObjectMap<Entity> standIns = new Int2ObjectOpenHashMap<>(0);
+    /** Client side: what stands for each body the server tells of and does not send, and that body's id there. */
+    private final Reference2IntMap<Entity> standIns = new Reference2IntOpenHashMap<>(0);
 
-    /** {@code standIn} takes what the server says of its entity {@code serverId}; null for no longer. Client side. */
-    public static void standIn(Level level, int serverId, @Nullable Entity standIn) {
-        if (standIn != null) {
-            of(level).standIns.put(serverId, standIn);
-            return;
+    /** The same by that id, of those that have one. */
+    private final Int2ObjectMap<Entity> standInsById = new Int2ObjectOpenHashMap<>(0);
+
+    /**
+     * {@code entity}, in no level, stands for a body of the server's from now on and takes what is said of that.
+     * Client side.
+     *
+     * @param serverId the body's id there; negative while it is not loaded
+     */
+    public static void standIn(Entity entity, int serverId) {
+        ESLevelRuntime runtime = of(entity.level());
+        runtime.forgetStandIn(entity);
+        runtime.standIns.put(entity, serverId);
+        if (serverId >= 0) {
+            runtime.standInsById.put(serverId, entity);
         }
-        ESLevelRuntime runtime = existing(level);
+    }
+
+    public static void standInGone(Entity entity) {
+        ESLevelRuntime runtime = existing(entity.level());
         if (runtime != null) {
-            runtime.standIns.remove(serverId);
+            runtime.forgetStandIn(entity);
         }
+    }
+
+    private void forgetStandIn(Entity entity) {
+        if (standIns.containsKey(entity)) {
+            standInsById.remove(standIns.removeInt(entity), entity);
+        }
+    }
+
+    /** Whether {@code entity} only stands for a body this client is not sent: nothing meets it, and it meets nothing. */
+    public static boolean isStandIn(Entity entity) {
+        ESLevelRuntime runtime = existing(entity.level());
+        return runtime != null && runtime.standIns.containsKey(entity);
     }
 
     /** The body the other side means by {@code id}: the level's own, else what stands for one not sent to this client. */
@@ -652,25 +679,19 @@ public final class ESLevelRuntime {
             return entity;
         }
         ESLevelRuntime runtime = existing(level);
-        return runtime == null ? null : runtime.standIns.get(id);
+        return runtime == null ? null : runtime.standInsById.get(id);
     }
 
     /** The server's id for {@code entity}, a client's: its own but for a stand-in. */
     public static int serverIdOf(Entity entity) {
         ESLevelRuntime runtime = existing(entity.level());
-        if (runtime != null) {
-            for (Int2ObjectMap.Entry<Entity> each : runtime.standIns.int2ObjectEntrySet()) {
-                if (each.getValue() == entity) {
-                    return each.getIntKey();
-                }
-            }
-        }
-        return entity.getId();
+        int there = runtime == null ? -1 : runtime.standIns.getOrDefault(entity, -1);
+        return there >= 0 ? there : entity.getId();
     }
 
     /**
      * Reads something off the trees of {@code entity}, which is in no level, with the state it was saved with: built
-     * for this, standing by with nothing of theirs in the level, and gone again after. Server side.
+     * for this, never ticked, and gone again after. Server side.
      */
     public static void readAside(Entity entity, Consumer<ESEntityRuntime> read) {
         ESEntityRuntime trees = new ESEntityRuntime(entity);

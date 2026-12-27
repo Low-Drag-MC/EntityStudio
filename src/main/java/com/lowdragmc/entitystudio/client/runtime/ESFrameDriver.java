@@ -4,11 +4,9 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.StaticBatches;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -271,12 +269,7 @@ public final class ESFrameDriver {
         }
         List<Entity> waiting = null;
         for (Entity entity : client.entitiesForRendering()) {
-            ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-            if (mounts == null || mounts.isEmpty() || !level.tickRateManager().isEntityFrozen(entity)) {
-                continue;
-            }
-            ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-            if (runtime == null || runtime.waitsToBeBuilt(mounts)) {
+            if (level.tickRateManager().isEntityFrozen(entity) && ESEntityRuntime.waitsToBeBuilt(entity)) {
                 if (waiting == null) {
                     waiting = new ArrayList<>();
                 }

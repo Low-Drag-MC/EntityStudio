@@ -12,9 +12,11 @@ import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -63,7 +65,7 @@ public final class FarDrawing {
     private record Seen(Entity entity, double range, double away, double reach, @Nullable FarCopy copy) {}
 
     /** The bodies the level's entity pass left for this one. */
-    private static final List<Seen> TAKEN = new ArrayList<>();
+    private static final Map<Entity, Seen> TAKEN = new Reference2ObjectLinkedOpenHashMap<>();
 
     /** From the sky to the entities' end: what is asked in between is asked by the level's own pass. */
     private static boolean levelOpen;
@@ -110,6 +112,9 @@ public final class FarDrawing {
 
     /** Whether {@code entity}, which this camera {@link #reaches}, is drawn here and not by the level's entity pass. */
     public static boolean takes(Entity entity, double camX, double camY, double camZ) {
+        if (TAKEN.containsKey(entity)) {
+            return true;
+        }
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         // what carries the player is drawn by the level whatever is answered here
@@ -126,12 +131,7 @@ public final class FarDrawing {
                 && (level.isOutsideBuildHeight(at.getY()) || minecraft.levelRenderer.isSectionCompiled(at))) {
             return false;
         }
-        for (int i = 0; i < TAKEN.size(); i++) {
-            if (TAKEN.get(i).entity == entity) {
-                return true;
-            }
-        }
-        TAKEN.add(new Seen(entity, rangeOf(entity), away, reach, null));
+        TAKEN.put(entity, new Seen(entity, rangeOf(entity), away, reach, null));
         return true;
     }
 
@@ -166,13 +166,12 @@ public final class FarDrawing {
     public static void draw(RenderLevelStageEvent event) {
         levelOpen = false;
         Vec3 eye = event.getCamera().getPosition();
-        List<Seen> bodies = new ArrayList<>(TAKEN);
+        List<Seen> bodies = new ArrayList<>(TAKEN.values());
         TAKEN.clear();
         for (FarCopy copy : FarCopies.all()) {
-            Entity entity = copy.entity();
-            double range = entity == null ? 0 : rangeOf(entity);
-            if (range > 0) {
-                bodies.add(new Seen(entity, range, entity.position().distanceTo(eye), reachOf(entity), copy));
+            if (copy.isDrawn()) {
+                Entity entity = copy.entity();
+                bodies.add(new Seen(entity, rangeOf(entity), entity.position().distanceTo(eye), reachOf(entity), copy));
             }
         }
         bodies.removeIf(body -> body.away - body.reach > body.range);

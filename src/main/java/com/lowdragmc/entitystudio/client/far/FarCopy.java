@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
 import com.lowdragmc.entitystudio.runtime.far.FarBodyWire;
+import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
 import java.util.UUID;
@@ -22,8 +24,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.FlyingAnimal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * What stands for one body the server tells of from afar and does not send: an entity of its kind that is in no level,
@@ -59,6 +63,10 @@ final class FarCopy {
 
     private int motionSteps;
 
+    /** How the physics has turned it by now, on its way to what {@link #motion} says; null while that does not move it. */
+    @Nullable
+    private Quaternionf turn;
+
     /** Its whole state while it is not loaded, for trees that do not have it yet, and for those built after them. */
     private byte @Nullable [] state;
 
@@ -79,14 +87,21 @@ final class FarCopy {
         this.id = id;
     }
 
-    /** What stands for the body, or null while it cannot. */
     @Nullable
     Entity entity() {
         return entity;
     }
 
     boolean standsInFor(Entity body) {
-        return real == body;
+        return real == body && isDrawn();
+    }
+
+    /** Not while there is nothing to draw it by, nor once the player rides the body itself, which the level then draws. */
+    boolean isDrawn() {
+        Player player = Minecraft.getInstance().player;
+        return entity != null
+                && FarVisibilityComponent.distanceOf(entity) > 0
+                && (real == null || player == null || !real.hasIndirectPassenger(player));
     }
 
     /** The light where the body is, the chunk of which this client may not have. */
@@ -106,10 +121,9 @@ final class FarCopy {
             motion = FarBodyWire.Motion.read(body.motion());
             motionSteps = MOTION_STEPS;
         }
-        if (body.entityId() != serverId) {
-            unlink();
-            serverId = body.entityId();
-            link();
+        serverId = body.entityId();
+        if (entity != null) {
+            ESLevelRuntime.standIn(entity, serverId);
         }
         if (serverId != FarBodiesPayload.Body.NOT_LOADED) {
             state = null;
@@ -128,7 +142,6 @@ final class FarCopy {
         ended = true;
     }
 
-    /** The body itself joined the level. */
     void joined(Entity body) {
         real = body;
     }
@@ -159,12 +172,18 @@ final class FarCopy {
                 move(entity);
                 setOld(entity);
             }
+            if (ESEntityRuntime.waitsToBeBuilt(entity)) {
+                ESEntityTicker.tickTrees(entity);
+            }
+            giveState();
+            applyTurn();
             return true;
         }
         entity.tickCount++;
         move(entity);
         ESEntityTicker.tickTrees(entity);
         giveState();
+        applyTurn();
         if (entity instanceof LivingEntity living) {
             living.calculateEntityAnimation(living instanceof FlyingAnimal);
         }
@@ -180,23 +199,11 @@ final class FarCopy {
     }
 
     void remove() {
-        unlink();
         if (entity != null) {
+            ESLevelRuntime.standInGone(entity);
             // its trees go as those of any body whose chunk went, by the level's next sweep
             entity.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
             entity = null;
-        }
-    }
-
-    private void link() {
-        if (entity != null && serverId != FarBodiesPayload.Body.NOT_LOADED) {
-            ESLevelRuntime.standIn(level, serverId, entity);
-        }
-    }
-
-    private void unlink() {
-        if (serverId != FarBodiesPayload.Body.NOT_LOADED) {
-            ESLevelRuntime.standIn(level, serverId, null);
         }
     }
 
@@ -216,10 +223,12 @@ final class FarCopy {
         entity = made;
         look = null;
         motionSteps = 0;
-        link();
+        turn = motion.turn();
+        ESLevelRuntime.standIn(made, serverId);
         // now, not with the level's next tick: the body itself may have gone just before this, and its state comes next
         setOld(made);
         ESEntityTicker.tickTrees(made);
+        applyTurn();
     }
 
     @Nullable
@@ -273,6 +282,14 @@ final class FarCopy {
         }
     }
 
+    /** After every tick of its trees: those just built have it nowhere yet. */
+    private void applyTurn() {
+        ESEntityRuntime trees = turn == null || entity == null ? null : ESEntityRuntime.of(entity);
+        if (trees != null) {
+            RigidBodyComponent.turn(trees, turn);
+        }
+    }
+
     private static void setOld(Entity entity) {
         entity.setOldPosAndRot();
         if (entity instanceof LivingEntity living) {
@@ -299,6 +316,7 @@ final class FarCopy {
         if (!driven) {
             entity.setPos(entity.position().lerp(to, part));
         }
+        turn = turn == null || motion.turn() == null ? motion.turn() : new Quaternionf(turn).slerp(motion.turn(), part);
         entity.setYRot(Mth.rotLerp(part, entity.getYRot(), motion.yRot()));
         entity.setXRot(Mth.lerp(part, entity.getXRot(), motion.xRot()));
         if (entity instanceof LivingEntity living) {

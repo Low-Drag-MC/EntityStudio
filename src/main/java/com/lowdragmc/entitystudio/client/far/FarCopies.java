@@ -37,7 +37,6 @@ public final class FarCopies {
 
     private FarCopies() {}
 
-    /** On the client's thread, where every payload is handled. */
     public static void receive(FarBodiesPayload payload) {
         ClientLevel now = Minecraft.getInstance().level;
         if (now == null) {
