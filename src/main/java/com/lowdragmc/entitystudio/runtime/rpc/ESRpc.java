@@ -598,7 +598,7 @@ public final class ESRpc {
             return null;
         }
         ESStateBytes out = new ESStateBytes();
-        out.varInt(host.getId());
+        out.varInt(ESLevelRuntime.serverIdOf(host));
         out.i32(runtime.rpcKey(slot));
         out.varInt(index);
         definition.args().write(out, args);

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.MoveIgnores;
+import com.lowdragmc.entitystudio.runtime.far.FarBodies;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -655,7 +656,7 @@ public final class ESLevelRuntime {
     }
 
     /** The server's id for {@code entity}, a client's: its own but for a stand-in. */
-    static int serverIdOf(Entity entity) {
+    public static int serverIdOf(Entity entity) {
         ESLevelRuntime runtime = existing(entity.level());
         if (runtime != null) {
             for (Int2ObjectMap.Entry<Entity> each : runtime.standIns.int2ObjectEntrySet()) {
@@ -883,6 +884,7 @@ public final class ESLevelRuntime {
             runtime.releaseForReload();
             reloaded++;
         }
+        FarBodies.reloaded(level);
         return reloaded;
     }
 }

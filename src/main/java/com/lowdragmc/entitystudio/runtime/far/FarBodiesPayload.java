@@ -33,6 +33,11 @@ public record FarBodiesPayload(boolean clear, List<UUID> gone, List<Body> bodies
     /** Of one part of one body: guards a decoder against a garbled length, as {@code ESStatePayload.MAX_MESSAGE}. */
     private static final int MAX_PART = 512 * 1024;
 
+    /** Whether it may be sent. A receiver throws at a longer one, which closes its connection. */
+    static boolean fits(byte[] part) {
+        return part.length <= MAX_PART;
+    }
+
     /**
      * One of them; a part that is null did not change.
      *

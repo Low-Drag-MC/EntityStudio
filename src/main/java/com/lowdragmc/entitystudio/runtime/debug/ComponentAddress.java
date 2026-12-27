@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -63,13 +64,13 @@ public record ComponentAddress(int entityId, String mountId, UUID object, UUID c
         if (mount.isEmpty()) {
             return null;
         }
-        return new ComponentAddress(host.getId(), mount, owner.uuid(), component.id());
+        return new ComponentAddress(ESLevelRuntime.serverIdOf(host), mount, owner.uuid(), component.id());
     }
 
     /** The component this names in {@code level}, or null when there is no such thing there. */
     @Nullable
     public ESComponent resolve(Level level) {
-        Entity entity = level.getEntity(entityId);
+        Entity entity = ESLevelRuntime.bodyOf(level, entityId);
         return entity == null ? null : resolveOn(entity);
     }
 

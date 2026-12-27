@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -67,7 +68,7 @@ public final class SequenceTarget {
             return known.level() == level ? known : null;
         }
         if (level != null && level.isClientSide()) {
-            known = level.getEntity(networkId);
+            known = ESLevelRuntime.bodyOf(level, networkId);
             entity = known;
             return known;
         }

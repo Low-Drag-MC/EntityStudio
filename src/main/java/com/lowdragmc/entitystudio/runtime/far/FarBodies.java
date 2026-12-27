@@ -376,9 +376,49 @@ public final class FarBodies extends SavedData {
 
     private static void makeLook(ServerLevel level, Far far) {
         far.mounts = ESMounts.of(far.entity);
-        byte[] look = FarBodyWire.look(level, far.entity);
-        if (!Arrays.equals(look, far.look)) {
+        byte[] look = lookOf(level, far.entity);
+        if (look != null && !Arrays.equals(look, far.look)) {
             far.look = look;
+        }
+    }
+
+    /** Null when it cannot be written, which other mods have a say in, or is too much to send. */
+    private static byte @Nullable [] lookOf(ServerLevel level, Entity entity) {
+        try {
+            byte[] look = FarBodyWire.look(level, entity);
+            if (FarBodiesPayload.fits(look)) {
+                return look;
+            }
+            WarnOnce.warn(
+                    "far-body-large-" + entity.getType(),
+                    "{} is not shown from afar: what it looks like takes {} bytes",
+                    entity.getType(),
+                    look.length);
+        } catch (RuntimeException e) {
+            WarnOnce.warn("far-body-look-" + entity.getType(), e, "{} is not shown from afar", entity.getType());
+        }
+        return null;
+    }
+
+    /** Null when it has none, or more than can be sent: it is then seen as its prefabs have it. */
+    private static byte @Nullable [] stateOf(ESEntityRuntime trees) {
+        byte[] state = ESStateSync.wholeState(trees);
+        return state != null && FarBodiesPayload.fits(state) ? state : null;
+    }
+
+    /** The prefabs may be others now: what is told of those that are away is made again when somebody is near. */
+    public static void reloaded(Level level) {
+        FarBodies all = level instanceof ServerLevel server ? existing(server) : null;
+        if (all == null) {
+            return;
+        }
+        for (Far far : all.bodies.values()) {
+            if (far.saved != null) {
+                far.look = null;
+                far.state = null;
+                far.motion = null;
+                far.distance = FarVisibilityComponent.MAX_DISTANCE; // until its prefab is asked
+            }
         }
     }
 
@@ -504,6 +544,9 @@ public final class FarBodies extends SavedData {
         if (saved == null) {
             bodies.remove(far.id);
             tellGone(far);
+            if (!entity.isRemoved()) {
+                arrived.add(new WeakReference<>(entity)); // it only went where the level is not up, and may be back
+            }
         } else {
             ESEntityRuntime trees = ESEntityRuntime.of(entity);
             far.entity = null;
@@ -516,8 +559,8 @@ public final class FarBodies extends SavedData {
                 far.motion = null;
             } else {
                 far.distance = FarVisibilityComponent.furthest(trees);
-                far.look = FarBodyWire.look((ServerLevel) entity.level(), entity);
-                far.state = ESStateSync.wholeState(trees);
+                far.look = lookOf((ServerLevel) entity.level(), entity);
+                far.state = stateOf(trees);
                 far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block).write();
             }
         }
@@ -556,13 +599,13 @@ public final class FarBodies extends SavedData {
             }
             ESLevelRuntime.readAside(entity, trees -> {
                 far.distance = FarVisibilityComponent.furthest(trees);
-                far.state = ESStateSync.wholeState(trees);
+                far.state = stateOf(trees);
             });
-            far.look = FarBodyWire.look(level, entity);
+            far.look = lookOf(level, entity);
             far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block).write();
             // never in the level: not one that arrives, though its component was switched on just now
             entity.setRemoved(Entity.RemovalReason.DISCARDED);
-            return far.distance > 0f;
+            return far.look != null && far.distance > 0f;
         } catch (RuntimeException e) {
             WarnOnce.warn(
                     "far-body-read-" + far.saved.getString("id"),

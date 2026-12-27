@@ -140,7 +140,7 @@ public final class NetObjects {
 
             @Override
             public void write(Object object, CompoundTag into) {
-                into.putInt("entity", ((Entity) object).getId());
+                into.putInt("entity", ESLevelRuntime.serverIdOf((Entity) object));
             }
 
             @Nullable
@@ -165,7 +165,7 @@ public final class NetObjects {
             @Override
             public void write(Object object, CompoundTag into) {
                 ESObject found = (ESObject) object;
-                into.putInt("entity", carrier(found).getId());
+                into.putInt("entity", ESLevelRuntime.serverIdOf(carrier(found)));
                 into.putString("mount", found.mountId());
                 into.putUUID("object", found.uuid());
             }

@@ -14,6 +14,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
@@ -108,6 +109,12 @@ public final class FarCopies {
             }
             return done;
         });
+    }
+
+    /** Born again: the server starts over with a player, and may have nothing to tell of the ones it told before. */
+    @SubscribeEvent
+    public static void onPlayerReplaced(ClientPlayerNetworkEvent.Clone event) {
+        clear();
     }
 
     @SubscribeEvent

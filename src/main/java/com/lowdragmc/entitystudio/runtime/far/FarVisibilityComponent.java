@@ -74,13 +74,21 @@ public class FarVisibilityComponent extends ESComponent {
     public void setDistance(float distance) {
         float now = Float.isNaN(distance) ? 0f : Mth.clamp(distance, 0f, MAX_DISTANCE);
         if (now != this.distance) {
+            boolean forgotten = this.distance == 0f;
             this.distance = now;
             markStateDirty();
+            if (forgotten) {
+                arrived();
+            }
         }
     }
 
     @Override
     public void onEnable() {
+        arrived();
+    }
+
+    private void arrived() {
         Entity host = hostEntity();
         if (host != null) {
             FarBodies.arrived(host);
