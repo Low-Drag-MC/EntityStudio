@@ -308,6 +308,73 @@ class MeshReductionTest {
         }
     }
 
+    /** Coloured from a strip of a gradient, no triangle covers any of the texture: as good as one laid on it whole. */
+    @Test
+    void aSphereColouredFromAGradientIsNoWorse() {
+        Shape gradient = (s, t, position, normal, uv) -> {
+            SPHERE.at(s, t, position, normal, uv);
+            uv[0] = 0.3f;
+            uv[1] = 0.1f + t * 0.05f;
+        };
+        List<MeshLod> whole = checked(mesh(sheet(0, 48, 24, 0, 1, SPHERE)));
+        List<MeshLod> levels = checked(mesh(sheet(0, 48, 24, 0, 1, gradient)));
+        assertEquals(3, levels.size());
+        for (int i = 0; i < 3; i++) {
+            assertTrue(
+                    levels.get(i).error() <= whole.get(i).error() * 1.1,
+                    levels.get(i).error() + " beside " + whole.get(i).error());
+        }
+    }
+
+    /** The same waves in a texture along a sheet are lost as soon however often it repeats across: a plank's grain. */
+    @Test
+    void aTextureStretchedOneWaySlidesNoFurtherUnseen() {
+        Shape[] shapes = new Shape[2];
+        for (int i = 0; i < 2; i++) {
+            float across = i == 0 ? 1 : 60;
+            shapes[i] = (s, t, position, normal, uv) -> {
+                FLAT.at(s, t, position, normal, uv);
+                uv[0] = s + 0.03f * (float) Math.sin(s * 25);
+                uv[1] = t * across;
+            };
+        }
+        List<MeshLod> even = checked(mesh(sheet(0, 40, 20, 0, 1, shapes[0])));
+        List<MeshLod> stretched = checked(mesh(sheet(0, 40, 20, 0, 1, shapes[1])));
+        assertEquals(3, even.size());
+        for (int i = 0; i < Math.min(even.size(), stretched.size()); i++) {
+            assertTrue(
+                    stretched.get(i).error() >= even.get(i).error() * 0.9,
+                    stretched.get(i).error() + " beside " + even.get(i).error());
+        }
+    }
+
+    /** A stripe of another colour round a flat sheet's middle, by a gradient that is another there. */
+    @Test
+    void aStripeOfAnotherGradientIsKept() {
+        Shape striped = (s, t, position, normal, uv) -> {
+            FLAT.at(s, t, position, normal, uv);
+            uv[0] = Math.abs(t - 0.5f) < 0.11f ? 0.8f : 0.3f;
+            uv[1] = 0.1f + s * 0.05f;
+        };
+        Mesh sheet = mesh(sheet(0, 20, 20, 0, 1, striped));
+        for (MeshLod level : MeshReduction.levels(sheet)) {
+            float[] uvs = sheet.submesh(0).uv0(), positions = sheet.submesh(0).positions();
+            int[] indices = level.indices()[0];
+            for (int i = 0; i < indices.length; i += 3) {
+                double z = 0, u = 0;
+                for (int k = 0; k < 3; k++) {
+                    z += positions[indices[i + k] * 3 + 2] / 3;
+                    u += uvs[indices[i + k] * 2] / 3;
+                }
+                double off = Math.abs(z / 2 - 0.5);
+                // between the two are the squares where one runs into the other
+                if (off < 0.1 - 1e-3 || off > 0.15 + 1e-3) {
+                    assertEquals(off < 0.1 ? 0.8 : 0.3, u, 0.5 * level.error(), "at " + z);
+                }
+            }
+        }
+    }
+
     @Test
     void noGapOpensBetweenTwoMaterials() {
         Mesh waves = mesh(sheet(0, 30, 30, 0, 0.5f, WAVES), sheet(1, 30, 30, 0.5f, 1, WAVES));

@@ -58,6 +58,15 @@ public final class MeshReduction {
     private static final double LIGHT = 0.25;
 
     /**
+     * A triangle that shows a line of the texture is taken to show this share as much across it as along it: nothing
+     * says how far off a colour beside the line would be on the surface.
+     */
+    private static final double ACROSS_A_LINE = 1 / 8.0;
+
+    /** How wide a strip of the texture is still a line: a texel of a large one. */
+    private static final double LINE_WIDTH = 1 / 4096.0;
+
+    /**
      * The most of the mesh's surface that goes: one leaf too small to see is not missed, but most of a tree's are, and
      * so is the half of each.
      */
@@ -728,7 +737,10 @@ public final class MeshReduction {
     /**
      * How far along the surface what the texture has at {@code vertex} is from where that was, squared: where the
      * triangle of {@code a}, {@code b} and {@code c}, carried on past its edges, shows it. Infinite for a triangle that
-     * shows a line or a point of the texture, and not that one.
+     * shows a point of the texture, and not that one.
+     *
+     * <p>Many models take their colours from a small picture of gradients, every triangle a line of it: that line is
+     * followed as any texture is, and what is off it counts as {@link #ACROSS_A_LINE} says.
      */
     private double slide(int vertex, int a, int b, int c) {
         double u = -uv[vertex * 2], v = -uv[vertex * 2 + 1];
@@ -740,22 +752,37 @@ public final class MeshReduction {
         if (u * u + v * v < 1e-10) {
             return 0;
         }
-        double ub = uv[b * 2] - (double) uv[a * 2], vb = uv[b * 2 + 1] - (double) uv[a * 2 + 1];
-        double uc = uv[c * 2] - (double) uv[a * 2], vc = uv[c * 2 + 1] - (double) uv[a * 2 + 1];
-        double du = uv[vertex * 2] - (double) uv[a * 2], dv = uv[vertex * 2 + 1] - (double) uv[a * 2 + 1];
-        double covers = ub * vc - vb * uc;
-        if (Math.abs(covers) < 1e-14) {
-            return Double.POSITIVE_INFINITY;
-        }
-        double s = (du * vc - dv * uc) / covers, t = (ub * dv - vb * du) / covers;
+        // the triangle laid flat: a at zero, b on the first axis
         int p = pointOf[a] * 3, q = pointOf[b] * 3, r = pointOf[c] * 3, was = pointOf[vertex] * 3;
         double[] n = new double[3];
-        across(pointOf[a], pointOf[b], pointOf[c], n);
-        double x = at[p] + s * (at[q] - at[p]) + t * (at[r] - at[p]) - at[was];
-        double y = at[p + 1] + s * (at[q + 1] - at[p + 1]) + t * (at[r + 1] - at[p + 1]) - at[was + 1];
-        double z = at[p + 2] + s * (at[q + 2] - at[p + 2]) + t * (at[r + 2] - at[p + 2]) - at[was + 2];
-        double off = x * n[0] + y * n[1] + z * n[2];
-        return Math.max(0, x * x + y * y + z * z - off * off);
+        double twice = across(pointOf[a], pointOf[b], pointOf[c], n);
+        double bx = Math.sqrt(apart(pointOf[a], pointOf[b]));
+        if (twice <= 0) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double x = (at[q] - at[p]) / bx, y = (at[q + 1] - at[p + 1]) / bx, z = (at[q + 2] - at[p + 2]) / bx;
+        double cx = (at[r] - at[p]) * x + (at[r + 1] - at[p + 1]) * y + (at[r + 2] - at[p + 2]) * z, cy = twice / bx;
+        double dx = at[was] - at[p], dy = at[was + 1] - at[p + 1], dz = at[was + 2] - at[p + 2];
+        double wx = dx * x + dy * y + dz * z;
+        double wy = dx * (n[1] * z - n[2] * y) + dy * (n[2] * x - n[0] * z) + dz * (n[0] * y - n[1] * x);
+        // how much of the texture it shows for each step along either axis
+        double ux = (uv[b * 2] - (double) uv[a * 2]) / bx, vx = (uv[b * 2 + 1] - (double) uv[a * 2 + 1]) / bx;
+        double uy = (uv[c * 2] - (double) uv[a * 2] - ux * cx) / cy;
+        double vy = (uv[c * 2 + 1] - (double) uv[a * 2 + 1] - vx * cx) / cy;
+        double du = uv[vertex * 2] - (double) uv[a * 2] - ux * wx - uy * wy;
+        double dv = uv[vertex * 2 + 1] - (double) uv[a * 2 + 1] - vx * wx - vy * wy;
+        // the way through the texture it shows the most of, and the way across that
+        double uu = ux * ux + uy * uy, vv = vx * vx + vy * vy, both = ux * vx + uy * vy;
+        double spread = Math.hypot((uu - vv) / 2, both);
+        double most = (uu + vv) / 2 + spread, least = Math.max(0, (uu + vv) / 2 - spread);
+        if (most * twice < 1e-14) {
+            return Double.POSITIVE_INFINITY;
+        }
+        if (least * longest(pointOf[a], pointOf[b], pointOf[c]) < square(LINE_WIDTH)) {
+            least = Math.max(least, most * square(ACROSS_A_LINE));
+        }
+        double turn = Math.atan2(2 * both, uu - vv) / 2, cos = Math.cos(turn), sin = Math.sin(turn);
+        return square(cos * du + sin * dv) / most + square(cos * dv - sin * du) / least;
     }
 
     /**
