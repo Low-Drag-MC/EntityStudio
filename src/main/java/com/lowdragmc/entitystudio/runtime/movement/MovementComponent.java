@@ -2453,6 +2453,9 @@ public abstract class MovementComponent extends ESComponent
         renderYawO = yaw;
         state.pitch = pitch;
         renderPitchO = pitch;
+        if (!hasBegunPlay()) {
+            pitchStandingBy = pitch;
+        }
         state.velocity.set(0f, 0f, 0f);
         // on nothing, as a teleport leaves it: what it stood on would carry it on the next tick
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
@@ -4620,6 +4623,7 @@ public abstract class MovementComponent extends ESComponent
                 findTarget(entity); // again after standing by: the body may have been turned since
             }
             foundStandingBy = false;
+            pitchStandingBy = 0f;
             syncLocationFromWorld();
         }
         modes();
@@ -4652,7 +4656,15 @@ public abstract class MovementComponent extends ESComponent
     private void findTarget(Entity entity) {
         setTarget(new EntityMovementTarget(entity), tree() != null && tree().controlsHost());
         ownershipFollowsMount = true;
+        state.pitch = pitchStandingBy;
+        renderPitchO = pitchStandingBy;
     }
+
+    /**
+     * The pitch {@link #placeNow} gave it before its play began, which {@link #setTarget} does not read off the body as
+     * it does the facing: a living body's is where its head looks.
+     */
+    private float pitchStandingBy;
 
     /** Simulate one tick. Called by whichever thing owns this mover, exactly once per tick. */
     public void tickMovement() {

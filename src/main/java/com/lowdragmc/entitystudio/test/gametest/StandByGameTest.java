@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -76,6 +77,9 @@ public final class StandByGameTest {
     private static final ResourceLocation SUNK = ResourceLocation.fromNamespaceAndPath("estest", "stand_by_sunk");
 
     private static final ResourceLocation FALLER = ResourceLocation.fromNamespaceAndPath("estest", "stand_by_faller");
+    /** One whose mover lets it tip. */
+    private static final ResourceLocation TIPPER = ResourceLocation.fromNamespaceAndPath("estest", "stand_by_tipper");
+
     private static final ResourceLocation WATCHER = ResourceLocation.fromNamespaceAndPath("estest", "stand_by_watcher");
 
     static {
@@ -86,6 +90,13 @@ public final class StandByGameTest {
         Prefabs.register(FALLER, () -> {
             ESObject root = new ESObject("faller");
             root.addComponent(new CharacterMovementComponent());
+            return root;
+        });
+        Prefabs.register(TIPPER, () -> {
+            ESObject root = new ESObject("tipper");
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.settings().get(CharacterMovementSettings.TYPE).shouldRemainVertical = false;
+            root.addComponent(mover);
             return root;
         });
         Prefabs.register(WATCHER, () -> {
@@ -434,12 +445,14 @@ public final class StandByGameTest {
     public static void aBodyStandingByFacesTheWayItWasPut(GameTestHelper helper) {
         Ground ground = Ground.of(helper, 3);
         StudioEntity[] body = new StudioEntity[1];
+        StudioEntity[] tipped = new StudioEntity[1];
         ground.force(ground.ticking(), true);
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "one chunk ticks", ground.ticks(ground.ticking())))
                 .thenExecute(() -> {
                     body[0] = ground.put(FALLER, ground.in(ground.beside()));
                     body[0].setYRot(90f);
+                    tipped[0] = ground.put(TIPPER, ground.in(ground.beside()).add(0, 0, 4));
                 })
                 .thenWaitUntil(() -> assertTrue(helper, "stands by", standsBy(body[0])))
                 .thenExecute(() -> {
@@ -455,12 +468,16 @@ public final class StandByGameTest {
                             helper, "⭐ and moved", body[0].getX(), mover.state().locationX(), 1e-6);
                     // as an editor's tools put one: through its mover
                     Simulations.moveTo(body[0], body[0].position(), 135f, 0f);
+                    assertTrue(helper, "the other stands by too", standsBy(tipped[0]));
+                    Simulations.moveTo(tipped[0], tipped[0].position(), 45f, 25f);
                     ground.force(ground.beside(), true);
                 })
                 .thenWaitUntil(() -> assertTrue(helper, "it ticks", !standsBy(body[0])))
                 .thenIdle(3)
                 .thenExecute(() -> {
                     assertEq(helper, "⭐ begun as it stood", 135f, Simulations.yawOf(body[0]), 1e-3f);
+                    assertEq(helper, "⭐ and tipped as it was put", 25f, Simulations.pitchOf(tipped[0]), 1e-3f);
+                    tipped[0].discard();
                     CharacterMovementComponent mover = part(body[0], CharacterMovementComponent.class);
                     mover.state().roll = 20f;
                     mover.setEnabled(false);
