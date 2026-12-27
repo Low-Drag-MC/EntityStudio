@@ -195,6 +195,7 @@ public class StaticBatchingScenario implements UIScenario {
         s.settleMs(2000).step("the batch off, no clouds; the prop held up before the camera", ctx -> {
             ctx.put(BATCHING_WAS, ESClientConfig.staticBatching());
             ESClientConfig.setStaticBatching(false);
+            StaticBatches.clear(); // a scenario's before this one is kept for a while, and the merges are counted
             ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
             ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
             NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, RenderFrameEvent.Pre.class, FRAME_START);
