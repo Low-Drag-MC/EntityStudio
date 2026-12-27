@@ -10,9 +10,11 @@ import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
@@ -28,6 +30,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
@@ -36,6 +39,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
@@ -1070,6 +1074,42 @@ public final class VanillaMovementGameTest {
             pig.calculateEntityAnimation(false);
             assertEq(helper, "vanilla does not step them a second time", position, pig.walkAnimation.position(), 0f);
         });
+    }
+
+    /**
+     * A mob a mover drives is moved by it alone, also one that moves itself in a {@code travel} of its own and never
+     * comes to {@code LivingEntity}'s: a flier, a fish in water. The control is the same mob undriven.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenFlierIsNotMovedTwice(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (EntityType<? extends Mob> kind :
+                List.of(EntityType.PHANTOM, EntityType.GHAST, EntityType.ALLAY, EntityType.COD)) {
+            String name = kind.toShortString() + ": ";
+            for (int x : new int[] {2, 6}) {
+                helper.setBlock(new BlockPos(x, 3, 3), kind == EntityType.COD ? Blocks.WATER : Blocks.AIR);
+            }
+            Mob bare = helper.spawnWithNoFreeWill(kind, new BlockPos(2, 3, 3));
+            Mob driven = helper.spawnWithNoFreeWill(kind, new BlockPos(6, 3, 3));
+            MoverPrefabs.give(driven);
+            assertTrue(helper, name + "a mover drives it", DrivenEntities.isDriven(driven));
+            assertTrue(helper, name + "undriven it goes on its own", wentOnItsOwn(bare) > 0.05);
+            assertEq(helper, name + "nothing but its mover moves it", 0.0, wentOnItsOwn(driven), 1e-9);
+            bare.discard();
+            driven.discard();
+        }
+        helper.setBlock(new BlockPos(2, 3, 3), Blocks.AIR);
+        helper.setBlock(new BlockPos(6, 3, 3), Blocks.AIR);
+        helper.succeed();
+    }
+
+    /** How far a mob goes by its own tick, before any mover runs, with a push upwards. */
+    private static double wentOnItsOwn(Mob mob) {
+        mob.setDeltaMovement(0, 0.2, 0);
+        Vec3 was = mob.position();
+        mob.tick();
+        return mob.position().distanceTo(was);
     }
 
     /**

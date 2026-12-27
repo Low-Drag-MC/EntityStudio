@@ -104,8 +104,9 @@ public abstract class LivingEntityMixin {
     /**
      * With no mover of ours, the body's layered moves (a montage's root motion) are mixed into vanilla's travel, on the
      * copy that moves the body ({@link VanillaLayeredMoves#drives}). Taken at the call rather than in {@code travel}: a
-     * mob that overrides it without calling it (a ghast, a phantom, a fish in water) never reaches the head of
-     * {@code LivingEntity}'s.
+     * mob with one of its own (a ghast, a phantom, a fish in water) never reaches {@code LivingEntity}'s , so
+     * one a mover drives is stopped here too. A player's own is not: it moves them only through {@code LivingEntity}'s,
+     * and sees to their fall and their elytra while they fly.
      */
     @WrapOperation(
             method = {"aiStep", "travelRidden"},
@@ -115,8 +116,12 @@ public abstract class LivingEntityMixin {
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;travel(Lnet/minecraft/world/phys/Vec3;)V"))
     private void entitystudio$layeredMovesTravel(LivingEntity self, Vec3 travelVector, Operation<Void> original) {
+        boolean driven = DrivenEntities.isDriven(self);
+        if (driven && !(self instanceof Player)) {
+            return;
+        }
         VanillaLayeredMoves moves = IESEntity.of(self).esLayeredMoves();
-        if (moves == null || DrivenEntities.isDriven(self) || !VanillaLayeredMoves.drives(self)) {
+        if (moves == null || driven || !VanillaLayeredMoves.drives(self)) {
             original.call(self, travelVector);
             return;
         }
