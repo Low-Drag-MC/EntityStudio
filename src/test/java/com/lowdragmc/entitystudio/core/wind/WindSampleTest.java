@@ -33,6 +33,16 @@ class WindSampleTest {
         assertEquals(new Vector3f(0, 0, 5), wind.velocity(new Vector3f()));
     }
 
+    @Test
+    void aSourceThatAnswersNoNumberIsLeftOut() {
+        WindSample wind = new WindSample().begin();
+        wind.addDirectional(0, 0, 1, 1, 5, 0.1f, 0.2f);
+        wind.addDirectional(Float.NaN, 0, 0, 1, 5, 0.1f, 0.2f);
+        wind.addDirectional(1, 0, 0, 1, Float.POSITIVE_INFINITY, 0.1f, 0.2f);
+        wind.addDirectional(1, 0, 0, Float.NaN, 5, 0.1f, 0.2f);
+        assertWind(wind.finish(), 0, 0, 1, 5);
+    }
+
     /** (4·1 + 8·3) / 4 = 7; direction (1, 0, 3) / 4, normalised (1, 0, 3) / √10; gusts (0.1 + 0.9) / 4, (0.2 + 1.8) / 4. */
     @Test
     void twoDirectionalSourcesAverageByStrength() {

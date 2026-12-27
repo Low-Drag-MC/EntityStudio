@@ -45,7 +45,7 @@ import org.joml.Vector3f;
  *     as well.
  */
 @ScriptClass(category = "es_wind")
-public class WindSourceComponent extends ESComponent {
+public class WindSourceComponent extends ESComponent implements WindSource {
 
     public static final String TYPE = "wind_source";
 
@@ -135,6 +135,11 @@ public class WindSourceComponent extends ESComponent {
     /** The level's sources it is in while switched on there; null otherwise. */
     @Nullable
     private transient WindSources registeredIn;
+
+    // scratch of addTo
+    private final transient Matrix4f placed = new Matrix4f();
+    private final transient Quaternionf turn = new Quaternionf();
+    private final transient Vector3f along = new Vector3f();
 
     @Override
     public String type() {
@@ -268,19 +273,16 @@ public class WindSourceComponent extends ESComponent {
         return object != null && object.root().getComponentInChildren(MovementComponent.class) != null;
     }
 
+    @Override
+    public boolean blowsIn(@Nullable Level level) {
+        return isActive() && (level == null || level() == level);
+    }
+
     /**
-     * Adds what it blows at a point into a sample being gathered: where it stands this frame, measured from the point,
-     * so the distance is as precise as the two are near. Render thread; allocates nothing.
+     * Where it stands this frame is measured from the point, so the distance is as precise as the two are near.
      */
-    void addTo(
-            WindSample out,
-            double x,
-            double y,
-            double z,
-            float partialTicks,
-            Matrix4f placed,
-            Quaternionf turn,
-            Vector3f along) {
+    @Override
+    public void addTo(WindSample out, double x, double y, double z, float partialTicks) {
         ESObject object = owner();
         PrefabInstance tree = tree();
         if (object == null || tree == null) {

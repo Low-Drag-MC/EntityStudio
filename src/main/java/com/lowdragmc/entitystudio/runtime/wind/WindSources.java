@@ -8,9 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /**
  * The wind sources switched on in one level, and what the wind is at a point of it (doc 72 §4.8): every source's
@@ -23,8 +20,7 @@ import org.joml.Vector3f;
  * run in a client's frame.
  *
  * <p>Asked on the thread that owns the level's frame (the render thread on a client), before the frame's work leaves
- * it: a source's place is read off its tree, and the scratch the answer is worked in is the level's. Allocates
- * nothing.
+ * it: a source's place is read off its tree. Allocates nothing.
  *
  * @implNote Unreal's {@code FScene::WindComponents_GameThread} with {@code GetWindParameters_GameThread}
  *     ({@code RendererScene.cpp:3759-3905}): the sources' components read where they are when asked, not a proxy a
@@ -35,11 +31,7 @@ public final class WindSources implements WindQuery {
     @Nullable
     private final Level level;
 
-    private final List<WindSourceComponent> sources = new ArrayList<>(0);
-
-    private final Matrix4f placed = new Matrix4f();
-    private final Quaternionf turn = new Quaternionf();
-    private final Vector3f along = new Vector3f();
+    private final List<WindSource> sources = new ArrayList<>(0);
 
     /** @param level the level it is for; null for one standing by itself (a test's) */
     public WindSources(@Nullable Level level) {
@@ -70,13 +62,14 @@ public final class WindSources implements WindQuery {
         return winds == null ? 0 : winds.sources.size();
     }
 
-    void add(WindSourceComponent source) {
+    /** A source begins to blow here, until it is taken out ({@link #remove}). */
+    public void add(WindSource source) {
         if (!sources.contains(source)) {
             sources.add(source);
         }
     }
 
-    void remove(WindSourceComponent source) {
+    public void remove(WindSource source) {
         sources.remove(source);
     }
 
@@ -86,7 +79,7 @@ public final class WindSources implements WindQuery {
     }
 
     /** The sources held, in the order they switched on. Do not change. */
-    public List<WindSourceComponent> sources() {
+    public List<WindSource> sources() {
         return sources;
     }
 
@@ -95,10 +88,9 @@ public final class WindSources implements WindQuery {
         out.begin();
         float partialTicks = FrameTime.partialTicks();
         for (int i = 0; i < sources.size(); i++) {
-            WindSourceComponent source = sources.get(i);
-            // one switched off, or carried into another level with its body, blows nothing here
-            if (source.isActive() && (level == null || source.level() == level)) {
-                source.addTo(out, x, y, z, partialTicks, placed, turn, along);
+            WindSource source = sources.get(i);
+            if (source.blowsIn(level)) {
+                source.addTo(out, x, y, z, partialTicks);
             }
         }
         out.finish();

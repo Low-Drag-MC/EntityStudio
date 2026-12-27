@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
@@ -125,6 +127,58 @@ class WindSourcesTest {
         winds.windAt(0, 0, 0, wind);
         assertEquals(4, wind.speed, EPS, "only the one left on");
         assertEquals(1, wind.directionX, EPS);
+        assertEquals(1, wind.sources());
+    }
+
+    /**
+     * A source of a mod's own, blowing round the level's middle: alone it blows its own way, beside a component both
+     * are averaged, and where it says it does not blow, or once it is taken out, it is as if it were not there.
+     */
+    @Test
+    void aSourceOfAModsOwnBlowsBesideTheComponents() {
+        boolean[] blows = {true};
+        WindSource whirl = new WindSource() {
+            @Override
+            public boolean blowsIn(@Nullable Level level) {
+                return blows[0];
+            }
+
+            @Override
+            public void addTo(WindSample out, double x, double y, double z, float partialTicks) {
+                float r = (float) Math.sqrt(x * x + z * z);
+                if (r > 0 && r < 20) {
+                    out.addDirectional((float) z / r, 0, (float) -x / r, 1, r, 0, 0);
+                }
+            }
+        };
+        WindSources winds = new WindSources(null);
+        winds.add(whirl);
+        winds.add(whirl);
+        assertEquals(1, winds.sources().size(), "in it once");
+        WindSample wind = new WindSample();
+        winds.windAt(3, 0, 0, wind);
+        assertEquals(3, wind.speed, EPS);
+        assertEquals(-1, wind.directionZ, EPS);
+        winds.windAt(0, 0, 5, wind);
+        assertEquals(5, wind.speed, EPS);
+        assertEquals(1, wind.directionX, EPS);
+
+        WindSourceComponent breeze = source(0, 0, 0, east());
+        breeze.setStrength(1);
+        breeze.setSpeed(1);
+        winds.add(breeze);
+        winds.windAt(0, 0, 5, wind);
+        assertEquals(3, wind.speed, EPS, "the two averaged");
+        assertEquals(2, wind.sources());
+        winds.windAt(0, 0, 50, wind);
+        assertEquals(1, wind.speed, EPS, "past the whirl the breeze is alone");
+
+        blows[0] = false;
+        winds.windAt(0, 0, 5, wind);
+        assertEquals(1, wind.speed, EPS);
+        blows[0] = true;
+        winds.remove(whirl);
+        winds.windAt(0, 0, 5, wind);
         assertEquals(1, wind.sources());
     }
 

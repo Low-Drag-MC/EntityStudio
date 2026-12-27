@@ -109,6 +109,11 @@ public final class WindSample {
             float minGustAmount,
             float maxGustAmount,
             float weight) {
+        // one source that answers no number would leave the wind of the whole level none
+        if (!Float.isFinite(
+                (speed + minGustAmount + maxGustAmount + directionX + directionY + directionZ) * weight + weight)) {
+            return;
+        }
         this.speed += speed * weight;
         this.minGustAmount += minGustAmount * weight;
         this.maxGustAmount += maxGustAmount * weight;
