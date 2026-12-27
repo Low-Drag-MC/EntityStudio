@@ -473,7 +473,17 @@ public final class ClientSimulation {
     private static void putOtherAway() {
         EditorWindow other = otherEditorShown();
         if (other != null) {
-            other.minimizeWindow();
+            minimize(other);
+        }
+    }
+
+    /** Closing its screen may open another at once, a dead player's: that one is not held back. */
+    private static void minimize(EditorWindow window) {
+        parking = true;
+        try {
+            window.minimizeWindow();
+        } finally {
+            parking = false;
         }
     }
 
@@ -485,12 +495,7 @@ public final class ClientSimulation {
         }
         parked = new WeakReference<>(editor);
         parkedIn = editor.getModularUI();
-        parking = true;
-        try {
-            window.minimizeWindow();
-        } finally {
-            parking = false;
-        }
+        minimize(window);
     }
 
     /**
@@ -514,7 +519,7 @@ public final class ClientSimulation {
 
     /**
      * A screen the game opens over the editor in a sandbox ({@link #inSandbox}), or on the way into a scene's preview:
-     * held back a tick, the editor put away.
+     * held back a tick, the editor put away. So is another editor shown there while ours is in a window of its own.
      */
     @SubscribeEvent
     public static void onScreenOpening(ScreenEvent.Opening event) {
@@ -522,13 +527,13 @@ public final class ClientSimulation {
         if (parking || current == null || !(inSandbox() || ClientScenePreview.travelling())) {
             return;
         }
-        // the editor's own screen only: one in a window of its own has none
         ESEditor editor = ESEditor.inUse();
-        if (editor == null
-                || editor.getModularUI() == null
-                || editor.getModularUI().getScreen() != current
-                || event.getNewScreen() instanceof ModularUIScreen next
-                        && next.modularUI.ui.rootElement == editor.getWindow()) {
+        boolean ours = editor != null
+                && editor.getModularUI() != null
+                && editor.getModularUI().getScreen() == current;
+        EditorWindow shown = ours ? editor.getWindow() : otherEditorShown();
+        if (shown == null
+                || event.getNewScreen() instanceof ModularUIScreen next && next.modularUI.ui.rootElement == shown) {
             return;
         }
         event.setCanceled(true);

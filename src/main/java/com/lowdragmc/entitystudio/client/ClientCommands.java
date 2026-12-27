@@ -176,10 +176,12 @@ public class ClientCommands {
             // already open: a window-hosted editor is not in the minimized map open() reads.
             var alreadyOpen = EditorWindow.osWindowOf(ESEditor.WINDOW_ID);
             if (alreadyOpen != null && alreadyOpen.isOpen()) {
+                ensureEditor(alreadyOpen.getEditorWindow());
                 alreadyOpen.window().focus();
                 return 1;
             }
             var editorWindow = EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new);
+            ensureEditor(editorWindow);
             // The id before it is shown: `elementsById` is filled when hosting registers the
             // tree, so an id set afterwards leaves "#es_editor" unfindable to the uitests.
             editorWindow.setId("es_editor");
@@ -188,6 +190,13 @@ public class ClientCommands {
             editorWindow.show();
             return 1;
         });
+    }
+
+    /** Its window outlives the editor while an effect opened from it is still in a tab there. */
+    private static void ensureEditor(EditorWindow window) {
+        if (window.getEditors().keySet().stream().noneMatch(ESEditor.class::isInstance)) {
+            window.createNewEditor(ESEditor::new);
+        }
     }
 
     /**
