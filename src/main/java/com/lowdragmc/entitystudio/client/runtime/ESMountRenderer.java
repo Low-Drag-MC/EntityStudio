@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -26,17 +28,11 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
 
 /**
- * Draws whatever a living entity is carrying, on top of (or instead of) its own model.
+ * Draws whatever an entity is carrying, on top of (or instead of) its own model.
  *
- * <p>{@code RenderLivingEvent} rather than a mixin: it is cancellable, which is what
- * {@code ESMountFlags.HIDE_HOST_RENDER} needs, and it costs nothing for the entities that carry nothing.
- *
- * <p>Its real boundary is "hosts whose renderer extends {@code LivingEntityRenderer}", which is not the same as
- * "living entities". An Ender Dragon is a {@code LivingEntity} drawn by a plain {@code EntityRenderer}, so it fires no
- * event: mount on one and the tree is built, ticked, and never drawn. {@code StudioEntity} was in that position until
- * its own renderer called {@link #drawMounts}, which is why that method is public; it is the same code either way.
- * Covering the rest takes a mixin on the render dispatcher, which would also supply the cancellable point
- * {@code HIDE_HOST_RENDER} needs there.
+ * <p>A {@code LivingEntityRenderer} fires {@code RenderLivingEvent}, inside its own turns. Any other renderer (a boat's,
+ * an item's, the Ender Dragon's) fires nothing and is wrapped by {@code EntityRenderDispatcherMixin}; our own bodies'
+ * ({@link StudioEntityRenderer}) calls {@link #drawMounts}.
  *
  * <p>The trees are neither created nor freed here (the entity tick does that, {@code ESEntityTicker}), and poses are
  * not evaluated here: that is {@code ESFrameDriver}'s, once per frame. What is left is
@@ -63,39 +59,71 @@ public final class ESMountRenderer {
      * <p>Only when that mount's tree actually built. A prefab this client does not have resolves to nothing, and
      * hiding the host for it would turn a missing asset into an invisible entity with none of the evidence. Showing
      * the vanilla model instead is the degradation {@code es_mp_missing_prefab} pins.
+     *
+     * <p>Or is still to be built, for one that has just come in ({@link #isAwaitingFirstTick}).
      */
     @SubscribeEvent
     public static void onRenderPre(RenderLivingEvent.Pre<?, ?> event) {
-        Entity entity = event.getEntity();
+        if (drawInstead(
+                event.getRenderer(),
+                event.getEntity(),
+                event.getPartialTick(),
+                event.getPoseStack(),
+                event.getMultiBufferSource(),
+                event.getPackedLight())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Whether nothing says when this renderer draws, so that its draw has to be wrapped. */
+    public static boolean isPlain(EntityRenderer<?> renderer) {
+        return !(renderer instanceof LivingEntityRenderer) && !(renderer instanceof StudioEntityRenderer);
+    }
+
+    /** Draws the mounts that take the place of the host's own model; false when there are none and it is to be drawn. */
+    public static boolean drawInstead(
+            EntityRenderer<?> renderer,
+            Entity entity,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
-            return;
+            return false;
         }
         boolean replaced = false;
         ESMounts mounts = ESMounts.of(entity);
         for (ESMount mount : mounts.mounts()) {
-            if (mounts.hidesHostRender(mount) && studio.esInstance(mount.id()) != null) {
+            if (mounts.hidesHostRender(mount)
+                    && (studio.esInstance(mount.id()) != null || isAwaitingFirstTick(entity, mounts))) {
                 replaced = true;
                 break;
             }
         }
         // The body looked out of (doc 67): only what it shows from inside, and never the vanilla model, which would be
-        // the inside of its own head
-        if (FirstPersonBody.passFor(entity).isFirstPerson()) {
-            event.setCanceled(true);
-            drawInsteadOfModel(event, studio, replaced);
-            return;
+        // the inside of its own head. Past its distance only its never-distance-culled renderers are drawn, not its own
+        // model (bNeverDistanceCull)
+        boolean unseen = FirstPersonBody.passFor(entity).isFirstPerson() || RenderBounds.drawnBeyondReach(entity);
+        if (!unseen && !replaced) {
+            return false;
         }
-        // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
-        if (RenderBounds.drawnBeyondReach(entity)) {
-            event.setCanceled(true);
-            drawInsteadOfModel(event, studio, replaced);
-            return;
+        drawInsteadOfModel(renderer, studio, replaced, partialTicks, poseStack, bufferSource, packedLight);
+        if (!unseen) {
+            drawNameTag(renderer, entity, partialTicks, poseStack, bufferSource, packedLight);
         }
-        if (replaced) {
-            event.setCanceled(true);
-            drawInsteadOfModel(event, studio, true);
-            drawNameTag(event);
+        return true;
+    }
+
+    /**
+     * Whether {@code entity} came in since the last tick and its trees are built in the next: nothing is drawn of it
+     * till then, rather than the mob it is not. One in no level (in a spawner's cage) is never ticked, so it is drawn.
+     */
+    private static boolean isAwaitingFirstTick(Entity entity, ESMounts mounts) {
+        if (entity.tickCount > 0 || !entity.isAddedToLevel()) {
+            return false;
         }
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        return runtime == null || runtime.waitsToBeBuilt(mounts);
     }
 
     /**
@@ -104,16 +132,22 @@ public final class ESMountRenderer {
      * crouch bends no knees), and a body posing itself sunk as well would put its feet into the floor (doc 71 §11).
      * Mounts worn over the vanilla body keep it, as they do where that body is drawn ({@link #onRenderPost}).
      */
-    private static void drawInsteadOfModel(RenderLivingEvent.Pre<?, ?> event, IESEntity studio, boolean replaced) {
-        PoseStack poseStack = event.getPoseStack();
+    private static void drawInsteadOfModel(
+            EntityRenderer<?> renderer,
+            IESEntity studio,
+            boolean replaced,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
         poseStack.pushPose();
         if (replaced) {
             @SuppressWarnings("unchecked")
-            var renderer = (net.minecraft.client.renderer.entity.EntityRenderer<Entity>) (Object) event.getRenderer();
-            Vec3 offset = renderer.getRenderOffset(event.getEntity(), event.getPartialTick());
+            var any = (EntityRenderer<Entity>) renderer;
+            Vec3 offset = any.getRenderOffset(studio.esSelf(), partialTicks);
             poseStack.translate(-offset.x, -offset.y, -offset.z);
         }
-        drawMounts(studio, poseStack, event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+        drawMounts(studio, poseStack, bufferSource, packedLight, partialTicks);
         poseStack.popPose();
     }
 
@@ -121,27 +155,29 @@ public final class ESMountRenderer {
      * The name tag {@code EntityRenderer.render} would have drawn, which cancelling the vanilla model skips with it:
      * the same event and the same test, so a mod that hides or rewrites name tags sees this one too (doc 71 §11).
      */
-    private static void drawNameTag(RenderLivingEvent.Pre<?, ?> event) {
-        Entity entity = event.getEntity();
-        var renderer = (EntityRendererInvoker) (Object) event.getRenderer();
+    private static void drawNameTag(
+            EntityRenderer<?> of,
+            Entity entity,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
+        var renderer = (EntityRendererInvoker) (Object) of;
         var nameTag = new RenderNameTagEvent(
-                entity,
-                entity.getDisplayName(),
-                event.getRenderer(),
-                event.getPoseStack(),
-                event.getMultiBufferSource(),
-                event.getPackedLight(),
-                event.getPartialTick());
+                entity, entity.getDisplayName(), of, poseStack, bufferSource, packedLight, partialTicks);
         NeoForge.EVENT_BUS.post(nameTag);
         if (nameTag.canRender().isTrue()
                 || nameTag.canRender().isDefault() && renderer.entitystudio$shouldShowName(entity)) {
             renderer.entitystudio$renderNameTag(
-                    entity,
-                    nameTag.getContent(),
-                    event.getPoseStack(),
-                    event.getMultiBufferSource(),
-                    event.getPackedLight(),
-                    event.getPartialTick());
+                    entity, nameTag.getContent(), poseStack, bufferSource, packedLight, partialTicks);
+        }
+    }
+
+    /** {@link #onRenderPost} for a renderer that fires no event ({@link #isPlain}). */
+    public static void drawOnTop(
+            Entity entity, float partialTicks, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        if (entity instanceof IESEntity studio && studio.hasESContent()) {
+            drawMounts(studio, poseStack, bufferSource, packedLight, partialTicks);
         }
     }
 
@@ -167,10 +203,7 @@ public final class ESMountRenderer {
     /**
      * Draws every prefab attached to an entity, including the one that is the entity ({@link ESMount#BODY}).
      *
-     * <p>Public because {@code StudioEntity} is not a {@code LivingEntity}, so the
-     * {@code RenderLivingEvent} hooks above never fire for it and its own renderer has to call this.
-     * One path either way: a prefab hanging off a pig and a prefab that is a boss are drawn by the
-     * same code, which is the point.
+     * <p>One path for all: a prefab hanging off a pig and a prefab that is a boss are drawn by the same code.
      */
     public static void drawMounts(
             IESEntity studio,

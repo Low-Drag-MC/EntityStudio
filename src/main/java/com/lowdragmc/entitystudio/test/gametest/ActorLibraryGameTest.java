@@ -106,7 +106,7 @@ public final class ActorLibraryGameTest {
 
     /**
      * What is neither living nor a projectile faces as vanilla turns it: a boat by its {@code yRot}, as a body does; an
-     * eye of ender as an arrow does, nose first; a minecart a quarter turn round, its {@code yRot} measured from east.
+     * eye of ender as an arrow does, nose first; a minecart a quarter turn on from its {@code yRot}, the way it rolls.
      * Each with something straight ahead of it the way it points.
      */
     @GameTest(template = "empty")
@@ -140,11 +140,11 @@ public final class ActorLibraryGameTest {
                 ActorLibrary.getDotProductTo(eye, target),
                 1e-5);
 
-        // as AbstractMinecart turns it on a rail: yRot = atan2(z, x), east toward south
-        float rail = 30f;
-        cart.moveTo(FAR, 100.0, -FAR, rail, 0f);
-        double radians = Math.toRadians(rail);
-        target.setPos(cart.getX() + Math.cos(radians) * 3.0, cart.getY(), cart.getZ() + Math.sin(radians) * 3.0);
+        // as AbstractMinecart.tick turns it on a rail: yRot = atan2(zo - z, xo - x), back to where it was
+        Vec3 rolls = new Vec3(Math.cos(Math.toRadians(30)), 0.0, Math.sin(Math.toRadians(30)));
+        cart.moveTo(FAR, 100.0, -FAR, (float) Math.toDegrees(Math.atan2(-rolls.z, -rolls.x)), 0f);
+        Vec3 further = cart.position().add(rolls.scale(3.0));
+        target.setPos(further.x, further.y, further.z);
         assertNear(
                 helper,
                 "⭐ a minecart, a quarter turn round",

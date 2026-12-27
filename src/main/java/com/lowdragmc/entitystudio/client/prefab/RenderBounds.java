@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.phys.AABB;
@@ -136,7 +135,7 @@ public final class RenderBounds {
         // distance first, before anything is measured: every entity in the level is asked every frame. Past it, only
         // renderers never culled by distance are drawn (Unreal's bNeverDistanceCull), not the entity's own model
         boolean beyond = !prop && !entity.shouldRender(camX, camY, camZ);
-        if (beyond && !(anyNeverDistanceCulled(entity) && drawsPrefabs(entity))) {
+        if (beyond && !anyNeverDistanceCulled(entity)) {
             letGoOfDrawnBox(studio);
             return entity.noCulling ? null : false;
         }
@@ -504,16 +503,6 @@ public final class RenderBounds {
     private static final Map<ESComponent, Vec3> PLACES = new IdentityHashMap<>();
     /** Entities drawn this frame past their distance, for their never-distance-culled renderers. */
     private static final Set<Entity> BEYOND = Collections.newSetFromMap(new IdentityHashMap<>());
-
-    /**
-     * Whether its renderer draws its prefabs ({@code ESMountRenderer}): for any other, being drawn past its distance
-     * would draw its whole vanilla model and none of ours.
-     */
-    private static boolean drawsPrefabs(Entity entity) {
-        return entity instanceof StudioEntity
-                || Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity)
-                        instanceof LivingEntityRenderer<?, ?>;
-    }
 
     private static boolean anyNeverDistanceCulled(Entity entity) {
         ESEntityRuntime handle = ESEntityRuntime.of(entity);

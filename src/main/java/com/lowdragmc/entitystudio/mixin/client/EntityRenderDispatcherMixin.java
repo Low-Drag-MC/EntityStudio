@@ -9,6 +9,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.TurnedShadow;
+import com.lowdragmc.entitystudio.client.runtime.ESMountRenderer;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -154,7 +155,10 @@ public class EntityRenderDispatcherMixin {
     }
 
     /**
-     * The faces a body's own renderer draws are kept while an effect on it asks where its surface is
+     * What a host carries is drawn with it, or instead of it, where its renderer fires no event
+     * ({@link ESMountRenderer#isPlain}).
+     *
+     * <p>The faces a body's own renderer draws are kept while an effect on it asks where its surface is
      * ({@link BodySurfaces}). The renderer's alone: not the flames, the shadow and the hit box drawn after it.
      */
     @WrapOperation(
@@ -166,7 +170,7 @@ public class EntityRenderDispatcherMixin {
                                     + "render(Lnet/minecraft/world/entity/Entity;FF"
                                     + "Lcom/mojang/blaze3d/vertex/PoseStack;"
                                     + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
-    private void entitystudio$keepFaces(
+    private void entitystudio$withWhatItCarries(
             EntityRenderer<Entity> renderer,
             Entity entity,
             float yaw,
@@ -179,7 +183,13 @@ public class EntityRenderDispatcherMixin {
             @Local(argsOnly = true, ordinal = 1) double y,
             @Local(argsOnly = true, ordinal = 2) double z) {
         MultiBufferSource into = shouldRenderShadow ? BodySurfaces.keepFaces(entity, buffers) : buffers;
-        original.call(renderer, entity, yaw, partialTicks, stack, into, light);
+        boolean plain = ESMountRenderer.isPlain(renderer);
+        if (!plain || !ESMountRenderer.drawInstead(renderer, entity, partialTicks, stack, into, light)) {
+            original.call(renderer, entity, yaw, partialTicks, stack, into, light);
+            if (plain) {
+                ESMountRenderer.drawOnTop(entity, partialTicks, stack, into, light);
+            }
+        }
         if (into != buffers) {
             BodySurfaces.kept(entity, x, y, z);
         }

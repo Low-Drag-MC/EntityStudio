@@ -42,13 +42,17 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -541,7 +545,7 @@ public final class BasedMovementApiGameTest {
     }
 
     /**
-     * A minecart's yaw is measured along its track ({@code atan2(z, x)}), a quarter turn from a body's; as a base it
+     * A minecart's front is a quarter turn on from its {@code yRot}, which points back to where it was; as a base it
      * faces along the track, as the prefab on it is drawn.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -556,12 +560,40 @@ public final class BasedMovementApiGameTest {
         assertTrue(helper, "the cart is a base", base != null);
         near(
                 helper,
-                "on a track along x, its front is east",
-                new Vector3f(1f, 0f, 0f),
+                "on a track along x, turned as one that rolls west, its front is west",
+                new Vector3f(-1f, 0f, 0f),
                 BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, -1))
                         .direction(),
                 1e-5f);
         helper.succeed();
+    }
+
+    /** Whichever way a minecart is pushed along its rails, it faces the way it rolls, not the way it came from. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aMinecartFacesTheWayItRolls(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Direction[] ways = {Direction.SOUTH, Direction.NORTH};
+        Minecart[] carts = new Minecart[ways.length];
+        for (int i = 0; i < ways.length; i++) {
+            int x = 2 + 3 * i;
+            for (int z = 0; z < 8; z++) {
+                helper.setBlock(x, 2, z, Blocks.RAIL);
+            }
+            carts[i] = helper.spawn(EntityType.MINECART, new BlockPos(x, 2, 4));
+            carts[i].setDeltaMovement(Vec3.atLowerCornerOf(ways[i].getNormal()).scale(0.3));
+        }
+        helper.runAfterDelay(5, () -> {
+            for (int i = 0; i < ways.length; i++) {
+                float yaw = IESEntity.of(carts[i]).esBodyYaw();
+                assertTrue(
+                        helper,
+                        "rolling " + ways[i] + " it faces " + yaw,
+                        Math.abs(Mth.wrapDegrees(yaw - ways[i].toYRot())) < 1e-3f);
+                assertEq(helper, "as Minecraft has it", ways[i], carts[i].getMotionDirection());
+            }
+            helper.succeed();
+        });
     }
 
     // ---- through a script ----

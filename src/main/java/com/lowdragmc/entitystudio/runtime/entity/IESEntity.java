@@ -201,7 +201,7 @@ public interface IESEntity {
         if (fliesNoseFirst(entity)) {
             return projectileYaw(entity, yaw); // its own inverse: a mirror, or a half turn
         }
-        return entity instanceof AbstractMinecart ? yaw + 90f : yaw;
+        return entity instanceof AbstractMinecart ? yaw - 90f : yaw;
     }
 
     /** {@code pitch}, a body's, as {@code entity}'s own {@code xRot} holds it — {@link #hostLookPitch} undone. */
@@ -273,11 +273,12 @@ public interface IESEntity {
 
     /**
      * The yaw of anything else, as a body's: its {@code yRot}, which is a body's for most (a boat, a frame). A minecart's
-     * is measured from east toward south ({@code atan2(z, x)}), a quarter turn from a body's, and which end is its front
-     * it decides by which way it rolls. Its tilt on a slope is the renderer's alone, so it draws level here.
+     * points from where it is to where it was ({@code atan2(zo - z, xo - x)}, from east toward south), so its front is
+     * a quarter turn on from it ({@code AbstractMinecart.getMotionDirection}). One that rolls back keeps its front, and
+     * its tilt on a slope is the renderer's alone, so it draws level here.
      */
     private static float otherYaw(Entity entity, float yRot) {
-        return entity instanceof AbstractMinecart ? yRot - 90f : yRot;
+        return entity instanceof AbstractMinecart ? yRot + 90f : yRot;
     }
 
     /**

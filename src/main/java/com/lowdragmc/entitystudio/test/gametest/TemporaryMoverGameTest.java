@@ -85,8 +85,8 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
-     * A mover lent to a minecart reads and writes its facing in one convention: a cart's {@code yRot} is measured from
-     * east, a quarter turn from a body's — read back as a body's, the mover starts facing the way the cart does, and
+     * A mover lent to a minecart reads and writes its facing in one convention: a cart's front is a quarter turn on from
+     * its {@code yRot} — read back as a body's, the mover starts facing the way the cart does, and
      * what it writes back is the cart's {@code yRot} again. Read converted and written raw, the cart turned a quarter
      * turn on the mover's first tick, and kept it after.
      */
@@ -105,7 +105,7 @@ public final class TemporaryMoverGameTest {
         assertTrue(
                 helper,
                 "it faces as the cart does, a body's way: " + lent.state().yaw,
-                Math.abs(Mth.wrapDegrees(lent.state().yaw - (30f - 90f))) < 1e-3f);
+                Math.abs(Mth.wrapDegrees(lent.state().yaw - (30f + 90f))) < 1e-3f);
         assertTrue(
                 helper,
                 "⭐ and the cart's own facing is as it was: " + cart.getYRot(),
