@@ -629,6 +629,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.ClothInteractor.class,
             com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent.class,
+            com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent.class,
             com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary.class,
             com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class,
             ScriptContext.class,
