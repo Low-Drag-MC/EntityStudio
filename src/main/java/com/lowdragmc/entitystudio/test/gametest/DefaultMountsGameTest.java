@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySets;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -95,6 +96,10 @@ public final class DefaultMountsGameTest {
     private static final ResourceLocation DOUBLED = ResourceLocation.fromNamespaceAndPath("estest", "default_doubled");
 
     private static final String DOUBLE_ATTACK = "estest:default_double_attack";
+    /** Gives an attribute set, and has an ability system of its own for a body without one. */
+    private static final ResourceLocation KIT = ResourceLocation.fromNamespaceAndPath("estest", "default_kit");
+
+    private static final String KIT_SET = "estest:default_kit_set";
 
     private DefaultMountsGameTest() {}
 
@@ -579,6 +584,50 @@ public final class DefaultMountsGameTest {
         helper.succeed();
     }
 
+    /** What a prefab with an ability system of its own gives goes to the body's where there is one, and to its own else. */
+    @GameTest(template = "empty")
+    public static void whatOneThatStandsAsideGivesIsTheBodys(GameTestHelper helper) {
+        register();
+        LivingEntity golem = golem(helper);
+        IESEntity.of(golem).addESMount(new ESMount("kit", KIT, ESMountFlags.ADDITIVE | ESMountFlags.FALLBACK));
+        ESLevelRuntime.tick(golem);
+        AbilitySystemComponent own = AbilitySystems.of(golem);
+        assertTrue(
+                helper, "alone, it gives to its own", own.grantedAttributeSets().contains(KIT_SET));
+
+        IESEntity.of(golem).addESMount(new ESMount("character", CHARACTER, ESMountFlags.NONE));
+        ESLevelRuntime.tick(golem);
+        ESLevelRuntime.tick(golem);
+        AbilitySystemComponent bodys = AbilitySystems.of(golem);
+        assertTrue(helper, "another is the body's", bodys != own && own.isStandingAside());
+        assertTrue(helper, "⭐ given to that", bodys.grantedAttributeSets().contains(KIT_SET));
+        assertTrue(
+                helper, "⭐ and taken from its own", !own.grantedAttributeSets().contains(KIT_SET));
+        assertTrue(helper, "⭐ which its objects find too", AbilitySystems.of(own.owner()) == bodys);
+
+        IESEntity.of(golem).removeESMount("character");
+        ESLevelRuntime.tick(golem);
+        ESLevelRuntime.tick(golem);
+        assertTrue(
+                helper,
+                "⭐ the body's gone, its own again",
+                AbilitySystems.of(golem) == own && own.grantedAttributeSets().contains(KIT_SET));
+        golem.discard();
+
+        LivingEntity second = golem(helper);
+        IESEntity.of(second).addESMount(new ESMount("character", CHARACTER, ESMountFlags.NONE));
+        ESLevelRuntime.tick(second);
+        IESEntity.of(second).addESMount(new ESMount("kit", KIT, ESMountFlags.ADDITIVE | ESMountFlags.FALLBACK));
+        ESLevelRuntime.tick(second);
+        ESLevelRuntime.tick(second);
+        assertTrue(
+                helper,
+                "⭐ put on beside one",
+                AbilitySystems.of(second).grantedAttributeSets().contains(KIT_SET));
+        second.discard();
+        helper.succeed();
+    }
+
     /** A character given to a whole kind is that kind's body whatever it holds, until another character is put on it. */
     @GameTest(template = "empty")
     public static void aCharacterOfItsKindIsTheBodyUntilAnotherIsPutOn(GameTestHelper helper) {
@@ -661,6 +710,13 @@ public final class DefaultMountsGameTest {
                 AttributeDef.atLeast(AttributeSets.MAX_HEALTH, 400f, 1f),
                 AttributeDef.atLeast(AttributeSets.HEALTH, 400f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH),
                 AttributeDef.atLeast(AttributeSets.ARMOR, 7f, 0f)));
+        AttributeSets.register(AttributeSetDef.of(KIT_SET, AttributeDef.atLeast("estest:default_grip", 10f, 0f)));
+        Prefabs.register(KIT, () -> {
+            ESObject root = new ESObject("Kit");
+            root.addComponent(new AbilitySystemComponent()).setKeepsBodyNumbers(true);
+            root.addComponent(new AbilityGrantComponent()).setAttributeSetRefs(List.of(KIT_SET));
+            return root;
+        });
         Prefabs.register(CHARACTER, () -> {
             ESObject root = new ESObject("Character");
             AbilitySystemComponent system = root.addComponent(new AbilitySystemComponent());

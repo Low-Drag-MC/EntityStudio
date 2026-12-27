@@ -13,7 +13,8 @@ import org.jetbrains.annotations.Nullable;
  * asking the actor directly.
  *
  * <p>The search is the project's own three "looking out" rules (README §3.0): up this object's tree first — an object
- * under the body's root finds the body's component, the tree stopping at its prefab boundary — then across the
+ * under the body's root finds the body's component, the tree stopping at its prefab boundary, and one that stands aside
+ * for another ({@link AbilitySystemComponent#isStandingAside}) is not the answer while that is there — then across the
  * entity's mounts, control-tree first, so a weapon prefab mounted beside the body still finds the body's; and last
  * anywhere below this tree's root, for a tree on no entity at all (the editor, a fixture).
  */
@@ -39,16 +40,17 @@ public final class AbilitySystems {
             return null;
         }
         AbilitySystemComponent found = object.getComponentInParent(AbilitySystemComponent.class);
-        if (found != null) {
+        if (found != null && !found.isStandingAside()) {
             return found;
         }
         PrefabInstance tree = object.tree();
         ESEntityRuntime entity = tree == null ? null : tree.entity();
-        if (entity != null) {
-            found = entity.find(AbilitySystemComponent.class);
-            if (found != null) {
-                return found;
-            }
+        AbilitySystemComponent bodys = entity == null ? null : entity.find(AbilitySystemComponent.class);
+        if (bodys != null) {
+            return bodys;
+        }
+        if (found != null) {
+            return found;
         }
         return object.root().getComponentInChildren(AbilitySystemComponent.class);
     }
