@@ -359,7 +359,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
             return;
         }
         AbilitySystemComponent system = ability.system();
-        if (system.isLocallyControlled()) {
+        if (ability.hearsPlayerHere()) {
             boundLocally = true;
             localBindings.add(system.addGenericLocalConfirmCallback(this::confirmTargeting));
             localBindings.add(system.addGenericLocalCancelCallback(this::cancelTargeting));

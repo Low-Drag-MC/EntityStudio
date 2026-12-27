@@ -77,7 +77,8 @@ public final class WaitInputReleaseTask implements AbilityTask {
                 run.spec().handle(),
                 run.activationKey(),
                 this::onReleaseCallback));
-        if (run.isForRemoteClient()
+        // also of a player who has left: what they sent, or was told in their place, is here
+        if ((run.isForRemoteClient() || run.hasPlayerLeft())
                 && !system.callReplicatedEventDelegateIfSet(
                         GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(), run.activationKey())) {
             waitingOnPlayer = true;
@@ -122,5 +123,10 @@ public final class WaitInputReleaseTask implements AbilityTask {
     @Override
     public boolean isWaitingOnRemotePlayerData() {
         return waitingOnPlayer;
+    }
+
+    @Override
+    public boolean isWaitingOnPlayer() {
+        return !unbind.isEmpty();
     }
 }

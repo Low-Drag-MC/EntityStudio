@@ -557,6 +557,40 @@ public final class TargetActorGameTest {
         helper.succeed();
     }
 
+    /** An aim only its player can confirm goes with them, wherever its actor works. */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void anAimGoesWithThePlayerWhoHadToConfirmIt(GameTestHelper helper) {
+        for (boolean onTheServer : List.of(true, false)) {
+            register();
+            Fixture f = driven(helper);
+            String which = onTheServer ? "aimed on the server: " : "aimed by their client: ";
+            try {
+                if (onTheServer) {
+                    sheepAround(f.body(), 3f);
+                }
+                confirmation = ConfirmationType.USER_CONFIRMED;
+                f.system().updateTick(0.05f);
+                f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_450), null);
+                int live = placed(helper);
+                f.run().callCustomScriptEvent("aim", null);
+                f.system().updateTick(0.05f);
+                assertTrue(helper, which + "it waits", f.running());
+
+                f.driver().stopRiding();
+                f.system().updateTick(0.05f);
+                assertTrue(helper, which + "cancelled as they got off", !f.running() && CANCELLED_ENDS.get() == 1);
+                assertTrue(
+                        helper,
+                        which + "and nothing left standing",
+                        f.system().spawnedTargetActors().isEmpty() && placed(helper) == live);
+            } finally {
+                cleanUp(helper, f);
+            }
+        }
+        helper.succeed();
+    }
+
     /**
      * An actor made beforehand can turn an aim into a cancel — Unreal's {@code WaitTargetDataUsingActor}
      * hands the actor to {@code RegisterTargetDataCallbacks} before it knows it will not stay up, so an aim

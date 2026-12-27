@@ -77,7 +77,8 @@ public final class WaitInputPressTask implements AbilityTask {
         }
         unbind.add(system.addReplicatedEventListener(
                 GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(), run.activationKey(), this::onPressCallback));
-        if (run.isForRemoteClient()
+        // also of a player who has left: what they sent, or was told in their place, is here
+        if ((run.isForRemoteClient() || run.hasPlayerLeft())
                 && !system.callReplicatedEventDelegateIfSet(
                         GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(), run.activationKey())) {
             waitingOnPlayer = true;
@@ -122,5 +123,10 @@ public final class WaitInputPressTask implements AbilityTask {
     @Override
     public boolean isWaitingOnRemotePlayerData() {
         return waitingOnPlayer;
+    }
+
+    @Override
+    public boolean isWaitingOnPlayer() {
+        return !unbind.isEmpty();
     }
 }

@@ -66,7 +66,7 @@ public final class WaitConfirmCancelTask implements AbilityTask {
     @Override
     public void activate() {
         AbilitySystemComponent system = run.system();
-        if (system.isLocallyControlled()) {
+        if (run.hearsPlayerHere()) {
             unbind.add(system.addGenericLocalConfirmCallback(this::onLocalConfirm));
             unbind.add(system.addGenericLocalCancelCallback(this::onLocalCancel));
             localBound = true;
@@ -77,10 +77,13 @@ public final class WaitConfirmCancelTask implements AbilityTask {
         if (callOrAdd(GenericReplicatedEvent.GENERIC_CONFIRM, this::onConfirmCallback)) {
             return;
         }
-        callOrAdd(GenericReplicatedEvent.GENERIC_CANCEL, this::onCancelCallback);
+        if (!callOrAdd(GenericReplicatedEvent.GENERIC_CANCEL, this::onCancelCallback)) {
+            waitingOnPlayer = true;
+            run.notifyTaskWaitingOnPlayerData();
+        }
     }
 
-    /** Unreal's {@code UAbilityTask::CallOrAddReplicatedDelegate}: waiting means waiting on the player. */
+    /** Unreal's {@code UAbilityTask::CallOrAddReplicatedDelegate}, whether it was called. */
     private boolean callOrAdd(GenericReplicatedEvent type, Runnable callback) {
         var registration =
                 run.system().callOrAddReplicatedDelegate(type, run.spec().handle(), run.activationKey(), callback);
@@ -88,8 +91,6 @@ public final class WaitConfirmCancelTask implements AbilityTask {
             return true;
         }
         unbind.add(registration.remove());
-        waitingOnPlayer = true;
-        run.notifyTaskWaitingOnPlayerData();
         return false;
     }
 
@@ -154,5 +155,10 @@ public final class WaitConfirmCancelTask implements AbilityTask {
     @Override
     public boolean isWaitingOnRemotePlayerData() {
         return waitingOnPlayer;
+    }
+
+    @Override
+    public boolean isWaitingOnPlayer() {
+        return !unbind.isEmpty();
     }
 }

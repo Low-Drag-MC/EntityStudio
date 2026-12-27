@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -144,6 +145,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private boolean canBeEndedByOtherInstance;
     /** Whether the other side's run has ended — Unreal's {@code RemoteInstanceEnded}. */
     private boolean remoteInstanceEnded;
+    /** Whether the player it runs for steers the body no more ({@link #setPlayerLeft}). */
+    private boolean playerLeft;
     /** Told once when the server confirms a predicted run — Unreal's {@code OnConfirmDelegate}, what {@code Wait Confirm} waits on. */
     private final List<Runnable> confirmListeners = new ArrayList<>(0);
 
@@ -283,6 +286,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         starting = true;
         this.event = event;
         remoteInstanceEnded = false;
+        playerLeft = false;
         confirmListeners.clear();
         endTaskInstanceNames.clear();
         cancelTaskInstanceNames.clear();
@@ -616,6 +620,19 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
+     * Whether what its player presses is heard on this copy: the body is steered here, and by whoever it runs for —
+     * once they have left the body it may be steered here by nobody at all.
+     */
+    public boolean hearsPlayerHere() {
+        return system.isLocallyControlled() && !playerLeft;
+    }
+
+    /** Whether the player it runs for has left the body: nothing more comes from them, on either side. */
+    public boolean hasPlayerLeft() {
+        return playerLeft;
+    }
+
+    /**
      * The key a montage this run plays is filed under — the same number on both copies, so the owner's client leaves
      * the server's record of a play alone as one it makes itself ({@code MontageReplication}) and the server matches
      * the travel the client sends for it.
@@ -674,11 +691,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * A task of this run has just started waiting on something the player's client will send — Unreal's
-     * {@code NotifyAbilityTaskWaitingOnPlayerData}: if that client's run has already ended, nothing is coming, and the
-     * run is cancelled rather than left waiting for ever.
+     * {@code NotifyAbilityTaskWaitingOnPlayerData}: if that client's run has already ended, or the player has left the
+     * body, nothing is coming, and the run is cancelled rather than left waiting for ever.
      */
     public void notifyTaskWaitingOnPlayerData() {
-        if (remoteInstanceEnded && !ended) {
+        if ((remoteInstanceEnded || playerLeft) && !ended) {
             system.forceCancelAbilityDueToReplication(this);
         }
     }
@@ -689,8 +706,21 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     void setRemoteInstanceHasEnded() {
         remoteInstanceEnded = true;
+        cancelIfATask(AbilityTask::isWaitingOnRemotePlayerData);
+    }
+
+    /**
+     * The player it runs for got off the body, died or left (either side): it goes on alone, until it waits for them —
+     * now or later — and is cancelled.
+     */
+    void setPlayerLeft() {
+        playerLeft = true;
+        cancelIfATask(AbilityTask::isWaitingOnPlayer);
+    }
+
+    void cancelIfATask(Predicate<AbilityTask> waits) {
         for (ScriptTask task : List.copyOf(tasks)) {
-            if (task instanceof AbilityTask waiting && waitsOnRemotePlayerData(waiting)) {
+            if (task instanceof AbilityTask waiting && asked(waits, waiting)) {
                 system.forceCancelAbilityDueToReplication(this);
                 break;
             }
@@ -698,13 +728,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * A task's {@code isWaitingOnRemotePlayerData} — Unreal's virtual {@code IsWaitingOnRemotePlayerdata} — a throw (a
-     * mod's task) is a no, said once, rather than escaping the other side's end message and leaving this run neither
-     * ended nor cancelled.
+     * What a task says of its waiting — Unreal's virtual {@code IsWaitingOnRemotePlayerdata} — a throw (a mod's task) is
+     * a no, said once, rather than escaping the other side's end message and leaving this run neither ended nor
+     * cancelled.
      */
-    private boolean waitsOnRemotePlayerData(AbilityTask task) {
+    private boolean asked(Predicate<AbilityTask> waits, AbilityTask task) {
         try {
-            return task.isWaitingOnRemotePlayerData();
+            return waits.test(task);
         } catch (Exception | LinkageError e) {
             WarnOnce.warn(
                     "ability-task-check-threw-" + system.threwAt(spec.def().id(), e),

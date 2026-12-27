@@ -428,6 +428,10 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<Integer, ActiveEffect> ownerMirrored = new HashMap<>(0);
     /** Whether this client's copy was the owner's at the last tick — losing it drops {@link #ownerMirrored}. */
     private boolean wasOwnerCopy;
+    /** The entity id of the player steering this body when last asked, {@link #NOBODY} for none. */
+    private int steeringPlayer = NOBODY;
+
+    private static final int NOBODY = -1;
     /**
      * Each effect's context as it crosses the wire, made once per context: fixed when its spec is made, and new only
      * when a stack lands with a spec of its own — which is why the context it was made from is kept beside it.
@@ -518,6 +522,13 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Configurable(name = "es.ability_system.clear_on_death", tips = "es.ability_system.clear_on_death.tips")
     private boolean clearsOnDeath;
+
+    /**
+     * Whether the input tags of whoever steers this body start its abilities as well as their own body's: for what a
+     * player rides and acts through, a dragon breathing fire at a key. Off, a vehicle's abilities are its own affair.
+     */
+    @Configurable(name = "es.ability_system.driver_input", tips = "es.ability_system.driver_input.tips")
+    private boolean takesDriverInput;
 
     private final List<AbilitySpec> abilities = new ArrayList<>(0);
     /**
@@ -2108,6 +2119,16 @@ public class AbilitySystemComponent extends ESComponent
                     ref);
         }
         applyEffectToSelf(def);
+    }
+
+    /** Whether the keys of whoever steers this body start its abilities too. */
+    public boolean takesDriverInput() {
+        return takesDriverInput;
+    }
+
+    /** Read by the client of whoever steers it: set it on that copy. */
+    public void setTakesDriverInput(boolean takes) {
+        this.takesDriverInput = takes;
     }
 
     /** Whether dying cancels every running ability and removes every active effect ({@link #clearOnDeath}). */
@@ -7725,6 +7746,7 @@ public class AbilitySystemComponent extends ESComponent
             wasOwnerCopy = owner;
             attributes.setSentEveryModifier(sentEffectList());
         }
+        followTheSteeringPlayer();
         tickTasks(deltaSeconds);
         tickBufferedStart(deltaSeconds);
         boolean bridged = bridge();
@@ -9870,6 +9892,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void serverTryActivateAbility(
             int handle, boolean inputPressed, PredictionKey key, @Nullable GameplayEventData event) {
+        followTheSteeringPlayer(); // who asks may have got on since the last tick
         catchUpCombos();
         serverActivationRequests++;
         if (acceptsClientRequest(handle, key)) {
@@ -9887,6 +9910,7 @@ public class AbilitySystemComponent extends ESComponent
      * client asks meanwhile is answered as it comes.
      */
     public void serverWaitToActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        followTheSteeringPlayer();
         catchUpCombos();
         serverActivationRequests++;
         if (acceptsClientRequest(handle, key)) {
@@ -11117,6 +11141,66 @@ public class AbilitySystemComponent extends ESComponent
     private PredictionKey activationKeyOf(AbilitySpec spec) {
         AbilityActivation run = activation(spec.handle());
         return run == null ? PredictionKey.NONE : run.activationKey();
+    }
+
+    /**
+     * Every input held comes up, starting nothing: whoever held it steers this body no more, or their keys no longer
+     * reach it.
+     */
+    public void releaseHeldInputs() {
+        boolean tellsServer = !isAuthority() && isLocallyControlled();
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (!spec.isInputPressed()) {
+                continue;
+            }
+            spec.setInputPressed(false);
+            boolean direct = spec.def().settings().net().replicateInputDirectly();
+            if (direct && tellsServer) {
+                rpc(SERVER_SET_INPUT_RELEASED, spec.handle());
+            }
+            for (AbilityActivation run : activations(spec.handle())) {
+                if (direct || !isAuthority()) {
+                    run.inputReleased();
+                }
+                if (!run.hasEnded()) {
+                    invokeReplicatedEvent(
+                            GenericReplicatedEvent.INPUT_RELEASED,
+                            spec.handle(),
+                            run.activationKey(),
+                            PredictionKey.NONE);
+                }
+            }
+        }
+        if (!isAuthority()) {
+            forgetHeldInputs();
+        }
+    }
+
+    /**
+     * Once the player who steered this body got off, died or left, nothing passes between their client and the server
+     * about it any more. What they held comes up on both sides, and a run of theirs that waits for anything else from
+     * them is cancelled ({@link AbilityActivation#setPlayerLeft}).
+     */
+    private void followTheSteeringPlayer() {
+        Entity host = hostEntity();
+        Player steering = host == null ? null : ESEntityRuntime.controllingPlayer(host);
+        int before = steeringPlayer;
+        steeringPlayer = steering == null ? NOBODY : steering.getId();
+        if (before == NOBODY || before == steeringPlayer) {
+            return;
+        }
+        clearBufferedStart();
+        releaseHeldInputs();
+        for (AbilityActivation run : allRunning()) {
+            boolean theirs = !isAuthority()
+                    || run.activationKey().isLocalClientKey()
+                    || run.spec().def().settings().net().executionPolicy() == NetExecutionPolicy.SERVER_INITIATED;
+            if (theirs) {
+                run.setPlayerLeft();
+            } else {
+                run.cancelIfATask(AbilityTask::isWaitingOnRemotePlayerData);
+            }
+        }
     }
 
     /** Unreal's {@code ServerSetInputPressed}: the client pressed while it runs, and the ability wants to hear of it here. */

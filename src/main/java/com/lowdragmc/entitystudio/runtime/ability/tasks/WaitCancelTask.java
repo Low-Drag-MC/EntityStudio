@@ -49,7 +49,7 @@ public final class WaitCancelTask implements AbilityTask {
     @Override
     public void activate() {
         AbilitySystemComponent system = run.system();
-        if (system.isLocallyControlled()) {
+        if (run.hearsPlayerHere()) {
             unbind.add(system.addGenericLocalCancelCallback(this::onLocalCancel));
             return;
         }
@@ -104,5 +104,10 @@ public final class WaitCancelTask implements AbilityTask {
     @Override
     public boolean isWaitingOnRemotePlayerData() {
         return waitingOnPlayer;
+    }
+
+    @Override
+    public boolean isWaitingOnPlayer() {
+        return !unbind.isEmpty();
     }
 }

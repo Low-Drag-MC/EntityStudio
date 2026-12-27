@@ -264,7 +264,7 @@ public final class WaitTargetDataTask implements AbilityTask {
      * work on the server. (Unreal's third reason, a replicating actor, has no counterpart: ours do not replicate.)
      */
     private boolean shouldSpawnTargetActor(GameplayAbilityTargetActor actor) {
-        return run.system().isLocallyControlled() || actor.shouldProduceTargetDataOnServer();
+        return run.hearsPlayerHere() || actor.shouldProduceTargetDataOnServer();
     }
 
     /** Unreal's {@code InitializeTargetActor}: whose player aims it, and the task hears what it hands back. */
@@ -288,6 +288,9 @@ public final class WaitTargetDataTask implements AbilityTask {
                 actor.confirmTargeting();
             } else if (confirmationType == ConfirmationType.USER_CONFIRMED) {
                 actor.bindToConfirmCancelInputs();
+                if (!ended && !run.hearsPlayerHere()) {
+                    run.notifyTaskWaitingOnPlayerData();
+                }
             }
         }
     }
@@ -298,7 +301,7 @@ public final class WaitTargetDataTask implements AbilityTask {
      */
     private void registerTargetDataCallbacks(GameplayAbilityTargetActor actor) {
         AbilitySystemComponent system = run.system();
-        if (system.isLocallyControlled() || actor.shouldProduceTargetDataOnServer()) {
+        if (run.hearsPlayerHere() || actor.shouldProduceTargetDataOnServer()) {
             return;
         }
         int handle = run.spec().handle();
@@ -456,5 +459,11 @@ public final class WaitTargetDataTask implements AbilityTask {
     @Override
     public boolean isWaitingOnRemotePlayerData() {
         return waitingOnPlayer;
+    }
+
+    /** One the player confirms waits on them wherever its actor works. */
+    @Override
+    public boolean isWaitingOnPlayer() {
+        return waitingOnPlayer || !ended && confirmationType == ConfirmationType.USER_CONFIRMED;
     }
 }

@@ -1,22 +1,31 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
@@ -153,11 +162,15 @@ public class GasScenario implements UIScenario {
 
         poison(s);
         ward(s);
+        ridden(s);
 
         // ⚠️ A teardown, not a last step: a scenario that fails half way must not hand the next one a
         // body wearing this prefab, or a dead player
         s.teardownServer("take it off, and leave the player alive and whole", sc -> {
             var player = sc.player();
+            sc.level()
+                    .getEntitiesOfClass(Horse.class, player.getBoundingBox().inflate(32))
+                    .forEach(Entity::discard);
             sc.server()
                     .getCommands()
                     .performPrefixedCommand(
@@ -438,6 +451,103 @@ public class GasScenario implements UIScenario {
             return Math.abs((was - health(ctx)) - DAMAGE) < 1e-3f;
         });
         s.screenshot("60_ward_gone");
+    }
+
+    /**
+     * A body that takes its driver's input: with the body on a horse and none on themselves, the same key swings the
+     * horse's own ability from its saddle, and one still held as they get off comes up there. One that does not is told
+     * nothing.
+     */
+    private static void ridden(ScenarioBuilder s) {
+        s.server("the body onto a horse, and the player onto that", sc -> {
+            ServerPlayer player = sc.player();
+            command(sc, "es unmount @s body");
+            Horse horse = EntityType.HORSE.create(sc.level());
+            horse.setTamed(true);
+            horse.equipSaddle(new ItemStack(Items.SADDLE), null);
+            horse.moveTo(player.position());
+            sc.level().addFreshEntity(horse);
+            command(sc, "es mount @e[type=minecraft:horse,limit=1,sort=nearest] body " + sc.get("es.gas.prefab"));
+            sc.check("in the saddle", player.startRiding(horse, true));
+        });
+        s.timeoutMs(30_000).waitUntil("the horse has the ability, on both ends", ctx -> {
+            AbilitySystemComponent there = riddenSystem(serverPlayer(ctx));
+            return there != null
+                    && there.abilityNamed(built(ctx).abilityRef()) != null
+                    && riddenSystem(ctx.mc().player) != null
+                    && (serverSystem(ctx) == null
+                            || serverSystem(ctx).abilityNamed(built(ctx).abilityRef()) == null);
+        });
+        s.step("note the horse's health", ctx -> {
+            AbilitySystemComponent there = riddenSystem(serverPlayer(ctx));
+            ctx.put("es.gas.ridden", there.attribute(AttributeSets.HEALTH));
+        });
+        s.step("press G in the saddle", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
+                .ticks(5);
+        s.check("⭐ the horse was told nothing", ctx -> !riddenSystem(ctx.mc().player)
+                .isInputTagHeld(GameplayTag.of(GasExample.SWING_INPUT)));
+        s.step("let go, and have it take its driver's input", ctx -> {
+                    HeldKeys.release(ctx.mc().player);
+                    riddenSystem(ctx.mc().player).setTakesDriverInput(true);
+                })
+                .ticks(2);
+        s.step("press G again", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
+                .timeoutMs(5_000)
+                .waitUntil("the horse's ability system was told", ctx -> riddenSystem(ctx.mc().player)
+                        .isInputTagHeld(GameplayTag.of(GasExample.SWING_INPUT)));
+        s.timeoutMs(10_000).waitUntil("and the horse swings, once", ctx -> {
+            float was = ctx.get("es.gas.ridden") instanceof Float value ? value : Float.NaN;
+            float now = riddenSystem(serverPlayer(ctx)).attribute(AttributeSets.HEALTH);
+            return Math.abs(was - now - DAMAGE) < 1e-3f;
+        });
+        s.step("held there, as the server has it", ctx -> {
+            AbilitySystemComponent there = riddenSystem(serverPlayer(ctx));
+            ctx.put("es.gas.horse", there);
+            ctx.check("it is", there.abilityNamed(built(ctx).abilityRef()).isInputPressed());
+        });
+        s.step("one with a wind-up, waiting for a confirm besides", ctx -> {
+            AbilitySystemComponent here = riddenSystem(ctx.mc().player);
+            AbilitySpec spec = here.abilityNamed(built(ctx).poisonAbilityRef());
+            ctx.check("started", here.tryActivateAbility(spec.handle()));
+            AbilityActivation run = here.activation(spec.handle());
+            run.beginTask(WaitConfirmCancelTask.waitConfirmCancel(run));
+            ctx.put("es.gas.waiting", run);
+            ctx.check("here", here.isGenericConfirmBound());
+        });
+        s.server("off, with the key still down", sc -> sc.player().stopRiding());
+        s.timeoutMs(5_000)
+                .waitUntil("off", ctx -> ctx.mc().player.getVehicle() == null)
+                .waitUntil(
+                        "it came up on the horse", ctx -> ctx
+                                .mc()
+                                .level
+                                .getEntitiesOfClass(
+                                        Horse.class,
+                                        ctx.mc().player.getBoundingBox().inflate(16))
+                                .stream()
+                                .map(AbilitySystems::of)
+                                .anyMatch(system -> system != null
+                                        && !system.isInputTagHeld(GameplayTag.of(GasExample.SWING_INPUT))))
+                .waitUntil("and on the server's", ctx -> !ctx.<AbilitySystemComponent>get("es.gas.horse")
+                        .abilityNamed(built(ctx).abilityRef())
+                        .isInputPressed());
+        s.waitUntil("it waits for nobody", ctx -> ctx.<AbilityActivation>get("es.gas.waiting")
+                .hasEnded());
+        s.check("cancelled, not run out", ctx -> ctx.<AbilityActivation>get("es.gas.waiting")
+                .wasCancelled());
+        s.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+    }
+
+    @Nullable
+    private static AbilitySystemComponent riddenSystem(@Nullable Player player) {
+        return player == null || player.getVehicle() == null ? null : AbilitySystems.of(player.getVehicle());
+    }
+
+    private static void command(ServerContext sc, String command) {
+        sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
     }
 
     @Nullable

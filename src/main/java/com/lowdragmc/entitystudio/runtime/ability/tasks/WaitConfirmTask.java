@@ -50,6 +50,9 @@ public final class WaitConfirmTask implements AbilityTask {
     public void activate() {
         if (run.mode() == AbilityActivation.ActivationMode.PREDICTING) {
             unbind = run.onConfirm(this::confirmed);
+            if (run.hasPlayerLeft()) {
+                run.notifyTaskWaitingOnPlayerData();
+            }
         } else {
             confirmed();
         }
@@ -71,5 +74,11 @@ public final class WaitConfirmTask implements AbilityTask {
             unbind.close();
             unbind = null;
         }
+    }
+
+    /** The server answers the client of whoever steers the body. */
+    @Override
+    public boolean isWaitingOnPlayer() {
+        return unbind != null;
     }
 }

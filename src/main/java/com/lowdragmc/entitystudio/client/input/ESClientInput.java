@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.input;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.combat.LockOnView;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
@@ -282,33 +283,54 @@ public final class ESClientInput {
     /**
      * The input tags of the actions that started or stopped triggering this frame, told to the ability system of the
      * player's body — Lyra's hero component binding its ability actions to {@code AbilityInputTagPressed /
-     * Released}, here done for any action that carries input tags. Drained even with no ability system to tell, so an
+     * Released}, here done for any action that carries input tags — and to that of the vehicle they steer, if it asks
+     * for them ({@link AbilitySystemComponent#takesDriverInput}). Drained even with no ability system to tell, so an
      * edge never waits for a body that arrives later.
      *
      * <p>What an ability started this way throws is logged, not thrown into the frame: a broken ability graph must not
      * take the game down with it.
      */
     private static void tellInputTags(@Nullable LocalPlayer player) {
-        AbilitySystemComponent system = player == null ? null : AbilitySystems.of(player);
-        ESInputRuntime.get().drainTagEdges(edge -> {
-            if (system == null) {
-                return;
+        AbilitySystemComponent own = player == null ? null : AbilitySystems.of(player);
+        Entity vehicle = player == null ? null : player.getControlledVehicle();
+        AbilitySystemComponent steered = vehicle == null ? null : AbilitySystems.of(vehicle);
+        if (steered != null && !steered.takesDriverInput()) {
+            steered = null;
+        }
+        if (steered != steeredAbilities) {
+            if (steeredAbilities != null) {
+                steeredAbilities.releaseHeldInputs();
             }
-            try {
-                if (edge.pressed()) {
-                    system.abilityInputTagPressed(edge.tag());
-                } else {
-                    system.abilityInputTagReleased(edge.tag());
-                }
-            } catch (Exception | LinkageError e) {
-                EntityStudio.LOGGER.error(
-                        "[es] what the input tag {} {} threw",
-                        edge.tag().name(),
-                        edge.pressed() ? "pressed" : "released",
-                        e);
+            steeredAbilities = steered;
+        }
+        ESInputRuntime.get().drainTagEdges(edge -> {
+            tellInputTag(own, edge.tag(), edge.pressed());
+            // not the release of a key that went down before they got on
+            if (edge.pressed() || steeredAbilities != null && steeredAbilities.isInputTagHeld(edge.tag())) {
+                tellInputTag(steeredAbilities, edge.tag(), edge.pressed());
             }
         });
     }
+
+    private static void tellInputTag(@Nullable AbilitySystemComponent system, GameplayTag tag, boolean pressed) {
+        if (system == null) {
+            return;
+        }
+        try {
+            if (pressed) {
+                system.abilityInputTagPressed(tag);
+            } else {
+                system.abilityInputTagReleased(tag);
+            }
+        } catch (Exception | LinkageError e) {
+            EntityStudio.LOGGER.error(
+                    "[es] what the input tag {} {} threw", tag.name(), pressed ? "pressed" : "released", e);
+        }
+    }
+
+    /** The ability system of the vehicle this player's keys were last told to. */
+    @Nullable
+    private static AbilitySystemComponent steeredAbilities;
 
     /**
      * Brings the pushed contexts in line with what the local player's prefabs and graphs declare.
@@ -441,5 +463,6 @@ public final class ESClientInput {
         predicting = null;
         drivingSelf = false;
         predictingController = null;
+        steeredAbilities = null;
     }
 }

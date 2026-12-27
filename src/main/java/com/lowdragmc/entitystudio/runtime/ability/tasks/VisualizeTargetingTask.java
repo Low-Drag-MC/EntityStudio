@@ -179,7 +179,7 @@ public final class VisualizeTargetingTask implements AbilityTask {
 
     /** Unreal's {@code ShouldSpawnTargetActor}, less the class that replicates: ours do not. */
     private boolean shouldSpawnTargetActor() {
-        return run.system().isLocallyControlled();
+        return run.hearsPlayerHere();
     }
 
     /** At the body the ability system is on, its spawn values set, then started. */

@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -20,6 +21,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitCancelTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
@@ -51,6 +54,7 @@ public class AbilityInputGameTest {
     private static final String BATCH = "ability_input";
     private static final String CHARGE = "estest:input_charge";
     private static final String START_OVER = "estest:input_start_over";
+    private static final String SERVER_BEGUN = "estest:input_server_begun";
     private static final AtomicInteger PRESSES = new AtomicInteger();
     private static final AtomicInteger RELEASES = new AtomicInteger();
 
@@ -519,6 +523,156 @@ public class AbilityInputGameTest {
             boat.discard();
         }
         helper.succeed();
+    }
+
+    /**
+     * <b>Who steers a body gets off it with the key down</b>: nothing of theirs reaches it from then on, so on the server
+     * the input comes up by itself — for the wait there is, and for one its run comes to only later — and what waits for
+     * anything else from them is cancelled. An ability of the body's own runs on.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDriverGettingOffLetsGoOfWhatTheyHeld(GameTestHelper helper) {
+        AbilityDef def = charge();
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2));
+        var instance = MoverPrefabs.giveBody(boat, () -> {
+            ESObject root = new ESObject("input_body");
+            root.addComponent(new AbilitySystemComponent());
+            return root;
+        });
+        AbilitySystemComponent system = instance.root().getComponent(AbilitySystemComponent.class);
+        ServerPlayer driver = helper.makeMockServerPlayerInLevel();
+        try {
+            int own = system.grantAbility(def, 1, 9);
+            assertTrue(helper, "the body's own starts", system.tryActivateAbility(own));
+            assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+            system.updateTick(0.05f);
+            AbilityActivation[] theirs = new AbilityActivation[3];
+            for (int i = 0; i < theirs.length; i++) {
+                int handle = system.grantAbility(def, 1, i + 1);
+                system.serverTryActivateAbility(handle, false, new PredictionKey(71_000 + i, 0, false), null);
+                theirs[i] = system.activation(handle);
+                assertTrue(helper, "started by their client", theirs[i] != null && theirs[i].isForRemoteClient());
+            }
+            AbilityActivation waiting = theirs[0];
+            AbilityActivation windingUp = theirs[1];
+            AbilityActivation pressing = theirs[2];
+            AtomicInteger heard = new AtomicInteger();
+            releaseWait(waiting, false, heard, 1).onRelease.add(released -> waiting.end(false, true));
+            pressWait(pressing, false, heard, 100);
+            system.updateTick(0.05f);
+            assertEq(helper, "held, all of them wait", 0, heard.get());
+
+            driver.stopRiding();
+            system.updateTick(0.05f);
+            assertEq(helper, "off, the key comes up", 1, heard.get());
+            assertTrue(helper, "and its run is over", waiting.hasEnded() && !waiting.wasCancelled());
+            assertTrue(helper, "a press that cannot come is not waited for", pressing.wasCancelled());
+            assertTrue(helper, "one that waits for nothing yet runs on", !windingUp.hasEnded());
+            assertTrue(helper, "its input not held", !windingUp.spec().isInputPressed());
+            releaseWait(windingUp, false, heard, 10);
+            assertEq(helper, "until it waits for the release", 11, heard.get());
+            assertTrue(helper, "the body's own runs on", system.activation(own) != null);
+
+            assertTrue(helper, "somebody gets on again", driver.startRiding(boat, true));
+            system.updateTick(0.05f);
+            assertTrue(helper, "which ends nothing", system.activation(own) != null);
+        } finally {
+            PredictionKeyDelegates.clear();
+            driver.stopRiding();
+            helper.getLevel().getServer().getPlayerList().remove(driver);
+            boat.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>What only a driver could answer is cancelled once they are gone</b> — off, or another in their place within the
+     * tick — whichever side began the run, and whether it waits as they go or comes to it later, though the server steers
+     * the body by itself from then on. A wait of the body's own, and one of who drives it now, stay.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void nothingWaitsForADriverWhoIsGone(GameTestHelper helper) {
+        AbilityDef predicted = charge();
+        AbilityDef serverBegun = GameplayAbilities.register(
+                SERVER_BEGUN,
+                AbilitySettings.NONE.withNet(
+                        AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
+                () -> new GameplayAbility() {
+                    @Override
+                    public void onActivate(AbilityActivation run) {}
+                });
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2));
+        var instance = MoverPrefabs.giveBody(boat, () -> {
+            ESObject root = new ESObject("input_body");
+            root.addComponent(new AbilitySystemComponent());
+            return root;
+        });
+        AbilitySystemComponent system = instance.root().getComponent(AbilitySystemComponent.class);
+        ServerPlayer driver = helper.makeMockServerPlayerInLevel();
+        ServerPlayer next = helper.makeMockServerPlayerInLevel();
+        try {
+            AbilityActivation own = begun(system, predicted, 0);
+            own.beginTask(WaitConfirmCancelTask.waitConfirmCancel(own));
+            assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+            system.updateTick(0.05f);
+
+            AbilityActivation confirming = begun(system, predicted, 72_001);
+            confirming.beginTask(WaitConfirmCancelTask.waitConfirmCancel(confirming));
+            AbilityActivation cancelling = begun(system, predicted, 72_002);
+            cancelling.beginTask(WaitCancelTask.waitCancel(cancelling));
+            AbilityActivation confirmingLater = begun(system, predicted, 72_003);
+            AbilityActivation cancellingLater = begun(system, predicted, 72_004);
+            AbilityActivation serversOwn = begun(system, serverBegun, 0);
+            serversOwn.beginTask(WaitConfirmCancelTask.waitConfirmCancel(serversOwn));
+            AbilityActivation serversLater = begun(system, serverBegun, 0);
+            system.updateTick(0.05f);
+            assertTrue(helper, "all of it waits while they drive", !confirming.hasEnded() && !serversOwn.hasEnded());
+
+            driver.stopRiding();
+            assertTrue(helper, "another gets on", next.startRiding(boat, true));
+            AbilityActivation theirs = begun(system, predicted, 72_005);
+            theirs.beginTask(WaitConfirmCancelTask.waitConfirmCancel(theirs));
+            system.updateTick(0.05f);
+            assertTrue(helper, "a confirm that cannot come", confirming.wasCancelled());
+            assertTrue(helper, "nor a cancel", cancelling.wasCancelled());
+            assertTrue(helper, "nor what the server began for them", serversOwn.wasCancelled());
+            assertTrue(
+                    helper, "what waits for nothing goes on", !confirmingLater.hasEnded() && !serversLater.hasEnded());
+            assertTrue(helper, "and what the next one began", !theirs.hasEnded());
+            assertTrue(helper, "and the body's own", !own.hasEnded());
+
+            confirmingLater.beginTask(WaitConfirmCancelTask.waitConfirmCancel(confirmingLater));
+            assertTrue(helper, "until it asks, whoever drives now", confirmingLater.wasCancelled());
+            next.stopRiding();
+            system.updateTick(0.05f);
+            assertTrue(helper, "the next one gone too", theirs.wasCancelled());
+            cancellingLater.beginTask(WaitCancelTask.waitCancel(cancellingLater));
+            assertTrue(helper, "or nobody does", cancellingLater.wasCancelled());
+            serversLater.beginTask(WaitConfirmCancelTask.waitConfirmCancel(serversLater));
+            assertTrue(helper, "whichever side began it", serversLater.wasCancelled());
+            assertTrue(helper, "the body's own hears its server", !own.hasEnded() && system.isGenericConfirmBound());
+        } finally {
+            PredictionKeyDelegates.clear();
+            for (ServerPlayer player : List.of(driver, next)) {
+                player.stopRiding();
+                helper.getLevel().getServer().getPlayerList().remove(player);
+            }
+            boat.discard();
+        }
+        helper.succeed();
+    }
+
+    /** A run of {@code def}: asked for by the driver's client under {@code key}, or begun here for 0. */
+    private static AbilityActivation begun(AbilitySystemComponent system, AbilityDef def, int key) {
+        int handle = system.grantAbility(def, 1);
+        if (key == 0) {
+            system.tryActivateAbility(handle);
+        } else {
+            system.serverTryActivateAbility(handle, false, new PredictionKey(key, 0, false), null);
+        }
+        return system.activation(handle);
     }
 
     /**

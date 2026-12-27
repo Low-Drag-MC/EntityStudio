@@ -23,4 +23,13 @@ public interface AbilityTask extends ScriptTask {
     default boolean isWaitingOnRemotePlayerData() {
         return false;
     }
+
+    /**
+     * Whether what this task waits on comes no more once the player has left the body: what their client has to send
+     * ({@link #isWaitingOnRemotePlayerData}), what they press where it runs, what the server tells their client. The
+     * ability is cancelled then ({@link AbilityActivation#hasPlayerLeft}).
+     */
+    default boolean isWaitingOnPlayer() {
+        return isWaitingOnRemotePlayerData();
+    }
 }
