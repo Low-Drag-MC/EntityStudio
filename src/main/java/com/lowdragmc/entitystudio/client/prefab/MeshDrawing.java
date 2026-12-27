@@ -567,6 +567,7 @@ public final class MeshDrawing {
             context.drew(renderer, level);
             int overlay = MeshDrawCall.defaultOverlay();
             float[] customData = readsCustomData ? renderer.customPrimitiveDataForDraw() : null;
+            boolean takesDepths = LatePass.takesDepths();
             StudioProfiler.beginSubmit();
             for (int s = 0; s < slots.length; s++) {
                 if (!renderer.isSectionShown(s) || batchedAway && renderer.isSectionStaticBatched(s)) {
@@ -582,6 +583,12 @@ public final class MeshDrawing {
                     InstanceBatcher.enqueue(
                             buffers, section, sectionPasses.get(p), model, null, null, light, overlay, customData);
                 }
+                DrawMaterial first = sectionPasses.get(0);
+                if (takesDepths && LatePass.needsDepth(first)) {
+                    PoseStack.Pose pose = KEPT_POSE.last();
+                    pose.pose().set(model);
+                    LatePass.queueDepth(unsorted(first, buffers, section, null, null, pose, light, true, customData));
+                }
                 RenderPaths.count(RenderPath.RIGID);
             }
             StudioProfiler.endSubmit();
@@ -592,6 +599,8 @@ public final class MeshDrawing {
     }
 
     private static final Matrix4f KEPT_MODEL = new Matrix4f();
+    /** That as a depth is queued with, for which no normal matters. */
+    private static final PoseStack KEPT_POSE = new PoseStack();
 
     private static int keptDrawFrame = Integer.MIN_VALUE;
     private static int keptDrawnThisFrame, keptDrawnLastFrame;
@@ -759,6 +768,18 @@ public final class MeshDrawing {
         boolean onTheGpu = gpuMesh != null && !cpuOnly;
         if (onTheGpu && !shadowPass) {
             queueRefractions(passes, gpuMesh, section, sectionPalette, sectionSlot, pose, light, instanced, customData);
+            if (LatePass.takesDepths() && LatePass.needsDepth(passes.get(0))) {
+                LatePass.queueDepth(unsorted(
+                        passes.get(0),
+                        gpuMesh,
+                        section,
+                        sectionPalette,
+                        sectionSlot,
+                        pose,
+                        light,
+                        instanced,
+                        customData));
+            }
         }
         boolean packTakesIt = onTheGpu && (!LatePass.takesOurs() || IrisDrawCall.takes(skinned, sectionSlot));
         if (packTakesIt && !shadowPass) {
@@ -1193,24 +1214,38 @@ public final class MeshDrawing {
                 continue;
             }
             if (body == null) {
-                if (slot != null) {
-                    DeformScheduler.runQueuedWork();
-                }
-                body = new LatePass.Body(
-                        pass,
-                        gpuMesh,
-                        section,
-                        palette,
-                        slot,
-                        pose,
-                        light,
-                        MeshDrawCall.defaultOverlay(),
-                        -1, // in any order of its triangles
-                        instanced,
-                        customData);
+                body = unsorted(pass, gpuMesh, section, palette, slot, pose, light, instanced, customData);
             }
             LatePass.queueRefraction(body, pass, passes.get(passes.size() - 1).order());
         }
+    }
+
+    /** A section to be drawn late once more, in any order of its triangles. */
+    private static LatePass.Body unsorted(
+            DrawMaterial first,
+            MeshRenderData gpuMesh,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            int light,
+            boolean instanced,
+            @Nullable float[] customData) {
+        if (slot != null) {
+            DeformScheduler.runQueuedWork();
+        }
+        return new LatePass.Body(
+                first,
+                gpuMesh,
+                section,
+                palette,
+                slot,
+                pose,
+                light,
+                MeshDrawCall.defaultOverlay(),
+                -1,
+                instanced,
+                customData);
     }
 
     private static boolean anyOwnUnderPack(List<DrawMaterial> passes) {

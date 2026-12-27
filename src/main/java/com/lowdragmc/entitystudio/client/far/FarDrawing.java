@@ -1,14 +1,17 @@
 package com.lowdragmc.entitystudio.client.far;
 
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.render.Dissolve;
+import com.lowdragmc.entitystudio.client.render.DistantTerrain;
 import com.lowdragmc.entitystudio.client.render.DrawFog;
-import com.lowdragmc.entitystudio.client.render.FarUnderPack;
+import com.lowdragmc.entitystudio.client.render.FarAsNear;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
 import com.lowdragmc.entitystudio.runtime.far.FarVisibilityComponent;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -17,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -32,6 +36,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * Draws the bodies seen from afar ({@link FarVisibilityComponent}), right after the level's entities: the stand-ins of
@@ -40,7 +45,10 @@ import org.jetbrains.annotations.Nullable;
  * which ends where each is seen no longer.
  *
  * <p>Under water, in the Nether, blinded: a fog nearer than the render distance is what one sees through there, and
- * holds for these too. A shader pack fogs by itself, from the depth it finds: {@link FarUnderPack}.
+ * holds for these too. A shader pack fogs by itself, from the depth it finds, and some do not at all; and where another
+ * mod draws terrain past the level's ({@link DistantTerrain}), there is a horizon behind them no longer: there they
+ * {@link Dissolve} where the fog would take them. What lies over all that is as far away as they are is told they are
+ * nearer ({@link FarAsNear}).
  */
 public final class FarDrawing {
 
@@ -63,6 +71,18 @@ public final class FarDrawing {
      * @param copy     what it stands in with, or null for the body itself
      */
     private record Seen(Entity entity, double range, double away, double reach, @Nullable FarCopy copy) {}
+
+    /**
+     * @param past   whether it is seen from further than the level is
+     * @param fog    what it is drawn through, or null for the level's own
+     * @param pixels how many of {@link Dissolve#WHOLE} are drawn
+     */
+    private record Shown(Seen body, boolean past, @Nullable DrawFog fog, int pixels) {
+
+        boolean isDrawnWith(Shown other) {
+            return past == other.past && pixels == other.pixels && Objects.equals(fog, other.fog);
+        }
+    }
 
     /** The bodies the level's entity pass left for this one. */
     private static final Map<Entity, Seen> TAKEN = new Reference2ObjectLinkedOpenHashMap<>();
@@ -135,11 +155,11 @@ public final class FarDrawing {
         return true;
     }
 
-    /** Up to how far away the level's own fog, or a pack's in its place, hides nothing. */
+    /** Up to how far away the level's own fog, or what is there in its place, hides nothing. */
     private static double levelClear() {
         float start = RenderSystem.getShaderFogStart();
-        return IrisCompat.isUsingShaderPack()
-                ? Math.min(start, Minecraft.getInstance().gameRenderer.getRenderDistance() * FarUnderPack.CLEAR)
+        return IrisCompat.isUsingShaderPack() || DistantTerrain.now() != null
+                ? Math.min(start, Minecraft.getInstance().gameRenderer.getRenderDistance() * FarAsNear.CLEAR)
                 : start;
     }
 
@@ -189,47 +209,83 @@ public final class FarDrawing {
         if (bodies.isEmpty()) {
             return;
         }
-        bodies.sort(Comparator.comparingDouble(Seen::range));
         if (buffers == null || outlined == null) {
             buffers = MultiBufferSource.immediate(new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE));
             outlined = new OutlineBufferSource(buffers);
         }
-        boolean packFogs = !closedIn && IrisCompat.drawsLevel();
-        // a pack's ends with the render distance, wherever the level's own was moved to
-        float clearTo = packFogs ? Math.min(levelEnd, renderDistance) : levelEnd;
+        boolean pack = !closedIn && IrisCompat.drawsLevel();
+        DistantTerrain.Drawn terrain = closedIn ? null : DistantTerrain.now();
+        boolean dissolve = pack || terrain != null;
+        // there it ends with the render distance, wherever the level's own was moved to
+        float clearTo = dissolve ? Math.min(levelEnd, renderDistance) : levelEnd;
         float clearFrom = Math.min(levelStart, clearTo);
+        List<Shown> shown = new ArrayList<>();
+        for (Seen body : bodies) {
+            if (closedIn || clearTo >= body.range) {
+                shown.add(new Shown(body, false, null, Dissolve.WHOLE));
+                continue;
+            }
+            DrawFog end = new DrawFog(Math.max(clearFrom, (float) body.range * CLEAR), (float) body.range);
+            int pixels = dissolve ? Dissolve.of(end.leaves((float) body.away)) : Dissolve.WHOLE;
+            if (pixels > 0) {
+                shown.add(new Shown(body, true, terrain == null || pack ? end : terrain.fog(), pixels));
+            }
+        }
+        // those seen no further than the level is come first, and are left as they are
+        shown.sort(Comparator.comparing(Shown::past)
+                .thenComparingInt(Shown::pixels)
+                .thenComparingDouble(body -> body.body.range));
+        // a pack that shows the terrain goes by how far that is, not by the render distance
+        float within = 0f;
+        if (terrain == null) {
+            within = pack ? renderDistance : 0f;
+        } else if (!pack) {
+            within = Math.min(renderDistance, terrain.clear());
+        }
+        Matrix4f projection = event.getProjectionMatrix();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        boolean begun = false, asNear = false;
         try {
-            for (int i = 0; i < bodies.size(); ) {
-                double range = bodies.get(i).range;
-                DrawFog fog = closedIn || clearTo >= range
-                        ? null
-                        : new DrawFog(Math.max(clearFrom, (float) range * CLEAR), (float) range);
-                DrawFog.set(fog);
-                // those seen no further than the level is come first, and the pack has them as they are
-                boolean past = packFogs && fog != null;
+            for (int i = 0; i < shown.size(); ) {
+                Shown first = shown.get(i);
+                DrawFog.set(first.fog);
                 boolean any = false;
-                for (; i < bodies.size() && bodies.get(i).range == range; i++) {
-                    if (!inView(bodies.get(i), event)) {
+                for (; i < shown.size() && shown.get(i).isDrawnWith(first); i++) {
+                    Seen body = shown.get(i).body;
+                    if (!inView(body, event)) {
                         continue;
                     }
-                    if (past && !any) {
+                    if (!begun && terrain != null) {
                         IrisBatch.flushQueued();
-                        FarUnderPack.begin(event.getProjectionMatrix());
+                        DistantTerrain.lay(projection);
+                    }
+                    begun = true;
+                    if (first.past && !any) {
+                        if (!asNear && within > 0f) {
+                            IrisBatch.flushQueued();
+                            FarAsNear.begin();
+                            asNear = true;
+                        }
+                        Dissolve.show(
+                                first.pixels, main.frameBufferId, main.getDepthTextureId(), main.width, main.height);
                     }
                     any = true;
-                    Entity entity = bodies.get(i).entity;
-                    draw(bodies.get(i), event, eye, glows(entity) ? outlined(entity, outlined) : buffers);
+                    draw(body, event, eye, glows(body.entity) ? outlined(body.entity, outlined) : buffers);
                 }
                 buffers.endBatch();
                 outlined.endOutlineBatch();
                 DeformScheduler.runQueuedWork();
                 InstanceBatcher.flush();
-                if (past && any) {
+                if (dissolve) {
                     IrisBatch.flushQueued();
-                    FarUnderPack.drawn(fog);
                 }
             }
         } finally {
+            Dissolve.end();
+            if (asNear) {
+                FarAsNear.drawn(projection, within);
+            }
+            DistantTerrain.takeOut();
             drawingCopy = false;
             DrawFog.set(null);
             RenderBounds.forget();

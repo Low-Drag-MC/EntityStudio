@@ -614,6 +614,10 @@ dependencies {
         localRuntime 'maven.modrinth:sodium:Pb3OXVqC'    // 0.6.13+mc1.21.1, required by Iris
     }
 
+    // Distant Horizons' public API, for bodies seen from afar to stand in its terrain (doc 99 §2.4): compiled against,
+    // by `client/render/dh` alone, and neither shipped nor in a development run.
+    compileOnly 'maven.modrinth:distanthorizonsapi:ZLWfEcCV' // 7.4.0, of 3.5.0
+
     // JUnit 5 (src/test/java unit tests)
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.0'

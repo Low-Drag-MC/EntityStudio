@@ -238,6 +238,7 @@ public final class ESClientRuntime {
                 // (the examples' rigs written in Java are a development run's: gui.editor.example.ExampleCommands)
                 // and the sounds common code plays — a cue's (doc 33 §29)
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
+                DistantTerrain.install();
                 // and the blocks a cloth collides with: read off the level on the render thread (doc 72 §4.8)
                 ClothBlocks.install(ClothBlockGatherer.INSTANCE);
                 // and that a cloth here is simulated only while its part is drawn, which the drawing says (doc 72 §4.9)
@@ -322,7 +323,12 @@ public final class ESClientRuntime {
             LatePass.flushBeforeTranslucent(event.getModelViewMatrix(), event.getProjectionMatrix());
             return;
         }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            LatePass.tellDepths(event.getModelViewMatrix(), event.getProjectionMatrix());
+            return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS) {
+            FarAsNear.takeBack();
             LatePass.layDepths(event.getModelViewMatrix(), event.getProjectionMatrix());
             return;
         }

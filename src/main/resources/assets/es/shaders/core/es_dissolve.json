@@ -1,0 +1,11 @@
+{
+  "vertex": "es:es_iris_composite",
+  "fragment": "es:es_dissolve",
+  "samplers": [
+    { "name": "Before" }
+  ],
+  "uniforms": [
+    { "name": "Part", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+    { "name": "Shut", "type": "float", "count": 1, "values": [ 0.0 ] }
+  ]
+}

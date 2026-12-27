@@ -248,6 +248,8 @@ public final class LatePass {
     private static final List<QueuedDraw> REFRACTIONS = new ArrayList<>();
     /** Whether the surface of one of those writes its own depth. */
     private static boolean refractionInDepth;
+    /** The depths of what leaves none, or one too far away, for {@link #tellDepths}. */
+    private static final List<QueuedDraw> DEPTHS = new ArrayList<>();
 
     static final SceneCopy SCENE_COLOR = new SceneCopy(false);
     static final SceneCopy SCENE_DEPTH = new SceneCopy(true);
@@ -296,8 +298,10 @@ public final class LatePass {
         BEFORE_PARTICLES.clear();
         REFRACTIONS.clear();
         refractionInDepth = false;
+        DEPTHS.clear();
         LateUnderPack.forgetLevel();
-        FarUnderPack.forgetLevel();
+        FarAsNear.forgetLevel();
+        DistantTerrain.forgetLevel();
         levelOpen = true;
     }
 
@@ -389,6 +393,30 @@ public final class LatePass {
         refractionInDepth |= pass.depthWrite() || overPack && !(pass.ownUnderPack() && LateUnderPack.goesOverPicture());
         Lift lift = overPack ? Lift.over(last, pass.order()) : new Lift(0, OWN_STEP);
         REFRACTIONS.add(queued(body, pass.refraction(), lift, OVER_PACK, false, false));
+    }
+
+    /**
+     * Whether, once all of the level but its particles is drawn, another mod covers what the depth has far away with
+     * terrain of its own ({@link DistantTerrain}). It does not under a pack.
+     */
+    public static boolean takesDepths() {
+        return levelOpen && DistantTerrain.now() != null && !IrisCompat.isUsingShaderPack();
+    }
+
+    /** Whether the depth a section leaves, whose {@code first} pass that is, does not keep it from being covered. */
+    public static boolean needsDepth(DrawMaterial first) {
+        if (first.samplesScene()) {
+            // drawn after all of that, or after the bodies seen from afar were told nearer (FarAsNear)
+            return !first.blends() && DrawFog.now() != null;
+        }
+        return !first.depthWrite();
+    }
+
+    /** Queues the depth of a section alone, for {@link #tellDepths}. */
+    public static void queueDepth(Body body) {
+        // before the very depth it may have left
+        Lift lift = DrawFog.now() != null ? new Lift(1, STEP) : Lift.NONE;
+        DEPTHS.add(queued(body, body.first().depthAlone(), lift, WRITE_DEPTH, false, false));
     }
 
     private static QueuedDraw queued(
@@ -487,7 +515,10 @@ public final class LatePass {
         }
         takeBeforeParticles();
         if (!BEFORE_PARTICLES.isEmpty()) {
-            inLevel(modelViewMatrix, projectionMatrix, () -> drawIntoMain(BEFORE_PARTICLES));
+            inLevel(
+                    modelViewMatrix,
+                    projectionMatrix,
+                    () -> inTerrain(projectionMatrix, () -> drawIntoMain(BEFORE_PARTICLES)));
         }
     }
 
@@ -499,6 +530,32 @@ public final class LatePass {
         if (levelOpen && !QUEUE.isEmpty() && IrisCompat.isUsingShaderPack() && LateUnderPack.goesOverPicture()) {
             inLevel(modelViewMatrix, projectionMatrix, () -> LateUnderPack.layDepths(QUEUE));
         }
+    }
+
+    /**
+     * Where {@linkplain #takesDepths another mod} is about to cover what the level's depth has far away, tells it of
+     * ours ({@link FarAsNear}, which takes it back after): from {@code AFTER_TRANSLUCENT_BLOCKS}.
+     */
+    public static void tellDepths(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
+        if (!takesDepths()) {
+            return;
+        }
+        List<QueuedDraw> afar = new ArrayList<>(), others = new ArrayList<>();
+        for (QueuedDraw depth : DEPTHS) {
+            (depth.fog() != null ? afar : others).add(depth);
+        }
+        DEPTHS.clear();
+        inLevel(modelViewMatrix, projectionMatrix, () -> FarAsNear.tell(intoMain(afar), intoMain(others)));
+    }
+
+    @Nullable
+    private static Runnable intoMain(List<QueuedDraw> depths) {
+        return depths.isEmpty()
+                ? null
+                : () -> {
+                    Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+                    drawDepths(depths);
+                };
     }
 
     /** Moves what is drawn before the particles out of the queue, in order. */
@@ -527,13 +584,17 @@ public final class LatePass {
                 // what refracts lies behind all of ours that is in the pack's depth for as long as it is
                 refractLevel(true);
                 LateUnderPack.giveBackDepth();
-                LateUnderPack.draw(QUEUE);
+                inTerrain(projectionMatrix, () -> LateUnderPack.draw(QUEUE));
             } else if (pack) {
-                LateUnderPack.draw(QUEUE);
-                refractLevel(true);
+                inTerrain(projectionMatrix, () -> {
+                    LateUnderPack.draw(QUEUE);
+                    refractLevel(true);
+                });
             } else {
-                drawIntoMain(QUEUE);
-                refractLevel(false);
+                inTerrain(projectionMatrix, () -> {
+                    drawIntoMain(QUEUE);
+                    refractLevel(false);
+                });
             }
         });
         QUEUE.clear();
@@ -595,6 +656,16 @@ public final class LatePass {
 
     static boolean samplesScene(List<QueuedDraw> queued) {
         return queued.stream().anyMatch(draw -> draw.material().samplesScene());
+    }
+
+    /** Runs what draws while the level's depth has the terrain some of it may stand in ({@link DistantTerrain}). */
+    private static void inTerrain(Matrix4f projectionMatrix, Runnable drawing) {
+        DistantTerrain.layAgain(projectionMatrix);
+        try {
+            drawing.run();
+        } finally {
+            DistantTerrain.takeOut();
+        }
     }
 
     /** Runs what draws with the level's matrices, into whatever it binds, and binds back what was bound. */
@@ -978,7 +1049,9 @@ public final class LatePass {
         SCENE_DEPTH.endFrame();
         ASIDE.endFrame();
         LateUnderPack.endFrame();
-        FarUnderPack.endFrame();
+        FarAsNear.endFrame();
+        DistantTerrain.endFrame();
+        Dissolve.endFrame();
         Refraction.endFrame();
     }
 
@@ -986,7 +1059,9 @@ public final class LatePass {
     static void reloadShaders() {
         IrisLateTarget.reloadShader();
         LateUnderPack.reloadShader();
-        FarUnderPack.reloadShaders();
+        FarAsNear.reloadShaders();
+        DistantTerrain.reloadShaders();
+        Dissolve.reloadShaders();
         Refraction.reloadShader();
     }
 
@@ -1006,6 +1081,7 @@ public final class LatePass {
         BEFORE_PARTICLES.clear();
         REFRACTIONS.clear();
         refractionInDepth = false;
+        DEPTHS.clear();
         levelOpen = false;
         viewportOpen = false;
         flushing = false;
@@ -1014,7 +1090,9 @@ public final class LatePass {
         SCENE_DEPTH.release();
         ASIDE.release();
         LateUnderPack.release();
-        FarUnderPack.release();
+        FarAsNear.release();
+        DistantTerrain.release();
+        Dissolve.release();
         Refraction.release();
         draws = 0;
         drawsLastFrame = 0;

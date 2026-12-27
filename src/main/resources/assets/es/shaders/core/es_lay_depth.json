@@ -1,0 +1,14 @@
+{
+  "vertex": "es:es_iris_composite",
+  "fragment": "es:es_lay_depth",
+  "samplers": [
+    { "name": "Level" },
+    { "name": "Distant" }
+  ],
+  "uniforms": [
+    { "name": "Nothing", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "DistantProjInverse", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+    { "name": "LevelProj", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+    { "name": "LevelSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] }
+  ]
+}

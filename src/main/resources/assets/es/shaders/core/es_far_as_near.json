@@ -1,6 +1,6 @@
 {
   "vertex": "es:es_iris_composite",
-  "fragment": "es:es_far_under_pack",
+  "fragment": "es:es_far_as_near",
   "samplers": [
     { "name": "Without" },
     { "name": "With" }
@@ -9,7 +9,6 @@
     { "name": "LevelProj", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
     { "name": "LevelProjInverse", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
     { "name": "LevelSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
-    { "name": "RenderDistance", "type": "float", "count": 1, "values": [ 1.0 ] },
-    { "name": "Fog", "type": "float", "count": 2, "values": [ 0.0, 1.0 ] }
+    { "name": "Within", "type": "float", "count": 1, "values": [ 1.0 ] }
   ]
 }
