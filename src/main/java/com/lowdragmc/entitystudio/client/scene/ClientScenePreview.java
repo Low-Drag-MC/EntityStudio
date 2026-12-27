@@ -78,7 +78,7 @@ public final class ClientScenePreview {
         for (ESEditor editor : ESEditor.open()) {
             // an editor on screen or put away for a trip; one hidden otherwise (the game played, another world joined)
             // wants no scene shown
-            if (editor.isGone() || !(editor.isOnScreen() || ClientSimulation.isParked(editor))) {
+            if (editor.isGone() || !(editor.isInUse() || ClientSimulation.isParked(editor))) {
                 continue;
             }
             Optional<ResourceLocation> scene = editor.simulation.previewWanted();
@@ -92,13 +92,14 @@ public final class ClientScenePreview {
             refused = null;
             return;
         }
-        if (wanted.equals(refused)) {
+        // the trip home would take another editor off the game's screen as soon as it is docked there: it waits
+        if (wanted.equals(refused) || (wanted.isEmpty() && ClientSimulation.otherEditorShown() != null)) {
             return;
         }
         asking = true;
         askedFor = 0;
         asked = wanted;
-        ESEditor on = by != null && by.isOnScreen() ? by : ESEditor.current();
+        ESEditor on = by != null && by.isInUse() ? by : ESEditor.inUse();
         askedBy = new WeakReference<>(on);
         ClientSimulation.parkForTrip(on);
         PacketDistributor.sendToServer(new SimulationPayloads.Preview(wanted));
@@ -128,7 +129,7 @@ public final class ClientScenePreview {
 
     private static void refused(@Nullable ESEditor editor, SimulationPayloads.Previewing state) {
         Component why = Component.translatable(state.refusal(), state.refusalArg());
-        if (editor != null && editor.isOnScreen() && editor.getModularUI() != null) {
+        if (editor != null && editor.isInUse() && editor.getModularUI() != null) {
             Dialog.showNotification("es.simulation.title", why.getString(), null)
                     .show(editor.getModularUI());
         } else if (Minecraft.getInstance().player != null) {

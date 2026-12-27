@@ -3,12 +3,12 @@ package com.lowdragmc.entitystudio.gui.editor.cloth;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetsTab;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
@@ -136,7 +136,7 @@ public class ClothRefConfigurator extends AssetRefConfigurator<ClothAsset> {
         create.style(style -> style.tooltips(Component.translatable("es.cloth.picker.create.tips")));
         create.setActive(!mesh.isEmpty());
         create.setOnClick(e -> {
-            Editor editor = owningEditor();
+            Editor editor = AssetsTab.editorOf(this);
             ClothContainer library = editor == null ? null : ClothContainer.library(editor);
             if (library == null) {
                 return;
@@ -159,16 +159,6 @@ public class ClothRefConfigurator extends AssetRefConfigurator<ClothAsset> {
         dialog.addButton(none);
         dialog.addButton(cancel);
         dialog.show(getModularUI());
-    }
-
-    @Nullable
-    private Editor owningEditor() {
-        for (UIElement element = getParent(); element != null; element = element.getParent()) {
-            if (element instanceof View view) {
-                return view.getEditor();
-            }
-        }
-        return null;
     }
 
     /** A test's way to the same list the dialog shows. */

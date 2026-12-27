@@ -1426,6 +1426,7 @@
   "es.hud.gui_layer.minecraft.saving_indicator": "Saving Indicator",
   "es.asset.kind.ui": "UI",
   "fx_player": "Photon FX Player",
+  "es.fx_asset.open": "Open in the FX editor",
   "es.fx_player.fx": "FX Asset",
   "es.fx_player.fx.tips": "The Photon FX to play at this object.",
   "es.fx_player.play_on_enable": "Play On Enable",

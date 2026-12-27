@@ -226,6 +226,16 @@ public class ClipPoseCopyScrubScenario implements UIScenario {
             return released && current;
         });
         s.screenshot("es_clip_pose_copy_scrub");
+        s.step("the effect saved again, as its editor does", ctx -> {
+            ctx.put(FIRST, emitter(ctx, GHOST));
+            FXHelper.invalidate(List.of(ResourceLocation.parse(FX_ID)));
+        });
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ the playhead still, the replay puts it up as saved",
+                        ctx -> emitter(ctx, GHOST) != null
+                                && emitter(ctx, GHOST) != ctx.get(FIRST)
+                                && meshOf(ctx, GHOST) != null);
     }
 
     private static Path effectFile() {

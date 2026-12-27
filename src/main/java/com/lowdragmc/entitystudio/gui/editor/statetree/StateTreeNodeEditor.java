@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetsTab;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -45,7 +46,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.lang.reflect.Field;
@@ -1209,13 +1209,8 @@ final class StateTreeNodeEditor {
     /** Browse to BP: the Assets tab opened at the graph's file, the file selected — as an asset row's folder button does. */
     private void browseTo(AssetRef graph) {
         Editor editor = host.getEditor();
-        if (editor == null
-                || editor.resourceView == null
-                || !(IResourcePath.parse(graph.ref()) instanceof FilePath path)
-                || !AssetFiles.isFile(path.file)) {
-            return;
+        if (IResourcePath.parse(graph.ref()) instanceof FilePath path && AssetsTab.shows(editor, path.file)) {
+            AssetsTab.reveal(editor, path.file);
         }
-        editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
-        editor.resourceView.getAssetBrowser().revealFile(path.file);
     }
 }

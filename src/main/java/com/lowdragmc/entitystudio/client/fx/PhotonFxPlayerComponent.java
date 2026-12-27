@@ -9,6 +9,8 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -99,6 +101,13 @@ public final class PhotonFxPlayerComponent extends ESComponent
     private transient boolean warnedNoLevel;
     /** The last answer of {@link #isDrawn}. */
     private transient boolean drawn = true;
+    /** What the last start played, and {@link FXHelper#generation} when that was last known to be current. */
+    @Nullable
+    private transient FX played;
+
+    private transient int seenFx;
+    /** Whether the last start found no FX to play: a save may bring it. */
+    private transient boolean missing;
 
     @Override
     public String type() {
@@ -176,6 +185,8 @@ public final class PhotonFxPlayerComponent extends ESComponent
     public void stop(boolean force) {
         playing = false;
         waitingForLevel = false;
+        missing = false;
+        played = null;
         PhotonFxInstance current = instance;
         instance = null;
         if (current != null) {
@@ -216,12 +227,12 @@ public final class PhotonFxPlayerComponent extends ESComponent
 
     /**
      * Keeps the playback the component means to have: a looped FX that ended is started again, an
-     * unlooped one that ended is let go. The following itself costs nothing here — the anchor is
-     * read by the executor on Photon's own frame callback.
+     * unlooped one that ended is let go, and one whose FX was saved since is started over. The following itself costs
+     * nothing here — the anchor is read by the executor on Photon's own frame callback.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
-        if (!playing) {
+        if (showSavedFx() || !playing) {
             return;
         }
         PhotonFxInstance current = instance;
@@ -236,9 +247,34 @@ public final class PhotonFxPlayerComponent extends ESComponent
         }
     }
 
+    /**
+     * Starts over what plays an FX that has been saved since, and starts what found none to play. In an editor's
+     * document one that had ended too: its author has just changed it and is looking for the difference.
+     *
+     * @return whether it did
+     */
+    private boolean showSavedFx() {
+        int now = FXHelper.generation();
+        if (seenFx == now || (played == null && !missing)) {
+            return false;
+        }
+        seenFx = now;
+        if (!missing) {
+            ESObject object = owner();
+            PrefabInstance tree = object == null ? null : object.tree();
+            boolean shown = playing || (playOnEnable && isActive() && tree != null && tree.level() == null);
+            if (!shown || !PhotonFxInstance.isSuperseded(played)) {
+                return false;
+            }
+        }
+        play();
+        return true;
+    }
+
     private void spawn() {
         PhotonFxInstance previous = instance;
         instance = null;
+        missing = false;
         if (previous != null) {
             previous.stop(true);
         }
@@ -271,9 +307,13 @@ public final class PhotonFxPlayerComponent extends ESComponent
                 FxSpawns.spawn(level, fx, new ObjectAnchor(object), attached, new PhotonFxSource.Component(this), tree);
         if (instance == null) {
             // an FX this client cannot make (a mistyped id, a pack it lacks) is not retried every frame: Photon would
-            // open the resource and log again each time. Set FX Asset starts over
+            // open the resource and log again each time. Set FX Asset starts over, and so does an FX being saved
             playing = false;
+            missing = true;
+            seenFx = FXHelper.generation();
         } else {
+            played = instance.fx();
+            seenFx = FXHelper.generation();
             instance.setDrawDistances(bounds);
             instance.setPerspective(perspective, hostEntity());
             instance.setShownWhile(this::isDrawn);

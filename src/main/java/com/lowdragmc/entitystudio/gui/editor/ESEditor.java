@@ -78,6 +78,9 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.photon.gui.editor.FXDocuments;
+import com.lowdragmc.photon.gui.editor.FXFileType;
+import com.lowdragmc.photon.gui.editor.FXProject;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -317,6 +320,38 @@ public class ESEditor extends Editor {
         }
         var window = getWindow();
         return window == null || window.getCurrentEditor() == this;
+    }
+
+    /** The editor last ticked on screen: which of several is behind a tab that is not one of ours. */
+    private static WeakReference<ESEditor> lastOnScreen = new WeakReference<>(null);
+
+    /** {@link #current}, or the editor it was before a tab of another kind came in front of it: see {@link #isInUse}. */
+    @Nullable
+    public static ESEditor inUse() {
+        ESEditor current = current();
+        if (current != null) {
+            return current;
+        }
+        ESEditor last = lastOnScreen.get();
+        return last != null && last.isInUse() ? last : null;
+    }
+
+    /**
+     * On screen, or right behind a tab of another kind in the window on screen: an effect opened from this editor. The
+     * author has not left it, so a scene shown in the world for it stays shown, and a screen the game opens puts the
+     * window away rather than closing it.
+     */
+    public boolean isInUse() {
+        if (isOnScreen()) {
+            return true;
+        }
+        var window = getWindow();
+        var mui = getModularUI();
+        return window != null
+                && mui != null
+                && !mui.isRemoved()
+                && lastOnScreen.get() == this
+                && !(window.getCurrentEditor() instanceof ESEditor);
     }
 
     /** On screen and not minimised: an editor of its own window minimised is neither drawn nor ticked, its UI kept. */
@@ -1054,6 +1089,9 @@ public class ESEditor extends Editor {
     @Override
     public void screenTick() {
         super.screenTick();
+        if (isOnScreen()) {
+            lastOnScreen = new WeakReference<>(this);
+        }
         bringRevealedIntoView();
         PrefabSession session = prefabSession();
         if (session != null && isOnScreen()) {
@@ -1166,12 +1204,17 @@ public class ESEditor extends Editor {
         menuContainer.addChild(toolsMenu.createMenuTab().setId("es_tools_menu"));
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         fileMenu.addProjectProvider(ESSceneProject.TYPE);
+        // Photon's: each opens its files in an FX editor, a tab beside this one
+        fileMenu.addProjectProvider(FXProject.TYPE);
+        fileMenu.addProjectProvider(FXFileType.INSTANCE);
         // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10), a prefab empty or as a
         // copy of a built-in to start from (the player, doc 71 §12): each entry is a branch in its place. The
         // separator before what creators add goes, nothing else being added
         fileMenu.registerNewMenuCreator((tab, menu) -> {
             menu.remove(ESPrefabProject.TYPE.name);
             menu.remove(ESSceneProject.TYPE.name);
+            menu.remove(FXProject.TYPE.name);
+            menu.remove(FXFileType.INSTANCE.name);
             menu.remove(TreeBuilder.Menu.CROSS_LINE);
             menu.branch(ESPrefabProject.TYPE.getIcon(), ESPrefabProject.TYPE.name, prefab -> prefab.leaf(
                             ESPrefabProject.TYPE.getIcon(),
@@ -1189,6 +1232,7 @@ public class ESEditor extends Editor {
                             ESSceneProject.TYPE.getIcon(),
                             "es.scene.new.from_world",
                             () -> loadProject(ESSceneProject.fromWorld(), null)));
+            menu.leaf(FXProject.TYPE.getIcon(), FXProject.TYPE.name, () -> FXDocuments.openNew(this));
         });
         // no Import menu: importing is resource management, from the Resources panel (a create menu, or a model file
         // dropped on a panel, opens the import dialog), which either keeps the file as a source (copied into sources/,

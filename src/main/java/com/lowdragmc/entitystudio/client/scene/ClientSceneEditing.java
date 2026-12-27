@@ -212,7 +212,7 @@ public final class ClientSceneEditing {
         closing = null;
         if (asked != null && SceneEditState.editing() && canRequest()) {
             SceneSession session = asked.get();
-            ClientSimulation.parkForTrip(session == null ? ESEditor.current() : session.editor);
+            ClientSimulation.parkForTrip(session == null ? ESEditor.inUse() : session.editor);
             PacketDistributor.sendToServer(SceneEditPayloads.Request.close());
         }
         SceneSession shown = onceShown.get();
@@ -261,7 +261,7 @@ public final class ClientSceneEditing {
             if (session == null || session.isClosed()) {
                 // closed on the way in: straight back out, or the player stays in a level no document has
                 if (arriving) {
-                    ClientSimulation.parkForTrip(session == null ? ESEditor.current() : session.editor);
+                    ClientSimulation.parkForTrip(session == null ? ESEditor.inUse() : session.editor);
                     PacketDistributor.sendToServer(SceneEditPayloads.Request.close());
                 }
                 return;
@@ -296,7 +296,7 @@ public final class ClientSceneEditing {
     private static void refused(@Nullable SceneSession session, SceneEditPayloads.State state) {
         Component why = Component.translatable(state.refusal(), state.refusalArg());
         ESEditor editor = session == null ? null : session.editor;
-        if (editor != null && editor.isOnScreen() && editor.getModularUI() != null) {
+        if (editor != null && editor.isInUse() && editor.getModularUI() != null) {
             Dialog.showNotification("es.scene.title", why.getString(), null).show(editor.getModularUI());
         } else if (Minecraft.getInstance().player != null) {
             Minecraft.getInstance().player.displayClientMessage(why, false);

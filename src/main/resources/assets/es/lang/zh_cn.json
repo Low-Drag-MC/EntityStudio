@@ -1414,6 +1414,7 @@
   "es.hud.gui_layer.minecraft.saving_indicator": "保存提示",
   "es.asset.kind.ui": "UI",
   "fx_player": "Photon 特效播放器",
+  "es.fx_asset.open": "在特效编辑器中打开",
   "es.fx_player.fx": "特效资产",
   "es.fx_player.fx.tips": "在此对象上播放的 Photon 特效。",
   "es.fx_player.play_on_enable": "启用时播放",

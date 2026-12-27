@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetsTab;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
@@ -12,8 +13,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.editor.ui.View;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -28,10 +27,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
-import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
-import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -148,24 +145,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         // repeated once per reference row, so a test picks one with query("#es_asset_pick").nth(i)
         preview.setId("es_asset_pick");
 
-        // Unreal's "Browse to Asset", with the Assets tab's own icon. Only for a file the tab can reach — not an
-        // id registered in Java, nor a resource inside a mod's jar
-        locate = new Button();
-        locate.noText().buttonStyle(style -> {
-            style.baseTexture(Icons.FOLDER);
-            style.hoverTexture(Icons.FOLDER.copy().setColor(ColorPattern.LIGHT_GRAY.color));
-            style.pressedTexture(Icons.FOLDER.copy().setColor(ColorPattern.LIGHT_GRAY.color));
-        });
-        locate.layout(layout -> {
-            layout.setPipelineState(StyleOrigin.DEFAULT);
-            layout.width(14);
-            layout.height(14);
-            layout.setPipelineState(StyleOrigin.INLINE);
-        });
-        locate.style(style -> style.tooltips(Component.translatable("es.asset_ref.show_in_assets")));
-        locate.setOnClick(e -> showInAssets());
-        locate.setId("es_asset_locate");
-        locate.setDisplay(false);
+        // only for a file the tab can reach — not an id registered in Java
+        locate = AssetsTab.locateButton(this::showInAssets);
         inlineContainer.addChildren(preview, locate);
 
         // besides raw asset values: graph panels drag a DraggingGraph, Source Model drawer
@@ -214,45 +195,22 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     /** The Assets tab opened at the referenced file, with the file selected. */
     private void showInAssets() {
         File file = reachableFile();
-        Editor editor = owningEditor();
-        if (file == null || editor == null) {
-            return;
+        Editor editor = AssetsTab.editorOf(this);
+        if (file != null && editor != null) {
+            AssetsTab.reveal(editor, file);
         }
-        editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
-        editor.resourceView.getAssetBrowser().revealFile(file);
     }
 
     /** The file the value names, when it exists and the Assets tab of this row's editor can show it. */
     @Nullable
     private File reachableFile() {
         String ref = getValue();
-        Editor editor = owningEditor();
-        if (ref == null || ref.isEmpty() || editor == null || editor.resourceView == null) {
-            return null;
-        }
-        if (!(IResourcePath.parse(ref) instanceof FilePath path) || !AssetFiles.isFile(path.file)) {
-            return null;
-        }
-        // normalized only to ask whether it is inside: the browser compares by path, and the file as the reference
-        // resolves is spelled from the game directory, as its root is
-        Path root = editor.resourceView
-                .getAssetBrowser()
-                .getRoot()
-                .toPath()
-                .toAbsolutePath()
-                .normalize();
-        return path.file.toPath().toAbsolutePath().normalize().startsWith(root) ? path.file : null;
-    }
-
-    /** Found through the view the row is in, which a floated view still knows; null in a plain dialog. */
-    @Nullable
-    private Editor owningEditor() {
-        for (UIElement element = getParent(); element != null; element = element.getParent()) {
-            if (element instanceof View view) {
-                return view.getEditor();
-            }
-        }
-        return null;
+        return ref != null
+                        && !ref.isEmpty()
+                        && IResourcePath.parse(ref) instanceof FilePath path
+                        && AssetsTab.shows(AssetsTab.editorOf(this), path.file)
+                ? path.file
+                : null;
     }
 
     /**

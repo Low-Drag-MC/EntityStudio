@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.PhotonParticleManager;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,9 @@ public final class PreviewFxScrub {
     private float simTime;
 
     private int simVersion = -1;
+    /** {@link FXHelper#generation} at the replay: one of its effects saved since still shows as it was. */
+    private int simFx;
+
     private boolean paused;
 
     public PreviewFxScrub(Scene scene) {
@@ -89,9 +93,14 @@ public final class PreviewFxScrub {
      * replay could follow, and the notify at 0 would otherwise take over the effect replayed for the end.
      */
     public void playingFrom(float playhead, int documentVersion) {
-        if (PreviewFxTimeline.stale(simTime, simVersion, playhead, documentVersion)) {
+        if (stale(playhead, documentVersion)) {
             handoff.clear();
         }
+    }
+
+    private boolean stale(float playhead, int documentVersion) {
+        return simFx != FXHelper.generation()
+                || PreviewFxTimeline.stale(simTime, simVersion, playhead, documentVersion);
     }
 
     /** The tree the replayed effects were registered with is being destroyed, and they go with it. */
@@ -133,11 +142,12 @@ public final class PreviewFxScrub {
             fx.particles().pause();
             paused = true;
         }
-        if (!PreviewFxTimeline.stale(simTime, simVersion, playhead, documentVersion)) {
+        if (!stale(playhead, documentVersion)) {
             return;
         }
         simTime = playhead;
         simVersion = documentVersion;
+        simFx = FXHelper.generation();
         // Always a replay, never "tick the difference forward": dragging forward past a notify has
         // to start it, and the difference alone would not. The replay begins at the earliest effect
         // still alive rather than at zero, so one effect costs the ticks since its own notify.

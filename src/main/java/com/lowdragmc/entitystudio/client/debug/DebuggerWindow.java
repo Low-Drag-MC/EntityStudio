@@ -160,7 +160,7 @@ public final class DebuggerWindow extends ModularUIWindow {
 
     @Nullable
     private static ModularUI editorUI() {
-        ESEditor editor = ESEditor.current();
+        ESEditor editor = ESEditor.inUse();
         return editor == null ? null : editor.getModularUI();
     }
 

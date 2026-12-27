@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
@@ -44,7 +45,7 @@ public final class FxPickers {
         // asked when the search runs: a row built before the packs were walked would offer nothing for the rest of
         // its life. FXHelper.listAllFX caches the answer and drops it on reload, so asking per keystroke costs one
         // volatile read
-        addSearch(father, nameKey, current, chosen, FxPickers::allFx);
+        add(father, nameKey, new FxAssetRow(nameKey, current, chosen, search(FxPickers::allFx)));
     }
 
     /**
@@ -54,12 +55,8 @@ public final class FxPickers {
     public static void registerPinEditor() {
         TypeHandleHelpers.setCustomConfigurable(
                 EsScriptTypeHandles.FX_ASSET,
-                (value, type) -> IConfigurable.create(group -> addSearch(
-                        group,
-                        "",
-                        () -> value.getValue() instanceof String id ? id : "",
-                        value::setValue,
-                        FxPickers::allFx)));
+                (value, type) -> IConfigurable.create(group -> addPhotonFxPicker(
+                        group, "", () -> value.getValue() instanceof String id ? id : "", value::setValue)));
     }
 
     /**
@@ -134,30 +131,41 @@ public final class FxPickers {
             Supplier<String> current,
             Consumer<String> chosen,
             Supplier<List<String>> candidates) {
-        var picker = new SearchComponentConfigurator<>(
+        return add(
+                father,
                 nameKey,
-                current,
-                value -> chosen.accept(value == null ? "" : value),
-                "",
-                true,
-                (word, handler) -> {
-                    String search = word.toLowerCase(Locale.ROOT);
-                    for (String candidate : candidates.get()) {
-                        if (Thread.currentThread().isInterrupted()) {
-                            return; // the search runs off-thread and is cancelled when the query moves on
-                        }
-                        if (candidate.toLowerCase(Locale.ROOT).contains(search)) {
-                            handler.accept(candidate);
-                        }
-                    }
-                },
-                value -> value,
-                UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
+                new SearchComponentConfigurator<>(
+                        nameKey,
+                        current,
+                        value -> chosen.accept(value == null ? "" : value),
+                        "",
+                        true,
+                        search(candidates),
+                        value -> value,
+                        UIElementProvider.text(
+                                value -> Component.literal(value == null || value.isEmpty() ? "---" : value))));
+    }
+
+    private static Configurator add(ConfiguratorGroup father, String nameKey, Configurator picker) {
         if (!nameKey.isEmpty()) {
             picker.setTips(Component.translatable(nameKey + ".tips"));
         }
         father.addConfigurator(picker);
         return picker;
+    }
+
+    private static BiConsumer<String, Consumer<String>> search(Supplier<List<String>> candidates) {
+        return (word, handler) -> {
+            String search = word.toLowerCase(Locale.ROOT);
+            for (String candidate : candidates.get()) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return; // the search runs off-thread and is cancelled when the query moves on
+                }
+                if (candidate.toLowerCase(Locale.ROOT).contains(search)) {
+                    handler.accept(candidate);
+                }
+            }
+        };
     }
 
     /**

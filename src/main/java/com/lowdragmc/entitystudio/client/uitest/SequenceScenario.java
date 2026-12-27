@@ -44,6 +44,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
@@ -60,6 +61,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -627,6 +629,7 @@ public class SequenceScenario implements UIScenario {
     private static final String LOOKED_AT = "es.sequence_looked_at";
 
     private static final String LAMP = "lamp";
+    private static final String REPLACED = "es.sequence_replaced_effect";
 
     /** The stretch's effect is put this far above the lamp, which tells it from the burst's. */
     private static final float STRETCH_ABOVE = 3f;
@@ -712,6 +715,15 @@ public class SequenceScenario implements UIScenario {
         EsUiTest.esCommand(s, "sequence seek 2.5");
         held(s, 2.5f);
         s.timeoutMs(10_000).waitUntil("and back in, there again", SequenceScenario::stretchShown);
+        s.step("the effect saved again, as its editor does", ctx -> {
+            ctx.put(REPLACED, stretch(ctx));
+            FXHelper.invalidate(List.of(ResourceLocation.parse(SequenceDemo.HIT_EFFECT)));
+        });
+        s.timeoutMs(10_000).waitUntil("⭐ held where it is, the stretch shows it as saved, as old as it was", ctx -> {
+            PhotonFxInstance now = stretch(ctx);
+            float age = stretchAge(ctx);
+            return now != null && now != ctx.get(REPLACED) && age >= 9f && age <= 11f;
+        });
         EsUiTest.esCommand(s, "sequence stop");
         s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
     }

@@ -336,7 +336,7 @@ public final class ClientSimulation {
             if (editor == null) {
                 tellLeftOutInChat(leftOut);
                 leftOut = List.of();
-            } else if (editor.isOnScreen() && editor.getModularUI() != null) {
+            } else if (editor.isInUse() && editor.getModularUI() != null) {
                 StringBuilder all = new StringBuilder();
                 for (PreMounts.Issue issue : leftOut) {
                     if (!all.isEmpty()) {
@@ -456,9 +456,31 @@ public final class ClientSimulation {
         }
     }
 
+    /**
+     * The editor window that is the game's screen with none of ours in use there, as an effect's own window docked back
+     * into the game.
+     */
+    @Nullable
+    public static EditorWindow otherEditorShown() {
+        return Minecraft.getInstance().screen instanceof ModularUIScreen screen
+                        && screen.modularUI.ui.rootElement instanceof EditorWindow window
+                        && window.getEditors().keySet().stream().noneMatch(ESEditor.class::isInstance)
+                ? window
+                : null;
+    }
+
+    /** Before the game's screen is replaced: that would close another editor there with what it has unsaved. */
+    private static void putOtherAway() {
+        EditorWindow other = otherEditorShown();
+        if (other != null) {
+            other.minimizeWindow();
+        }
+    }
+
     private static void putAway(@Nullable ESEditor editor) {
         EditorWindow window = editor == null ? null : editor.getWindow();
-        if (window == null || window.isInOsWindow() || !window.canMinimize() || !editor.isOnScreen()) {
+        if (window == null || window.isInOsWindow() || !window.canMinimize() || !editor.isInUse()) {
+            putOtherAway();
             return;
         }
         parked = new WeakReference<>(editor);
@@ -482,7 +504,8 @@ public final class ClientSimulation {
         ModularUI was = parkedIn;
         parked = new WeakReference<>(null);
         parkedIn = null;
-        if (editor != null && was != null && editor.getModularUI() == was && !editor.isOnScreen()) {
+        if (editor != null && was != null && editor.getModularUI() == was && !editor.isInUse()) {
+            putOtherAway();
             EditorWindow.show(ESEditor.WINDOW_ID, ESEditor::new);
             return editor;
         }
@@ -500,7 +523,7 @@ public final class ClientSimulation {
             return;
         }
         // the editor's own screen only: one in a window of its own has none
-        ESEditor editor = ESEditor.current();
+        ESEditor editor = ESEditor.inUse();
         if (editor == null
                 || editor.getModularUI() == null
                 || editor.getModularUI().getScreen() != current
@@ -515,7 +538,7 @@ public final class ClientSimulation {
 
     private static void refused(@Nullable ESEditor editor, SimulationPayloads.State state) {
         Component why = Component.translatable(state.refusal(), state.refusalArg());
-        if (editor != null && editor.isOnScreen() && editor.getModularUI() != null) {
+        if (editor != null && editor.isInUse() && editor.getModularUI() != null) {
             Dialog.showNotification("es.simulation.title", why.getString(), null)
                     .show(editor.getModularUI());
         } else if (Minecraft.getInstance().player != null) {
@@ -605,7 +628,7 @@ public final class ClientSimulation {
     @SubscribeEvent
     public static void onLeavingWorld(LeavingWorldEvent event) {
         if (inSandbox()) {
-            putAway(ESEditor.current());
+            putAway(ESEditor.inUse());
         }
         FreeCamera.exit();
         restorePerspective();

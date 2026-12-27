@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.PhotonParticleManager;
+import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.fx.timeline.AnimatedPropertyType;
 import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -106,6 +109,26 @@ public final class PhotonFxInstance implements FxHandle {
             return executor.isRunning();
         }
         return aliveProbe != null && aliveProbe.getAsBoolean();
+    }
+
+    /**
+     * Whether its FX has been saved or reloaded since it started, so that it still shows the old one. On the render
+     * thread, and only worth asking once {@link FXHelper#generation} has moved: the FX is loaded again to answer.
+     */
+    public boolean isSuperseded() {
+        return executor != null && isSuperseded(executor.getFx());
+    }
+
+    static boolean isSuperseded(FX fx) {
+        ResourceLocation id = fx.getFxLocation();
+        FX now = id == null ? null : FXHelper.getFX(id);
+        return now != null && now != fx;
+    }
+
+    /** The FX as it was when this started; null on a test double. */
+    @Nullable
+    FX fx() {
+        return executor == null ? null : executor.getFx();
     }
 
     /** Holds it to an FX player's draw distances ({@link PhotonFxExecutor#setDrawDistances}). Nothing on a test double. */

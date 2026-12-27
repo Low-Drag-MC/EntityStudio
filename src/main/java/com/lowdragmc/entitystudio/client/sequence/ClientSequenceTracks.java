@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import java.util.Collections;
 import java.util.HashMap;
@@ -172,6 +173,9 @@ final class ClientSequenceTracks {
         /** Set by a seek: the effects alive now belong to another moment and are dropped. */
         private boolean landed;
 
+        /** {@link FXHelper#generation} when the effects alive were last known to show their FX as it is now. */
+        private int seenFx = FXHelper.generation();
+
         @Override
         public void sought(float time) {
             begun.sought(time);
@@ -200,6 +204,9 @@ final class ClientSequenceTracks {
             boolean put = landed;
             landed = false;
             if (!played && begun.arrivedAt(time)) {
+                put = true;
+            }
+            if (savedSince()) {
                 put = true;
             }
             if (put) {
@@ -256,6 +263,22 @@ final class ClientSequenceTracks {
             }
             open.forEach((section, handle) -> drive(section, handle, section.progressAt(time)));
             bursts.keySet().removeIf(handle -> !handle.isAlive());
+        }
+
+        /** Whether an effect alive shows an FX saved since: the moment is put again with it as it is now. */
+        private boolean savedSince() {
+            int now = FXHelper.generation();
+            if (now == seenFx) {
+                return false;
+            }
+            seenFx = now;
+            failed.clear();
+            return open.values().stream().anyMatch(Effects::isSuperseded)
+                    || bursts.keySet().stream().anyMatch(Effects::isSuperseded);
+        }
+
+        private static boolean isSuperseded(FxHandle handle) {
+            return handle instanceof PhotonFxInstance effect && effect.isSuperseded();
         }
 
         /** Removes everything at once: it belongs to a moment the sequence is no longer at. */

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
+import com.lowdragmc.photon.gui.editor.FXDocuments;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -182,6 +183,7 @@ public class ClientCommands {
             // The id before it is shown: `elementsById` is filled when hosting registers the
             // tree, so an id set afterwards leaves "#es_editor" unfindable to the uitests.
             editorWindow.setId("es_editor");
+            FXDocuments.makeRoomWhenDocked(editorWindow);
             // A window of its own where one can be opened, a game-window screen otherwise.
             editorWindow.show();
             return 1;
