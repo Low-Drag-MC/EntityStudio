@@ -1031,6 +1031,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * movement mode is decided again on the first tick after a load, while a blueprint that gameplay chose has to come
      * back.
      *
+     * <p>What was saved is there from the component's second tick after a load on: its tree is built in the entity's first
+     * tick and runs once as the prefab has it. What is decided from a saved value waits for that tick.
+     *
      * <p>Call {@code super} first: field order is the wire format and parents come first, so a subclass appending never
      * renumbers the base. Per class, not per instance: called once per class and cached, so it must not read instance
      * state.
