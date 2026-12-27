@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import java.util.List;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -224,6 +225,15 @@ public interface EffectComponent {
 
         /** Takes back the vanilla potion effect {@link #addVanillaMobEffect} gave for {@code source}, if it is still that one. */
         default void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {}
+
+        /**
+         * Whose numbers these are, for a rule that does something to it no attribute and no tag says (sets it alight,
+         * turns it round). Null outside a level.
+         */
+        @Nullable
+        default Entity body() {
+            return null;
+        }
 
         /** A random number in {@code [0,1)} — so a chance-to-apply is testable. */
         float random();

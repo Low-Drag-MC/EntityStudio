@@ -190,6 +190,11 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
+    public Entity body() {
+        return body;
+    }
+
+    @Override
     public Level level() {
         return body.level();
     }

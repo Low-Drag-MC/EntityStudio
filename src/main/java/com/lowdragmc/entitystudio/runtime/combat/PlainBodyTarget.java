@@ -239,7 +239,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         effects.tick(seconds);
     }
 
-    LivingEntity body() {
+    @Override
+    public LivingEntity body() {
         return body;
     }
 

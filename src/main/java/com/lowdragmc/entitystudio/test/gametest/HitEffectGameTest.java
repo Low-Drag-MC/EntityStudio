@@ -70,6 +70,8 @@ public class HitEffectGameTest {
      * stays to be looked at (a second hurt in the same tick would be lost to Minecraft's invulnerability frames).
      */
     private static final String SECOND_READER = "estest:hit_second_reader";
+    /** A rule of its own that does something to the entity itself, which no attribute and no tag says. */
+    private static final String FROSTBITE = "estest:hit_frostbite";
 
     /** The tag the shipped formula reads its damage under. */
     private static final GameplayTag DAMAGE = DamageExecution.DAMAGE_CALLER;
@@ -133,6 +135,25 @@ public class HitEffectGameTest {
                 .build();
     }
 
+    /** Freezes whoever it lands on as powder snow does: on {@code EffectTarget.body()}. */
+    private record Frostbite(int ticks) implements EffectComponent {
+        @Override
+        public String kind() {
+            return "estest_frostbite";
+        }
+
+        @Override
+        public void onApplied(EffectTarget target, EffectSpec spec) {
+            if (target.hasAuthority() && target.body() != null) {
+                target.body().setTicksFrozen(ticks);
+            }
+        }
+    }
+
+    private static EffectDef frostbite() {
+        return EffectDef.builder(FROSTBITE).component(new Frostbite(200)).build();
+    }
+
     private record Fixture(Entity pig, AbilitySystemComponent system, PrefabInstance tree) {}
 
     private static Fixture attacker(GameTestHelper helper) {
@@ -146,6 +167,7 @@ public class HitEffectGameTest {
             case SHOVE_ONLY -> shoveOnly();
             case CALLED_SHOVE -> calledShove();
             case HEAVY_ONLY -> heavyOnly();
+            case FROSTBITE -> frostbite();
             case SECOND_READER ->
                 EffectDef.instant(
                         SECOND_READER,
@@ -274,6 +296,24 @@ public class HitEffectGameTest {
                 7f,
                 before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
+        helper.succeed();
+    }
+
+    /**
+     * A rule written outside EntityStudio reaches the entity its effect landed on, whichever of the three kinds of body
+     * that is: one with an ability system, a mob with none, and a boat, which is not even living.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectsRuleReachesTheBodyItIsOn(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Entity own = victim(helper).pig;
+        Entity plain = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(1, 2, 3));
+        Entity boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 1));
+        for (Entity body : List.of(own, plain, boat)) {
+            land(hit(attacker, body, doing(FROSTBITE)));
+            assertEq(helper, body.getType() + " is frozen", 200, body.getTicksFrozen());
+        }
         helper.succeed();
     }
 

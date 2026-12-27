@@ -8123,6 +8123,12 @@ public class AbilitySystemComponent extends ESComponent
 
     @Override
     @Nullable
+    public Entity body() {
+        return hostEntity();
+    }
+
+    @Override
+    @Nullable
     public Level level() {
         return super.level();
     }
