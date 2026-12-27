@@ -141,13 +141,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
         float rangeMax = 1f;
         boolean rangeFitted;
-        /**
-         * The extent the collapsed lane last actually drew against — recorded rather than derived,
-         * so a test can assert what happened rather than what should have.
-         */
-        float drawnLaneMin;
-
-        float drawnLaneMax;
 
         // drag
         int dragCurve = -1;
@@ -221,14 +214,32 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             if (rangeFitted) {
                 return;
             }
-            Vector2f extent = keyExtent(curves);
-            if (extent == null) {
+            Vector2f fitted = paddedExtent(curves);
+            if (fitted == null) {
                 return;
             }
             rangeFitted = true;
+            rangeMin = Math.min(rangeMin, fitted.x);
+            rangeMax = Math.max(rangeMax, fitted.y);
+        }
+
+        /** The range the collapsed lane draws in: it previews every curve, so never that of one shown alone. */
+        Vector2f laneRange(List<CurveRef> curves) {
+            Vector2f fitted = soloCurve < 0 ? null : paddedExtent(curves);
+            return fitted == null
+                    ? new Vector2f(rangeMin, rangeMax)
+                    : new Vector2f(Math.min(-1f, fitted.x), Math.max(1f, fitted.y));
+        }
+
+        /** {@link #keyExtent} with room above and below. */
+        @Nullable
+        private static Vector2f paddedExtent(List<CurveRef> curves) {
+            Vector2f extent = keyExtent(curves);
+            if (extent == null) {
+                return null;
+            }
             float pad = Math.max(0.5f, (extent.y - extent.x) * 0.1f);
-            rangeMin = Math.min(rangeMin, extent.x - pad);
-            rangeMax = Math.max(rangeMax, extent.y + pad);
+            return new Vector2f(extent.x - pad, extent.y + pad);
         }
 
         /** The lowest and highest key value of the curves, as (min, max), or null when they have no keys. */
@@ -320,10 +331,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         // ClipRecorder.pose), and a range fitted to those turned a flat line into a mountain range
         // while the graph one click away showed it flat
         st.fitRangeOnce(curves);
-        st.drawnLaneMin = st.rangeMin;
-        st.drawnLaneMax = st.rangeMax;
+        Vector2f range = st.laneRange(curves);
         for (CurveRef curve : curves) {
-            drawPolyline(ctx, graphics, curve, x, y + 1, width, height - 2, st.drawnLaneMin, st.drawnLaneMax, 0x66);
+            drawPolyline(ctx, graphics, curve, x, y + 1, width, height - 2, range.x, range.y, 0x66);
         }
         for (CurveRef curve : curves) {
             for (ClipDocument.Key key : curve.channel().keys()) {

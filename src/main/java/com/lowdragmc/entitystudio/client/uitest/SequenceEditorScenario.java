@@ -443,9 +443,12 @@ public class SequenceEditorScenario implements UIScenario {
                 ctx.put(VIEW_WAS, viewStart(ctx));
             });
             g.keyDown(GLFW.GLFW_KEY_LEFT_ALT);
-            g.step("Alt and the wheel over the key", ctx -> {
+            // away from the key: the value under the cursor is the one that stays where it is
+            g.step("Alt and the wheel over the box, at the end the key is further from", ctx -> {
                 ElementBounds key = lungeKey(ctx);
-                ctx.input().scroll(key.centerX(), key.centerY(), -1);
+                ElementBounds box = curveBox(ctx);
+                boolean keyIsLow = key.centerY() - box.y() > box.bottom() - key.centerY();
+                ctx.input().scroll(key.centerX(), keyIsLow ? box.y() + 4 : box.bottom() - 8, -1);
             });
             g.keyUp(GLFW.GLFW_KEY_LEFT_ALT);
             g.timeoutMs(5_000)

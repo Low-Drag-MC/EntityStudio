@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveRowEditor.CurveR
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveRowEditor.CurveRowUIState;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 /** The value range a curve row's graph shows: zoomed about the cursor, fitted to the curve shown alone. */
@@ -79,6 +80,21 @@ class CurveRowRangeTest {
 
         state.solo(-1, curves);
         assertRange(-3.52f, 2.72f, state);
+    }
+
+    @Test
+    void theCollapsedLaneKeepsEveryCurveInRangeWhileOneIsShownAlone() {
+        CurveRowUIState state = opened();
+        Vector2f all = state.laneRange(curves);
+        assertEquals(-3.52f, all.x, EPS);
+        assertEquals(2.72f, all.y, EPS);
+
+        state.solo(0, curves);
+        assertEquals(all, state.laneRange(curves));
+
+        state.solo(-1, curves);
+        state.zoomRange(0f, 0.5f);
+        assertEquals(new Vector2f(state.rangeMin, state.rangeMax), state.laneRange(curves));
     }
 
     @Test
