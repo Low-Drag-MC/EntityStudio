@@ -3052,6 +3052,7 @@ public abstract class MovementComponent extends ESComponent
         BasedRiders.untrack(this);
         basedToldKind = BaseRef.NO_KIND;
         forgetUntoldBasedMovement();
+        forgetWhatWasComing();
         Entity entity = hostEntity();
         if (entity != null && IESEntity.of(entity).esBodyFrame() == this) {
             IESEntity.of(entity).esSetBodyFrame(null);
@@ -3061,6 +3062,16 @@ public abstract class MovementComponent extends ESComponent
             // the entity's own again, as it was before the body was made
             target = new EntityMovementTarget(physical.entity());
         }
+    }
+
+    /** Drops what was to push the body on a frame still to come, as Unreal's {@code UMovementComponent::Deactivate} does. */
+    private void forgetWhatWasComing() {
+        haveWrittenVelocity = false;
+        ownEffects.clear();
+        pendingInstantEffects.clear();
+        scheduled.clear();
+        receivedScheduled.clear();
+        silentShoveFrame = NO_FRAME_YET;
     }
 
     @Override

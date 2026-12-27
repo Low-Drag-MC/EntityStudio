@@ -705,4 +705,32 @@ public final class ExternalPushGameTest {
         assertTrue(helper, "the column carried it up (" + lifted + ")", lifted > 0.5);
         helper.succeed();
     }
+
+    /**
+     * What a body does while its mover is switched off is no push on the mover switched on again: a player falling by
+     * Minecraft's own rules, whose mover comes on for a move in the air.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodysMotionWhileItsMoverIsOffIsNoShove(GameTestHelper helper) {
+        Pig[] pigs = twoDrivenPigs(helper);
+        CharacterMovementComponent mover =
+                ESEntityRuntime.mover(pigs[0]) instanceof CharacterMovementComponent own ? own : null;
+        assertTrue(helper, "it has a mover", mover != null);
+        double startZ = pigs[0].getZ();
+
+        mover.setEnabled(false);
+        pigs[0].setDeltaMovement(0.0, 0.0, 0.6);
+        mover.setEnabled(true);
+        tickBoth(pigs, 10);
+
+        double moved = Math.abs(pigs[0].getZ() - startZ);
+        assertTrue(helper, "it stands where its mover took it over (" + moved + ")", moved < 0.1);
+
+        pigs[0].push(0.0, 0.0, 0.5);
+        tickBoth(pigs, 10);
+        double shoved = pigs[0].getZ() - startZ;
+        assertTrue(helper, "and a shove reaches it as before (" + shoved + ")", shoved > 0.5);
+        helper.succeed();
+    }
 }

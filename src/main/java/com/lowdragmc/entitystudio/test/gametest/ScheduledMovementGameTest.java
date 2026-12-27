@@ -90,6 +90,41 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
+     * What was still to come goes with the mover as it is switched off, asked for a later frame or for the next: its
+     * frames are not run, and on again they are others.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatWasToComeGoesWithTheMoverSwitchedOff(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        mover.setBackend(new ReplayBackend(64)); // which numbers the frames it runs, however fast they come
+        mover.setEventSchedulingMinDelay(0.15f); // three frames
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        double startZ = entity.getZ();
+        assertTrue(helper, "scheduled", mover.scheduleInstantEffect(shove()));
+        mover.receiveScheduled(100L, 6, shove());
+        assertTrue(helper, "and queued", mover.queueInstantEffect(shove()));
+
+        mover.setEnabled(false);
+        mover.setEnabled(true);
+        for (int i = 0; i < 12; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+
+        double moved = Math.abs(entity.getZ() - startZ);
+        assertTrue(helper, "nobody shoved it (" + moved + ")", moved < 0.05);
+        assertTrue(helper, "and one scheduled now comes", mover.scheduleInstantEffect(shove()));
+        for (int i = 0; i < 6; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        assertTrue(helper, "the shove happened", entity.getZ() - startZ > 0.1);
+        helper.succeed();
+    }
+
+    /**
      * One that arrives for a frame already run is put on that frame by a replay, and ends where one that arrived in
      * time would have. What an owner does when a server's scheduled effect reaches it late: no correction, and no
      * effect applied a few frames late either.
