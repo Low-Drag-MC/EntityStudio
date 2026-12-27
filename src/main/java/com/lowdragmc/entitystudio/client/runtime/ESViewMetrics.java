@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.animation.ESScreenProjection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -56,10 +57,13 @@ public final class ESViewMetrics {
      * <p>Stage order is not something to depend on: it differs between versions, and a shader mod may
      * skip stages entirely. Taking whichever comes first means the value is from this frame when the
      * level renders before the entities and from the previous frame otherwise — and both are fine.
+     *
+     * <p>Not one of a shader pack's shadow pass, which draws the terrain's layers, and so their stages, as the sun sees
+     * them and before anything else.
      */
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (capturedFrame == ESFrameDriver.frame()) {
+        if (capturedFrame == ESFrameDriver.frame() || IrisCompat.isShadowPass()) {
             return;
         }
         capturedFrame = ESFrameDriver.frame();

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
@@ -310,6 +311,7 @@ public final class ClientSceneEditing {
         boolean lines = event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES;
         boolean ghost = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
         if (!(lines || ghost)
+                || IrisCompat.isShadowPass()
                 || event.getCamera() != minecraft.gameRenderer.getMainCamera()
                 || minecraft.level == null
                 || level == null
