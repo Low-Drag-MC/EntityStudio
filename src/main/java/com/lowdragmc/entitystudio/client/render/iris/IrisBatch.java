@@ -493,7 +493,7 @@ public final class IrisBatch {
     private static int[] rigidRanges(MeshRenderData data) {
         return RIGID_RANGES.computeIfAbsent(data, mesh -> {
             List<int[]> ranges = new ArrayList<>();
-            for (int s = 0; s < mesh.streams().sectionCount(); s++) {
+            for (int s = 0; s < mesh.streams().submeshCount(); s++) {
                 MeshSection section = mesh.streams().section(s);
                 if (!section.skinned()) {
                     ranges.add(new int[] {section.baseVertex(), section.vertexCount()});

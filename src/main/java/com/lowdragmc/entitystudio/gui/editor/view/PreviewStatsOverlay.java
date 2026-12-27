@@ -135,7 +135,8 @@ public final class PreviewStatsOverlay extends UIElement {
             IntSupplier bones,
             Supplier<@Nullable PreviewPhotonFx> effects) {
         return new PreviewStats.Source() {
-            private final PreviewStats.Kept kept = new PreviewStats.Kept();
+            private final PreviewStats.Kept kept =
+                    new PreviewStats.Kept(adapter == null ? null : adapter.drawnLevels());
 
             @Override
             public float animationMillis() {

@@ -48,10 +48,11 @@ final class SkinnedGeometry {
         FloatArrayList weights = new FloatArrayList();
         IntArrayList triangles = new IntArrayList();
         List<int[]> meshRanges = new ArrayList<>();
-        for (Mesh mesh : meshes) {
-            if (!mesh.isSkinned()) {
+        for (Mesh whole : meshes) {
+            if (!whole.isSkinned()) {
                 continue;
             }
+            Mesh mesh = whole.finest();
             int[] toSkeleton = new int[mesh.skinJointCount()];
             for (int j = 0; j < toSkeleton.length; j++) {
                 toSkeleton[j] = skeleton.indexOf(mesh.skinJointName(j));

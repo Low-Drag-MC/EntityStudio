@@ -17,8 +17,16 @@ public final class Mesh {
     private final String[] skinJoints; // empty = static mesh
     private final Matrix4f[] inverseBind; // aligned with skinJoints
     private final SubMesh[] submeshes;
+    private final MeshLod[] lods; // coarser and coarser
 
+    private static final MeshLod[] NO_LODS = new MeshLod[0];
+
+    /** Without coarser levels. */
     public Mesh(String name, String[] skinJoints, Matrix4f[] inverseBind, SubMesh[] submeshes) {
+        this(name, skinJoints, inverseBind, submeshes, NO_LODS);
+    }
+
+    public Mesh(String name, String[] skinJoints, Matrix4f[] inverseBind, SubMesh[] submeshes, MeshLod[] lods) {
         if (skinJoints.length != inverseBind.length) {
             throw new IllegalArgumentException(
                     "skinJoints " + skinJoints.length + " != inverseBind " + inverseBind.length);
@@ -29,10 +37,25 @@ public final class Mesh {
                 throw new IllegalArgumentException("skinned submesh in a mesh without a joint table");
             }
         }
+        for (MeshLod lod : lods) {
+            if (lod.indices().length != submeshes.length) {
+                throw new IllegalArgumentException(
+                        "a level of " + lod.indices().length + " submeshes in a mesh of " + submeshes.length);
+            }
+            for (int s = 0; s < submeshes.length; s++) {
+                submeshes[s].checkIndices(lod.indices()[s]);
+            }
+        }
         this.name = name;
         this.skinJoints = skinJoints.clone();
         this.inverseBind = inverseBind.clone();
         this.submeshes = submeshes.clone();
+        this.lods = lods.length == 0 ? NO_LODS : lods.clone();
+    }
+
+    /** The same mesh with these coarser levels in place of its own. */
+    public Mesh withLods(MeshLod... lods) {
+        return new Mesh(name, skinJoints, inverseBind, submeshes, lods);
     }
 
     public String name() {
@@ -69,6 +92,49 @@ public final class Mesh {
 
     public SubMesh submesh(int index) {
         return submeshes[index];
+    }
+
+    /** How many coarser levels there are: level 0 is the mesh itself, level {@code lodCount()} the coarsest. */
+    public int lodCount() {
+        return lods.length;
+    }
+
+    /** The coarser level {@code level}, from 1. */
+    public MeshLod lod(int level) {
+        return lods[level - 1];
+    }
+
+    /** The triangles of submesh {@code submesh} at {@code level}, 0 for the mesh itself. */
+    public int[] indices(int level, int submesh) {
+        return level == 0 ? submeshes[submesh].indices() : lods[level - 1].indices()[submesh];
+    }
+
+    /** The mesh {@code level} makes on its own, over only the vertices it uses; this one when it has no levels. */
+    public Mesh atLevel(int level) {
+        if (lods.length == 0) {
+            return this;
+        }
+        SubMesh[] of = new SubMesh[submeshes.length];
+        for (int s = 0; s < of.length; s++) {
+            of[s] = submeshes[s].withIndices(indices(level, s)).withoutUnusedVertices();
+        }
+        return new Mesh(name, skinJoints, inverseBind, of);
+    }
+
+    /**
+     * The mesh without its coarser levels, nor the vertices only those use (an author's own level has some): what its
+     * surface is made of, for whatever takes the vertices as that surface.
+     */
+    public Mesh finest() {
+        return atLevel(0);
+    }
+
+    public int triangleCount(int level) {
+        int count = 0;
+        for (int s = 0; s < submeshes.length; s++) {
+            count += indices(level, s).length / 3;
+        }
+        return count;
     }
 
     public boolean isSkinned() {

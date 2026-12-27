@@ -95,7 +95,7 @@ public final class DeformScheduler {
             return null;
         }
         long version = cloth == null ? palette.version() : clothVersion(palette.version(), cloth.version());
-        if (slot.isCurrent(version)) {
+        if (slot.isCurrent(mesh, version)) {
             // Nothing has moved, so the pool already holds the right vertices and the dispatch is
             // skipped: the compute path's largest saving (a room of idle characters costs nothing),
             // possible only because slots persist across frames.
@@ -156,7 +156,7 @@ public final class DeformScheduler {
                     continue;
                 }
                 for (Queued queued : subjects) {
-                    queued.slot.markWritten(queued.version);
+                    queued.slot.markWritten(queued.mesh, queued.version);
                 }
                 dispatchedThisFrame += subjects.size();
                 dispatchCallsThisFrame++;

@@ -104,7 +104,7 @@ public final class PlayerSkinDetection {
             if (base || layer) {
                 Map<Part, Float> weights = new EnumMap<>(Part.class);
                 Map<Part, float[]> spans = new EnumMap<>(Part.class);
-                measure(mesh, object, weights, spans);
+                measure(mesh.finest(), object, weights, spans);
                 float total = 0f;
                 for (float weight : weights.values()) {
                     total += weight;

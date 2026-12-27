@@ -54,13 +54,17 @@ public final class IrisExtraStream {
             throw new IllegalArgumentException("vertex data must be in native byte order");
         }
         for (int s = 0; s < mesh.submeshCount(); s++) {
-            writeSubMesh(mesh.submesh(s), out);
+            int[][] coarser = new int[mesh.lodCount()][];
+            for (int level = 1; level <= coarser.length; level++) {
+                coarser[level - 1] = mesh.indices(level, s);
+            }
+            writeSubMesh(mesh.submesh(s), coarser, out);
         }
     }
 
-    private static void writeSubMesh(SubMesh submesh, ByteBuffer out) {
+    private static void writeSubMesh(SubMesh submesh, int[][] coarser, ByteBuffer out) {
         float[] midTex = midTexCoords(submesh);
-        byte[] tangents = tangents(submesh);
+        byte[] tangents = tangents(submesh, coarser);
         for (int v = 0; v < submesh.vertexCount(); v++) {
             out.putFloat(midTex[v * 2]).putFloat(midTex[v * 2 + 1]);
             int t = v * 4;
@@ -105,18 +109,29 @@ public final class IrisExtraStream {
      * <p>Lengyel's method: accumulate each triangle's UV-space derivative onto its three corners,
      * then orthogonalise against the vertex normal. A degenerate triangle in UV space (zero area,
      * which is what a mesh with no unwrap has) contributes nothing rather than an infinity.
+     *
+     * @param coarser the triangles of the coarser levels over these vertices: a level its author made has vertices of its
+     *                own, which only its triangles say the tangents of; the rest are left as the mesh has them
      */
-    static byte[] tangents(SubMesh submesh) {
+    static byte[] tangents(SubMesh submesh, int[]... coarser) {
         int vertices = submesh.vertexCount();
         float[] positions = submesh.positions();
         float[] normals = submesh.normals();
         float[] uv0 = submesh.uv0();
-        int[] indices = submesh.indices();
 
         float[] tan = new float[vertices * 3];
         float[] bitan = new float[vertices * 3];
-        for (int i = 0; i + 2 < indices.length; i += 3) {
-            accumulateTriangle(positions, uv0, indices[i], indices[i + 1], indices[i + 2], tan, bitan);
+        boolean[] said = new boolean[vertices];
+        for (int level = 0; level <= coarser.length; level++) {
+            int[] indices = level == 0 ? submesh.indices() : coarser[level - 1];
+            for (int i = 0; i + 2 < indices.length; i += 3) {
+                if (!said[indices[i]]) {
+                    accumulateTriangle(positions, uv0, indices[i], indices[i + 1], indices[i + 2], tan, bitan);
+                }
+            }
+            for (int index : indices) {
+                said[index] = true;
+            }
         }
 
         byte[] out = new byte[vertices * 4];

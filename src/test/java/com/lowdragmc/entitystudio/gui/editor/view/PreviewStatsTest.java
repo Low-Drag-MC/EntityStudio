@@ -2,8 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.lowdragmc.entitystudio.client.prefab.DrawnLevels;
 import com.lowdragmc.entitystudio.client.prefab.EditorHidden;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MeshLod;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -221,7 +223,7 @@ class PreviewStatsTest {
         eye.hide(cloak, true);
         assertEquals(2, PreviewStats.of(root, eye).triangles(), "the root's only");
 
-        PreviewStats.Kept kept = new PreviewStats.Kept();
+        PreviewStats.Kept kept = new PreviewStats.Kept(null);
         ToLongFunction<ESObject> still = each -> 7;
         long t = 1_000_000_000L;
         assertEquals(2, kept.get(root, t, still, eye).triangles());
@@ -242,7 +244,7 @@ class PreviewStatsTest {
     void heldCountsAreCountedAgainWhenTheyMayBeStale() {
         ESObject root = tree("Root");
         root.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
-        PreviewStats.Kept kept = new PreviewStats.Kept();
+        PreviewStats.Kept kept = new PreviewStats.Kept(null);
         long t = 1_000_000_000L;
         long quarter = PreviewStats.Kept.RECOUNT_NANOS;
 
@@ -279,7 +281,7 @@ class PreviewStatsTest {
         ESObject root = tree("Root");
         Renderer renderer = new Renderer(mesh(submesh(0, 4, 2)));
         root.addComponent(renderer);
-        PreviewStats.Kept kept = new PreviewStats.Kept();
+        PreviewStats.Kept kept = new PreviewStats.Kept(null);
         long[] found = {7};
         ToLongFunction<ESObject> still = each -> found[0];
         long t = 1_000_000_000L;
@@ -305,6 +307,44 @@ class PreviewStatsTest {
                 3, kept.get(root, t + 11 * quarter + 1, still, null).triangles(), "a shape changed is counted at once");
     }
 
+    /**
+     * The triangles are those of the level the view draws, counted again within the quarter second when it draws
+     * another: moving the camera away leaves the tree itself still.
+     */
+    @Test
+    void theLevelDrawnIsWhatIsCounted() {
+        ESObject root = tree("Root");
+        MeshLod coarser = new MeshLod(new int[][] {new int[3 * 3]}, 0.1f);
+        Renderer renderer = new Renderer(mesh(submesh(0, 12, 8)).withLods(coarser));
+        root.addComponent(renderer);
+        Renderer plain = new Renderer(mesh(submesh(0, 4, 2)));
+        root.addComponent(plain);
+        DrawnLevels levels = new DrawnLevels();
+        PreviewStats.Kept kept = new PreviewStats.Kept(levels);
+        ToLongFunction<ESObject> still = each -> 7;
+        long t = 1_000_000_000L;
+        long quarter = PreviewStats.Kept.RECOUNT_NANOS;
+
+        assertEquals(10, kept.get(root, t, still, null).triangles(), "not drawn yet: the meshes themselves");
+        levels.drew(renderer, 1);
+        assertEquals(10, kept.get(root, t + 1, still, null).triangles(), "not on every frame of a camera on its way");
+        assertEquals(5, kept.get(root, t + quarter, still, null).triangles(), "3 + 2");
+        assertEquals(16, kept.get(root, t + quarter, still, null).vertices(), "over the mesh's own vertices");
+        int version = levels.version();
+        levels.drew(renderer, 1);
+        levels.drew(plain, 0);
+        assertEquals(version, levels.version(), "drawn as before: nothing to count again");
+        levels.drew(renderer, 0);
+        assertEquals(10, kept.get(root, t + 2 * quarter, still, null).triangles(), "near again");
+
+        levels.drew(plain, 1);
+        assertEquals(
+                10,
+                kept.get(root, t + 3 * quarter, still, null).triangles(),
+                "a mesh put in its place has no such level");
+        assertEquals(10, PreviewStats.of(root, null).triangles());
+    }
+
     /** Each tree of a group is held on its own: one found still is not counted again for another that moved. */
     @Test
     void eachTreeOfAGroupIsHeldOnItsOwn() {
@@ -317,7 +357,7 @@ class PreviewStatsTest {
         ResourceLocation prefab = ResourceLocation.fromNamespaceAndPath("estest", "worn");
         group.join(new ESMount("main", prefab, ESMountFlags.CONTROL), body.tree());
         group.join(new ESMount("hat", prefab, ESMountFlags.NONE), hat.tree());
-        PreviewStats.Kept kept = new PreviewStats.Kept();
+        PreviewStats.Kept kept = new PreviewStats.Kept(null);
         ToLongFunction<ESObject> bodyStill = each -> each == body ? 5 : PreviewStats.Kept.NOT_STILL;
         long t = 1_000_000_000L;
         long quarter = PreviewStats.Kept.RECOUNT_NANOS;

@@ -21,6 +21,9 @@ import org.jetbrains.annotations.Nullable;
  *                      {@link ImportPhysics} fits), or null
  * @param meshGroups    per mesh (by its name), the node it sits under; a mesh not in it is under none (a format with
  *                      no hierarchy, OBJ, says nothing)
+ * @param meshNodes     per mesh (by its name), the name of the node that carries it, as the file's converter finds it: a
+ *                      modelling tool shows its author that name, and the mesh's own is often another. Gone once
+ *                      meshes are merged or picked
  */
 public record ImportResult(
         @Nullable Skeleton skeleton,
@@ -31,7 +34,22 @@ public record ImportResult(
         Map<String, List<String>> meshMaterials,
         List<ImportIssue> issues,
         @Nullable PhysicsAsset physics,
-        Map<String, MeshGroup> meshGroups) {
+        Map<String, MeshGroup> meshGroups,
+        Map<String, String> meshNodes) {
+    /** Without the nodes' names. */
+    public ImportResult(
+            @Nullable Skeleton skeleton,
+            List<Mesh> meshes,
+            List<MaterialData> materials,
+            List<ImportedTexture> textures,
+            List<Clip> clips,
+            Map<String, List<String>> meshMaterials,
+            List<ImportIssue> issues,
+            @Nullable PhysicsAsset physics,
+            Map<String, MeshGroup> meshGroups) {
+        this(skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups, Map.of());
+    }
+
     /** What a file holds, before a physics asset is made for it. */
     public ImportResult(
             @Nullable Skeleton skeleton,
@@ -56,7 +74,18 @@ public record ImportResult(
 
     public ImportResult withPhysics(@Nullable PhysicsAsset physics) {
         return new ImportResult(
-                skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups);
+                skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups, meshNodes);
+    }
+
+    public ImportResult withIssues(List<ImportIssue> issues) {
+        return new ImportResult(
+                skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups, meshNodes);
+    }
+
+    /** With these meshes, each under the name of one there was: what is known of a name stays. */
+    public ImportResult withMeshes(List<Mesh> meshes) {
+        return new ImportResult(
+                skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups, meshNodes);
     }
 
     public static ImportResult failure(List<ImportIssue> issues) {

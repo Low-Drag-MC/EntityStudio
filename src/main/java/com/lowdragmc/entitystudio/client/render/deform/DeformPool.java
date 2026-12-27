@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render.deform;
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -63,6 +64,10 @@ public final class DeformPool implements AutoCloseable {
          */
         private long contentVersion = Long.MIN_VALUE;
 
+        /** The mesh they are of: another of the owner's may have as many vertices. */
+        @Nullable
+        private MeshRenderData content;
+
         private Slot(int offset, int vertices) {
             this.offset = offset;
             this.vertices = vertices;
@@ -77,12 +82,13 @@ public final class DeformPool implements AutoCloseable {
             return vertices;
         }
 
-        /** Whether the contents already reflect that version, so the dispatch can be skipped. */
-        public boolean isCurrent(long version) {
-            return contentVersion == version;
+        /** Whether the contents already are that mesh at that version, so the dispatch can be skipped. */
+        public boolean isCurrent(MeshRenderData mesh, long version) {
+            return content == mesh && contentVersion == version;
         }
 
-        public void markWritten(long version) {
+        public void markWritten(MeshRenderData mesh, long version) {
+            content = mesh;
             contentVersion = version;
         }
     }

@@ -38,6 +38,29 @@ public record MorphTarget(String name, int[] vertices, float[] positionDeltas, f
         }
     }
 
+    /** The same shape with vertex {@code v} at {@code into[v]}, and without those at -1. */
+    MorphTarget remapped(int[] into) {
+        int kept = 0;
+        for (int vertex : vertices) {
+            kept += into[vertex] >= 0 ? 1 : 0;
+        }
+        int[] ofVertices = new int[kept];
+        float[] ofPositions = new float[kept * 3];
+        float[] ofNormals = normalDeltas == null ? null : new float[kept * 3];
+        int to = 0;
+        for (int i = 0; i < vertices.length; i++) {
+            if (into[vertices[i]] >= 0) {
+                ofVertices[to] = into[vertices[i]];
+                System.arraycopy(positionDeltas, i * 3, ofPositions, to * 3, 3);
+                if (normalDeltas != null) {
+                    System.arraycopy(normalDeltas, i * 3, ofNormals, to * 3, 3);
+                }
+                to++;
+            }
+        }
+        return new MorphTarget(name, ofVertices, ofPositions, ofNormals);
+    }
+
     /** How many vertices this target moves — the cost of applying it. */
     public int count() {
         return vertices.length;

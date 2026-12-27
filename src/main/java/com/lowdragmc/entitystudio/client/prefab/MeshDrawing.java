@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.iris.PackStage;
 import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshLevels;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -192,9 +193,17 @@ public final class MeshDrawing {
         ClothInstance worn = skinnedRenderer != null ? skinnedRenderer.clothInstance() : null;
         // asked of the renderer, not its running cloth: a cloth held still or not built yet leaves its stand-in out too
         int simulatedOnly = skinnedRenderer != null ? skinnedRenderer.hiddenClothSubmesh(mesh) : -1;
-        // everything below looks up the cut; not with a cloth, which writes back by the mesh's own vertex indices
-        if (worn == null && simulatedOnly < 0) {
-            mesh = PackFaceSplit.forDraw(mesh, pose.pose(), palette);
+        // everything below looks up the level and the cut; not with a cloth, which writes back by the mesh's own vertex
+        // indices
+        boolean asAuthored = worn != null || simulatedOnly >= 0;
+        int level = asAuthored ? 0 : MeshLevels.pick(mesh, pose.pose(), palette);
+        context.drew(renderer, level);
+        if (!asAuthored) {
+            Mesh cut = PackFaceSplit.forDraw(mesh, level, pose.pose(), palette);
+            if (cut != mesh) {
+                mesh = cut; // of that level alone
+                level = 0;
+            }
         }
         // A renderer with morph weights draws its own copy of the geometry, so it cannot join the instanced batch
         // (doc 31 §3.3). One whose weights are all zero takes the shared buffers, which is why this asks the
@@ -220,7 +229,7 @@ public final class MeshDrawing {
         // the model matrix per section for the same answer. Only geometry drawn as authored: the centroids are the
         // mesh's own, so a deformed subject's triangles are no longer where they say.
         int sortedIndices = gpuMesh != null && palette == null && renderer.sortMode() == MeshSortMode.DISTANCE
-                ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
+                ? SortedMeshes.get(renderer, mesh, level, gpuMesh, pose.pose())
                 : -1;
         // who is wearing this, for the sources and the material kinds that depend on it: made when a section's passes
         // are worked out, which a kept section's are not
@@ -288,6 +297,7 @@ public final class MeshDrawing {
                     context,
                     renderer,
                     mesh,
+                    level,
                     gpuMesh,
                     s,
                     passes,
@@ -443,10 +453,9 @@ public final class MeshDrawing {
          * ({@code RenderBounds.Tape}): working it out again every frame was a twentieth of a level's render thread.
          */
         private final Matrix4f world;
-        /** Per submesh: its material slot, where it lies in the buffers, and what it was drawn with. */
+        /** Per submesh: its material slot, and what it was drawn with. */
         private final int[] slots;
 
-        private final MeshSection[] sections;
         private final Material[] materials;
         private final List<?>[] overlays;
         private final List<?>[] passes;
@@ -467,7 +476,6 @@ public final class MeshDrawing {
             this.overlayReach = renderer.getOverlayMaterialMaxDrawDistance();
             this.world = new Matrix4f(owner.transform().localToWorld());
             this.slots = new int[sectionCount];
-            this.sections = new MeshSection[sectionCount];
             this.materials = new Material[sectionCount];
             this.overlays = new List<?>[sectionCount];
             this.passes = new List<?>[sectionCount];
@@ -511,7 +519,6 @@ public final class MeshDrawing {
                     kept.readsCustomData |= passes.get(p).customDataTexels() > 0;
                 }
                 kept.slots[s] = slot;
-                kept.sections[s] = buffers.streams().section(s);
                 kept.materials[s] = material;
                 kept.overlays[s] = overlays;
                 kept.passes[s] = passes;
@@ -556,6 +563,8 @@ public final class MeshDrawing {
             // as draw multiplies the object's matrix onto the pose stack's top, bit for bit
             Matrix4f model = KEPT_MODEL.set(context.poseStack().last().pose()).mul(world);
             int light = lightFor(context, renderer, mesh, model);
+            int level = MeshLevels.pick(mesh, model, null);
+            context.drew(renderer, level);
             int overlay = MeshDrawCall.defaultOverlay();
             float[] customData = readsCustomData ? renderer.customPrimitiveDataForDraw() : null;
             StudioProfiler.beginSubmit();
@@ -565,12 +574,13 @@ public final class MeshDrawing {
                 }
                 @SuppressWarnings("unchecked")
                 List<DrawMaterial> sectionPasses = (List<DrawMaterial>) passes[s];
-                if (sectionPasses.isEmpty()) {
-                    continue; // a material that draws nothing, as draw skips it
+                MeshSection section = buffers.streams().section(level, s);
+                if (sectionPasses.isEmpty() || section.indexCount() == 0) {
+                    continue; // a material that draws nothing, or nothing of it at this level, as draw skips it
                 }
                 for (int p = 0; p < sectionPasses.size(); p++) {
                     InstanceBatcher.enqueue(
-                            buffers, sections[s], sectionPasses.get(p), model, null, null, light, overlay, customData);
+                            buffers, section, sectionPasses.get(p), model, null, null, light, overlay, customData);
                 }
                 RenderPaths.count(RenderPath.RIGID);
             }
@@ -640,7 +650,7 @@ public final class MeshDrawing {
             return;
         }
         PoseStack.Pose pose = context.poseStack().last();
-        mesh = PackFaceSplit.forDraw(mesh, pose.pose(), null);
+        mesh = PackFaceSplit.forDraw(mesh, 0, pose.pose(), null);
         MeshRenderData gpuMesh = MeshRenderCache.get(mesh);
         for (int s = 0; s < mesh.submeshCount(); s++) {
             List<DrawMaterial> passes = passes(material, List.of(), values, materialContext, !shadowPass);
@@ -650,6 +660,7 @@ public final class MeshDrawing {
                         context,
                         owner,
                         mesh,
+                        0,
                         gpuMesh,
                         s,
                         passes,
@@ -695,6 +706,7 @@ public final class MeshDrawing {
      * a pack's program, by our programs after the pack, instanced, one draw, or on the CPU.
      *
      * @param owner      what the section is drawn for: the renderer, which a pack's batch keeps a subject against
+     * @param level      the mesh's level to draw; the CPU, asked for a mesh with no buffers, draws the mesh itself
      * @param instanced  whether the section may join an instanced draw
      * @param customData the renderer's custom primitive data as drawn this frame, or null for none
      */
@@ -702,6 +714,7 @@ public final class MeshDrawing {
             PrefabRenderContext context,
             Object owner,
             Mesh mesh,
+            int level,
             @Nullable MeshRenderData gpuMesh,
             int s,
             List<DrawMaterial> passes,
@@ -719,7 +732,10 @@ public final class MeshDrawing {
             return;
         }
         SubMesh submesh = mesh.submesh(s);
-        MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
+        MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(level, s);
+        if (level > 0 && section != null && section.indexCount() == 0) {
+            return; // too small to be seen at this level
+        }
         // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
         // a fixed eye), rigid geometry drawn at the subject's transform while the character around it deforms.
         boolean skinned = palette != null && submesh.isSkinned();

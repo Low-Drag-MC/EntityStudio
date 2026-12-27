@@ -60,12 +60,7 @@ public final class SubMesh {
             check("joints", joints.length, vertexCount * 4);
             check("weights", weights.length, vertexCount * 4);
         }
-        if (indices.length % 3 != 0) throw new IllegalArgumentException("indices not a multiple of 3");
-        for (int index : indices) {
-            if (index < 0 || index >= vertexCount) {
-                throw new IllegalArgumentException("index " + index + " out of range 0.." + (vertexCount - 1));
-            }
-        }
+        checkIndices(indices);
         for (MorphTarget target : morphTargets) {
             for (int vertex : target.vertices()) {
                 if (vertex < 0 || vertex >= vertexCount) {
@@ -87,10 +82,70 @@ public final class SubMesh {
 
     private static final MorphTarget[] NO_MORPH_TARGETS = new MorphTarget[0];
 
+    /** @throws IllegalArgumentException when {@code indices} are not triangles over these vertices */
+    void checkIndices(int[] indices) {
+        if (indices.length % 3 != 0) throw new IllegalArgumentException("indices not a multiple of 3");
+        for (int index : indices) {
+            if (index < 0 || index >= vertexCount) {
+                throw new IllegalArgumentException("index " + index + " out of range 0.." + (vertexCount - 1));
+            }
+        }
+    }
+
     private static void check(String what, int actual, int expected) {
         if (actual != expected) {
             throw new IllegalArgumentException(what + " length " + actual + " != expected " + expected);
         }
+    }
+
+    /** Other triangles over the same vertices. */
+    public SubMesh withIndices(int[] indices) {
+        return new SubMesh(materialSlot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
+    }
+
+    /** The same triangles over only the vertices they use; this one when they use them all. */
+    SubMesh withoutUnusedVertices() {
+        int[] into = new int[vertexCount];
+        for (int index : indices) {
+            into[index] = 1;
+        }
+        int kept = 0;
+        for (int v = 0; v < vertexCount; v++) {
+            into[v] = into[v] == 0 ? -1 : kept++;
+        }
+        if (kept == vertexCount) {
+            return this;
+        }
+        float[] ofPositions = new float[kept * 3], ofNormals = new float[kept * 3], ofUv0 = new float[kept * 2];
+        byte[] ofColors = colors == null ? null : new byte[kept * 4];
+        byte[] ofJoints = joints == null ? null : new byte[kept * 4];
+        float[] ofWeights = weights == null ? null : new float[kept * 4];
+        for (int v = 0; v < vertexCount; v++) {
+            int to = into[v];
+            if (to < 0) {
+                continue;
+            }
+            System.arraycopy(positions, v * 3, ofPositions, to * 3, 3);
+            System.arraycopy(normals, v * 3, ofNormals, to * 3, 3);
+            System.arraycopy(uv0, v * 2, ofUv0, to * 2, 2);
+            if (colors != null) {
+                System.arraycopy(colors, v * 4, ofColors, to * 4, 4);
+            }
+            if (joints != null) {
+                System.arraycopy(joints, v * 4, ofJoints, to * 4, 4);
+                System.arraycopy(weights, v * 4, ofWeights, to * 4, 4);
+            }
+        }
+        int[] ofIndices = new int[indices.length];
+        for (int i = 0; i < indices.length; i++) {
+            ofIndices[i] = into[indices[i]];
+        }
+        MorphTarget[] ofTargets = new MorphTarget[morphTargets.length];
+        for (int m = 0; m < ofTargets.length; m++) {
+            ofTargets[m] = morphTargets[m].remapped(into);
+        }
+        return new SubMesh(
+                materialSlot, ofPositions, ofNormals, ofUv0, ofColors, ofJoints, ofWeights, ofIndices, ofTargets);
     }
 
     public int materialSlot() {

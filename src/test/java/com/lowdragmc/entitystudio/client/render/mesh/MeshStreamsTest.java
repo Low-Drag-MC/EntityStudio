@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render.mesh;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MeshLod;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -81,6 +82,46 @@ class MeshStreamsTest {
                 "a rigged model routinely carries an unweighted prop submesh, and a deformation "
                         + "pass that took the mesh's word for it would move that prop by joint 0");
         assertTrue(streams.isSkinned(), "while the mesh as a whole has a skin stream");
+    }
+
+    /** Level after level behind the mesh's own sections: other indices over the same vertices. */
+    @Test
+    void aCoarserLevelsSectionsAreOverTheMeshsVertices() {
+        SubMesh first = submesh(0, false, false), second = submesh(3, false, false);
+        Mesh mesh = mesh(first, second)
+                .withLods(
+                        new MeshLod(new int[][] {{1, 0, 1, 0, 0, 1}, {0, 0, 1}}, 0.1f),
+                        new MeshLod(new int[][] {{}, {1, 1, 0}}, 0.2f));
+        MeshStreams streams = new MeshStreams(mesh);
+
+        assertEquals(2, streams.submeshCount());
+        assertEquals(6, streams.sections().length);
+        assertEquals(4, streams.vertexCount(), "the vertices are in the streams once");
+        assertEquals(6 + 9 + 3, streams.indexCount());
+        assertSame(streams.section(3), streams.section(1, 1));
+        assertEquals(3, streams.section(1, 1).index());
+        assertEquals(3, streams.section(1, 1).materialSlot());
+        assertEquals(2, streams.section(1, 1).baseVertex());
+        assertEquals(12, streams.section(1, 1).indexOffset());
+        assertEquals(0, streams.section(2, 0).indexCount(), "one nothing is left of keeps its place");
+        assertEquals(0, streams.section(2, 0).baseVertex());
+        assertEquals(15, streams.section(2, 1).indexOffset());
+
+        ByteBuffer out = buffer(streams.indexBytes());
+        streams.writeIndices(mesh, out);
+        out.flip();
+        int[] written = new int[streams.indexCount()];
+        out.asIntBuffer().get(written);
+        assertArrayEquals(new int[] {0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0}, written);
+
+        ByteBuffer geometry = buffer(streams.geometryBytes());
+        streams.writeGeometry(mesh, geometry, null);
+        assertEquals(streams.geometryBytes(), geometry.position());
+
+        float[] centroids = streams.centroids(mesh);
+        assertEquals(streams.indexCount(), centroids.length);
+        assertEquals((4f + 1f + 4f) / 3f, centroids[6], EPS, "level 1's first triangle, after the mesh's two");
+        assertEquals((4f + 4f + 1f) / 3f, centroids[15], EPS, "level 2's only one");
     }
 
     // ============================================================ stream sizes

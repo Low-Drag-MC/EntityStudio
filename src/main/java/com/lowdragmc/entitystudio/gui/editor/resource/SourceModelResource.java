@@ -106,6 +106,10 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putBoolean("bakeHelperJoints", source.settings().bakeHelperJoints());
         settings.putBoolean("createPhysicsAsset", source.settings().createPhysicsAsset());
         settings.putString("combineMeshes", source.settings().combineMeshes().key());
+        // absent is off: a source is saved as it was before the option
+        if (source.settings().generateLods()) {
+            settings.putBoolean("generateLods", true);
+        }
         tag.put("settings", settings);
         // absent is nothing set: a source nobody set a clip of is saved as it was before clips could be
         if (!source.clips().isEmpty()) {
@@ -145,7 +149,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                             settings.getBoolean("bakeHelperJoints"),
                             settings.getBoolean("createPhysicsAsset"),
                             // absent: saved before the option, when no import combined meshes
-                            CombineMeshes.ofKey(settings.getString("combineMeshes"))),
+                            CombineMeshes.ofKey(settings.getString("combineMeshes")),
+                            settings.getBoolean("generateLods")),
                     compound.contains("namespace") ? compound.getString("namespace") : AssetFolders.IMPORT_NAMESPACE,
                     compound.contains("clips", Tag.TAG_COMPOUND)
                             ? SourceClipSettings.fromTag(compound.getCompound("clips"))

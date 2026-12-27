@@ -382,19 +382,7 @@ public final class PrefabBuilder {
      * is already a height in blocks.
      */
     static float measureHeight(@Nullable Mesh mesh) {
-        if (mesh == null) {
-            return 0f;
-        }
-        float min = Float.MAX_VALUE;
-        float max = -Float.MAX_VALUE;
-        for (int s = 0; s < mesh.submeshCount(); s++) {
-            float[] positions = mesh.submesh(s).positions();
-            for (int i = 1; i < positions.length; i += 3) {
-                min = Math.min(min, positions[i]);
-                max = Math.max(max, positions[i]);
-            }
-        }
-        return max > min ? max - min : 0f;
+        return mesh == null ? 0f : measureHeightTogether(List.of(mesh));
     }
 
     /**
@@ -405,8 +393,9 @@ public final class PrefabBuilder {
         float min = Float.MAX_VALUE;
         float max = -Float.MAX_VALUE;
         for (Mesh mesh : meshes) {
-            for (int s = 0; s < mesh.submeshCount(); s++) {
-                float[] positions = mesh.submesh(s).positions();
+            Mesh finest = mesh.finest();
+            for (int s = 0; s < finest.submeshCount(); s++) {
+                float[] positions = finest.submesh(s).positions();
                 for (int i = 1; i < positions.length; i += 3) {
                     min = Math.min(min, positions[i]);
                     max = Math.max(max, positions[i]);

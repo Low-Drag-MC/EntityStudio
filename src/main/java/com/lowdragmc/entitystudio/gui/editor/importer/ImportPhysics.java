@@ -83,30 +83,12 @@ public final class ImportPhysics {
                     "physics_fitted",
                     "The physics asset was fitted to the skinned meshes: " + asset.bodies.size() + " bodies, "
                             + asset.constraints.size() + " constraints."));
-            return new ImportResult(
-                    result.skeleton(),
-                    result.meshes(),
-                    result.materials(),
-                    result.textures(),
-                    result.clips(),
-                    result.meshMaterials(),
-                    issues,
-                    asset,
-                    result.meshGroups());
+            return result.withPhysics(asset).withIssues(issues);
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.error("Making a physics asset for an import failed", e);
             List<ImportIssue> issues = new ArrayList<>(result.issues());
             issues.add(ImportIssue.warning("physics_failed", "No physics asset was made: " + e.getMessage()));
-            return new ImportResult(
-                    result.skeleton(),
-                    result.meshes(),
-                    result.materials(),
-                    result.textures(),
-                    result.clips(),
-                    result.meshMaterials(),
-                    issues,
-                    null,
-                    result.meshGroups());
+            return result.withIssues(issues);
         }
     }
 }

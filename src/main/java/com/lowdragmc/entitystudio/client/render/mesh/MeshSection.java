@@ -6,6 +6,7 @@ package com.lowdragmc.entitystudio.client.render.mesh;
  * <p>Nothing in it says how the geometry came to be the shape it is, on purpose and as in Unreal: both its mesh
  * kinds fill the same {@code FMeshBatchElement}, and from there the renderer cannot tell whether it was skinned.
  *
+ * @param index      its number among {@link MeshStreams#sections}: a submesh has one for each level of its mesh
  * @param baseVertex added to every index and to {@code gl_VertexID}: where this submesh's vertices start in each
  *                   stream
  * @param indexOffset where its indices start, counted in indices rather than bytes

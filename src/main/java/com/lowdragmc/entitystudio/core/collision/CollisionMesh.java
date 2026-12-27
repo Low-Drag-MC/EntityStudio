@@ -78,9 +78,10 @@ public final class CollisionMesh {
         return new CollisionMesh(positions, whole == indices.length ? indices : Arrays.copyOf(indices, whole));
     }
 
-    /** Every submesh of {@code mesh} as one list of triangles; null for a mesh with none. */
+    /** Every submesh of {@code mesh} as one list of triangles, at its finest; null for a mesh with none. */
     @Nullable
     public static CollisionMesh of(Mesh mesh) {
+        mesh = mesh.finest();
         int vertexFloats = 0;
         int indexCount = 0;
         for (int s = 0; s < mesh.submeshCount(); s++) {

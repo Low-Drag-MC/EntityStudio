@@ -173,8 +173,7 @@ final class StaticBatchBuild {
                 key = key.withSampling(recipe.perVertex[p] ? LightSampling.PER_VERTEX : LightSampling.POINT);
             }
             int k = keyIndex.computeIfAbsent(key, unused -> keyIndex.size());
-            parts.add(new StaticBatchCombine.Part(
-                    recipe.meshes[p].submesh(recipe.sections[p]), toRoot[recipe.objects[p]], k));
+            parts.add(new StaticBatchCombine.Part(recipe.meshes[p], recipe.sections[p], toRoot[recipe.objects[p]], k));
         }
         return new Result(StaticBatchCombine.combine(parts), keyIndex.keySet().toArray(new StaticBatchKey[0]));
     }

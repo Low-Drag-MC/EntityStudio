@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.notify.PreviewParticles;
+import com.lowdragmc.entitystudio.client.prefab.DrawnLevels;
 import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
@@ -543,6 +544,13 @@ public class PrefabSceneAdapter {
         return animationTime.millis();
     }
 
+    private final DrawnLevels drawnLevels = new DrawnLevels();
+
+    /** What level of detail the viewport last drew each mesh at. */
+    public DrawnLevels drawnLevels() {
+        return drawnLevels;
+    }
+
     @Nullable
     private Runnable afterFrame;
 
@@ -596,7 +604,15 @@ public class PrefabSceneAdapter {
         }
         // batched as the level is (doc 79 §4.3): a scene prefab is thousands of sections, not one subject
         PrefabRenderContext context = new PrefabRenderContext(
-                poseStack, buffers, LightTexture.FULL_BRIGHT, true, EditorVisibility.NOW, null, pass);
+                poseStack,
+                buffers,
+                LightTexture.FULL_BRIGHT,
+                true,
+                EditorVisibility.NOW,
+                null,
+                pass,
+                // of the viewport's own view, which has no perspective
+                pass == null ? drawnLevels : null);
         PrefabGroup group = tree.group();
         if (group == null) {
             PrefabRenderWalk.render(tree.root(), context);

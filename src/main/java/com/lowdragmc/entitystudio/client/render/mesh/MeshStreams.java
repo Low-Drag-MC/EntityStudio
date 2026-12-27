@@ -73,6 +73,7 @@ public final class MeshStreams {
     // no Mesh field: the shared buffers are kept while their mesh is (MeshRenderCache), and a field would keep it
     // always
     private final MeshSection[] sections;
+    private final int submeshCount;
     private final int vertexCount;
     private final int indexCount;
     private final boolean anySkinned;
@@ -82,22 +83,28 @@ public final class MeshStreams {
 
     /** The streams of {@code mesh}; every writer is handed that same mesh. */
     public MeshStreams(Mesh mesh) {
-        this.sections = new MeshSection[mesh.submeshCount()];
+        this.submeshCount = mesh.submeshCount();
+        this.sections = new MeshSection[submeshCount * (1 + mesh.lodCount())];
         int baseVertex = 0;
         int indexOffset = 0;
         boolean skinned = false;
-        for (int s = 0; s < mesh.submeshCount(); s++) {
+        for (int i = 0; i < sections.length; i++) {
+            int s = i % submeshCount;
+            if (s == 0) {
+                baseVertex = 0; // every level draws the same vertices
+            }
             SubMesh submesh = mesh.submesh(s);
-            sections[s] = new MeshSection(
-                    s,
+            int indices = mesh.indices(i / submeshCount, s).length;
+            sections[i] = new MeshSection(
+                    i,
                     submesh.materialSlot(),
                     baseVertex,
                     submesh.vertexCount(),
                     indexOffset,
-                    submesh.indices().length,
+                    indices,
                     submesh.isSkinned());
             baseVertex += submesh.vertexCount();
-            indexOffset += submesh.indices().length;
+            indexOffset += indices;
             skinned |= submesh.isSkinned();
         }
         this.vertexCount = baseVertex;
@@ -105,7 +112,10 @@ public final class MeshStreams {
         this.anySkinned = skinned;
     }
 
-    /** One per submesh, in the mesh's own order, carrying where that submesh sits in the streams. */
+    /**
+     * One per submesh, in the mesh's own order, carrying where that submesh sits in the streams; then as many again for
+     * each coarser level of the mesh.
+     */
     public MeshSection[] sections() {
         return sections.clone();
     }
@@ -114,8 +124,13 @@ public final class MeshStreams {
         return sections[index];
     }
 
-    public int sectionCount() {
-        return sections.length;
+    /** Submesh {@code submesh} at the mesh's level {@code level}, 0 for the mesh itself. */
+    public MeshSection section(int level, int submesh) {
+        return sections[level * submeshCount + submesh];
+    }
+
+    public int submeshCount() {
+        return submeshCount;
     }
 
     /** Vertices across every submesh: the length of each stream. */
@@ -123,13 +138,13 @@ public final class MeshStreams {
         return vertexCount;
     }
 
-    /** Indices across every submesh. Each section's are written relative to its own base vertex. */
+    /** Indices across every section. Each section's are written relative to its own base vertex. */
     public int indexCount() {
         return indexCount;
     }
 
     /**
-     * Triangle centroids in model space, three floats each, in index order across the whole mesh: what a depth sort
+     * Triangle centroids in model space, three floats each, in index order across every section: what a depth sort
      * orders by.
      *
      * <p>Computed once and kept: a rigid mesh's vertices do not change, and a moving camera is handled by transforming
@@ -149,10 +164,10 @@ public final class MeshStreams {
     private float[] computeCentroids(Mesh mesh) {
         float[] out = new float[indexCount / 3 * 3];
         int at = 0;
-        for (int s = 0; s < sections.length; s++) {
-            SubMesh submesh = mesh.submesh(s);
-            float[] positions = submesh.positions();
-            int[] indices = submesh.indices();
+        for (int section = 0; section < sections.length; section++) {
+            int s = section % submeshCount;
+            float[] positions = mesh.submesh(s).positions();
+            int[] indices = mesh.indices(section / submeshCount, s);
             for (int i = 0; i + 2 < indices.length; i += 3) {
                 int a = indices[i] * 3;
                 int b = indices[i + 1] * 3;
@@ -203,7 +218,7 @@ public final class MeshStreams {
      */
     public void writeGeometry(Mesh mesh, ByteBuffer out, @Nullable Deformed[] deformed) {
         requireNativeOrder(out);
-        for (int s = 0; s < sections.length; s++) {
+        for (int s = 0; s < submeshCount; s++) {
             SubMesh submesh = mesh.submesh(s);
             Deformed override = deformed == null ? null : deformed[s];
             float[] positions = override == null ? submesh.positions() : override.positions();
@@ -228,7 +243,7 @@ public final class MeshStreams {
      */
     public void writeStatic(Mesh mesh, ByteBuffer out) {
         requireNativeOrder(out);
-        for (int s = 0; s < sections.length; s++) {
+        for (int s = 0; s < submeshCount; s++) {
             SubMesh submesh = mesh.submesh(s);
             float[] uv0 = submesh.uv0();
             byte[] colors = submesh.colors();
@@ -257,7 +272,7 @@ public final class MeshStreams {
         }
         requireNativeOrder(out);
         byte[] quantised = new byte[4];
-        for (int s = 0; s < sections.length; s++) {
+        for (int s = 0; s < submeshCount; s++) {
             SubMesh submesh = mesh.submesh(s);
             byte[] joints = submesh.joints();
             float[] weights = submesh.weights();
@@ -285,8 +300,8 @@ public final class MeshStreams {
      */
     public void writeIndices(Mesh mesh, ByteBuffer out) {
         requireNativeOrder(out);
-        for (int s = 0; s < sections.length; s++) {
-            for (int index : mesh.submesh(s).indices()) {
+        for (int section = 0; section < sections.length; section++) {
+            for (int index : mesh.indices(section / submeshCount, section % submeshCount)) {
                 out.putInt(index);
             }
         }

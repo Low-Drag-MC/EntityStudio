@@ -93,7 +93,7 @@ public final class GltfImporter implements ModelImporter {
             ImportResult result = settings.fitHeight() <= 0f
                     ? new Conversion(model, settings, issues, true).run()
                     : new Conversion(model, settings.withScale(fittedScale(model, settings)), issues, true).run();
-            return StaticMeshCombine.combine(result, settings.combineMeshes());
+            return settings.combineMeshes() == CombineMeshes.NONE ? result : ModelImport.combined(result, settings);
         } catch (Exception e) {
             issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
             return ImportResult.failure(issues);
@@ -191,6 +191,8 @@ public final class GltfImporter implements ModelImporter {
         final Map<SubMesh, int[]> rawJointsOf = new IdentityHashMap<>();
         /** Per mesh, the node it sits under; see {@link ImportResult#meshGroups}. */
         final Map<String, MeshGroup> meshGroups = new LinkedHashMap<>();
+        /** Per mesh, the name of the node that carries it, where it has one; see {@link ImportResult#meshNodes}. */
+        final Map<String, String> meshNodes = new HashMap<>();
         /** By node, that node as the group of the meshes under it, made on first use. */
         final Map<NodeModel, MeshGroup> groupUnder = new IdentityHashMap<>();
 
@@ -244,7 +246,16 @@ public final class GltfImporter implements ModelImporter {
                 return ImportResult.failure(issues);
             }
             return new ImportResult(
-                    skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups);
+                    skeleton,
+                    meshes,
+                    materials,
+                    textures,
+                    clips,
+                    meshMaterials,
+                    issues,
+                    physics,
+                    meshGroups,
+                    meshNodes);
         }
 
         /** The file's own physics; a broken one loses only itself, not the model. */
@@ -583,6 +594,9 @@ public final class GltfImporter implements ModelImporter {
                     MeshGroup group = groupOf(node);
                     for (Mesh added : meshes.subList(before, meshes.size())) {
                         meshGroups.put(added.name(), group);
+                        if (node.getName() != null) {
+                            meshNodes.put(added.name(), node.getName());
+                        }
                     }
                 }
             }

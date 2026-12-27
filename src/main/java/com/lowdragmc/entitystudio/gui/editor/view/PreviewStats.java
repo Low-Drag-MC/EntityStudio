@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.entitystudio.client.prefab.DrawnLevels;
 import com.lowdragmc.entitystudio.client.prefab.EditorHidden;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -56,14 +57,14 @@ public final class PreviewStats {
 
     /**
      * Everything drawn under {@code root}, itself included, and in the trees drawn beside its tree (a prefab previewed
-     * with its Pre-mounts). Null, or a tree with nothing in it, is zero.
+     * with its Pre-mounts), every mesh at its finest level. Null, or a tree with nothing in it, is zero.
      *
      * @param hidden what the editor hides for the session, as the view drawing it is told; null for nothing
      */
     public static Counts of(@Nullable ESObject root, @Nullable EditorHidden hidden) {
         Counts counts = Counts.NONE;
         for (ESObject each : drawn(root)) {
-            counts = count(each, counts, hidden);
+            counts = count(each, counts, hidden, null);
         }
         return counts;
     }
@@ -87,7 +88,8 @@ public final class PreviewStats {
         return roots;
     }
 
-    private static Counts count(ESObject object, Counts counts, @Nullable EditorHidden hidden) {
+    private static Counts count(
+            ESObject object, Counts counts, @Nullable EditorHidden hidden, @Nullable DrawnLevels levels) {
         // hidden, by the object's own flag or the editor's eye, is not drawn, and covers the subtree. Switched off is
         // the component's gate: isActive() is "switched on, and so is everything above me", so a switched-off object
         // takes its subtree out without a check here
@@ -96,34 +98,33 @@ public final class PreviewStats {
         }
         for (var component : object.components()) {
             if (component instanceof MeshRendererBase renderer && renderer.isActive()) {
-                counts = add(counts, renderer.mesh());
+                counts = add(counts, renderer.mesh(), levels == null ? 0 : levels.of(renderer));
             }
         }
         for (ESObject child : object.childObjects()) {
-            counts = count(child, counts, hidden);
+            counts = count(child, counts, hidden, levels);
         }
         return counts;
     }
 
-    private static Counts add(Counts counts, @Nullable Mesh mesh) {
+    private static Counts add(Counts counts, @Nullable Mesh mesh, int level) {
         if (mesh == null) {
             return counts; // a renderer whose mesh has not resolved draws nothing
         }
-        int triangles = 0;
         int vertices = 0;
         for (int i = 0; i < mesh.submeshCount(); i++) {
-            var submesh = mesh.submesh(i);
-            triangles += submesh.indices().length / 3;
-            vertices += submesh.vertexCount();
+            vertices += mesh.submesh(i).vertexCount();
         }
-        return counts.plus(triangles, vertices);
+        // the level is of the mesh last drawn, which this one may have replaced since
+        return counts.plus(mesh.triangleCount(Math.min(level, mesh.lodCount())), vertices);
     }
 
     /**
      * Counts held between frames, each tree of a group on its own (doc 79 §6.15, §6.18.2). A tree is counted again
-     * when its shape ({@link ESObject#structureEpoch}) or the editor's eye ({@link EditorHidden#version}) changed;
-     * never while a view finds it still under the number it was counted at ({@code RenderBounds#stillInEditorAs}),
-     * which covers everything else a count reads; and otherwise every {@link #RECOUNT_NANOS}.
+     * when its shape ({@link ESObject#structureEpoch}) or the editor's eye ({@link EditorHidden#version}) changed; never
+     * while a view finds it still under the number it was counted at ({@code RenderBounds#stillInEditorAs}) and draws
+     * every mesh at the level it did ({@link DrawnLevels#version}), which covers everything else a count reads; and
+     * otherwise every {@link #RECOUNT_NANOS}.
      */
     public static final class Kept {
         /** A quarter of a second: as fresh as a reading has to be for an author to watch it move. */
@@ -135,6 +136,14 @@ public final class PreviewStats {
         /** Weakly: a viewport whose readout is switched off is not asked again, and would hold a closed tree. */
         private final Map<ESObject, Held> held = new WeakHashMap<>();
 
+        @Nullable
+        private final DrawnLevels levels;
+
+        /** @param levels what the view draws each mesh at; null to count every mesh at its finest */
+        public Kept(@Nullable DrawnLevels levels) {
+            this.levels = levels;
+        }
+
         /**
          * The counts for {@code root} at {@code nanoTime}; {@code still} numbers a tree found still, see above, and
          * {@code hidden} is as {@link #of} takes it.
@@ -145,7 +154,7 @@ public final class PreviewStats {
             Counts counts = Counts.NONE;
             for (ESObject each : roots) {
                 Held tree = held.computeIfAbsent(each, unused -> new Held());
-                counts = counts.and(tree.get(each, nanoTime, still.applyAsLong(each), hidden));
+                counts = counts.and(tree.get(each, nanoTime, still.applyAsLong(each), hidden, levels));
             }
             if (held.size() > roots.size()) {
                 held.keySet().retainAll(roots);
@@ -159,21 +168,26 @@ public final class PreviewStats {
         private int structure;
         private long still;
         private int hiddenVersion;
+        private int levelsVersion;
         private long countedAt;
         private Counts counts = Counts.NONE;
 
-        Counts get(ESObject root, long nanoTime, long still, @Nullable EditorHidden hidden) {
+        Counts get(
+                ESObject root, long nanoTime, long still, @Nullable EditorHidden hidden, @Nullable DrawnLevels levels) {
             int structure = root.structureEpoch();
             int hiddenVersion = hidden == null ? 0 : hidden.version();
+            int levelsVersion = levels == null ? 0 : levels.version();
             boolean held = counted
                     && structure == this.structure
                     && hiddenVersion == this.hiddenVersion
-                    && (still != Kept.NOT_STILL && still == this.still || nanoTime - countedAt < Kept.RECOUNT_NANOS);
+                    && (still != Kept.NOT_STILL && still == this.still && levelsVersion == this.levelsVersion
+                            || nanoTime - countedAt < Kept.RECOUNT_NANOS);
             if (!held) {
-                counts = count(root, Counts.NONE, hidden);
+                counts = count(root, Counts.NONE, hidden, levels);
                 this.structure = structure;
                 this.still = still;
                 this.hiddenVersion = hiddenVersion;
+                this.levelsVersion = levelsVersion;
                 countedAt = nanoTime;
                 counted = true;
             }

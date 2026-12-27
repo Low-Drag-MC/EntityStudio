@@ -136,7 +136,7 @@ public final class ModelImport {
         ImportSettings converted = settings.withSelection(ImportSelection.ALL);
         return settings.fitHeight() > 0f && settings.combineMeshes() != CombineMeshes.NONE
                 ? converted
-                : converted.withMeshesCombined(CombineMeshes.NONE);
+                : converted.withMeshesCombined(CombineMeshes.NONE).withLodsGenerated(false);
     }
 
     /** The settings finishing a conversion reads: as converting, never what is picked. */
@@ -151,10 +151,35 @@ public final class ModelImport {
     private static Scan finish(File file, ImportSettings settings, ImportResult converted) {
         ImportResult result = converted;
         if (converted.success() && combinesAfter(settings)) {
-            result = StaticMeshCombine.combine(converted, settings.combineMeshes());
+            result = combined(converted, settings);
         }
         result = ImportPhysics.withPhysics(result, settings);
         return new Scan(file, settings, result, ModelImporter.baseName(file.getName()), converted);
+    }
+
+    /**
+     * What a file converted into with its meshes merged as {@code settings} say; the levels of detail it has of its own
+     * go to the meshes they are of first, or they would be merged in as parts of the scene.
+     */
+    static ImportResult combined(ImportResult converted, ImportSettings settings) {
+        ImportResult result = settings.generateLods() ? ImportLods.takeAuthored(converted) : converted;
+        return StaticMeshCombine.combine(result, settings.combineMeshes());
+    }
+
+    /**
+     * What is written of {@code result}: what {@code selection} picks, with the levels of detail {@code settings} ask
+     * for, which only what is written is worth making them of.
+     *
+     * @param issues what there is to say about the levels is added here
+     */
+    static ImportResult picked(
+            ImportResult result,
+            ImportSettings settings,
+            ImportSelection selection,
+            String baseName,
+            List<ImportIssue> issues) {
+        ImportResult picked = selection.apply(result, baseName);
+        return settings.generateLods() ? ImportLods.generate(picked, issues) : picked;
     }
 
     // ------------------------------------------------------------------ separate assets
@@ -233,7 +258,7 @@ public final class ModelImport {
             OnConflict onConflict,
             Function<File, String> textureRef,
             List<ImportIssue> issues) {
-        ImportResult result = selection.apply(scan.result(), scan.baseName());
+        ImportResult result = picked(scan.result(), scan.settings(), selection, scan.baseName(), issues);
         List<Written> written = new ArrayList<>();
         Map<String, String> textureRefs = new HashMap<>();
         for (ImportedTexture texture : result.textures()) {

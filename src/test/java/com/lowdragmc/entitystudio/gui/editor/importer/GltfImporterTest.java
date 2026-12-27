@@ -790,6 +790,47 @@ class GltfImporterTest {
         }
     }
 
+    /**
+     * The level of detail a file has of its own, named so on its node, is its mesh's when levels are asked for, however
+     * the import gets there: converted, switched on in the dialog, merged before a height is fitted.
+     */
+    @Test
+    void aFilesOwnLevelOfDetailIsKnownByItsNode() throws IOException {
+        String triangle = "{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}";
+        File file = writeTestGltf(json -> {
+                    String edited = mustReplace(
+                            mustReplace(json, SKIN, ""),
+                            SKINNED_NODE,
+                            "{\"name\": \"Statue\", \"mesh\": 1},\n{\"name\": \"Statue_LOD1\", \"mesh\": 2}");
+                    edited = mustReplace(
+                            edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 3]}]");
+                    return mustReplace(
+                            edited,
+                            "}]}],\n  \"animations\"",
+                            "}]},\n  {\"name\": \"Cube.001\", \"primitives\": [" + triangle + ", " + triangle
+                                    + "]},\n  {\"name\": \"Cube.002\", \"primitives\": [" + triangle
+                                    + "]}],\n  \"animations\"");
+                })
+                .toFile();
+        ImportSettings off = new ImportSettings(1f, false, true, false, 0f);
+        ModelImport.Scan apart = ModelImport.scan(file, off);
+        assertEquals(List.of("Cube.001", "Cube.002"), meshNames(apart.result()), "off, two meshes");
+
+        ModelImport.Scan on = ModelImport.rescan(apart, off.withLodsGenerated(true));
+        assertSame(apart.converted(), on.converted(), "not converted again");
+        ImportSettings fitted =
+                off.withFitHeight(2f).withMeshesCombined(CombineMeshes.ALL).withLodsGenerated(true);
+        for (ImportResult result :
+                List.of(on.result(), asTheCacheMakesIt(file, on.settings()), asTheCacheMakesIt(file, fitted))) {
+            assertEquals(List.of("Cube.001"), meshNames(result), "issues: " + result.issues());
+            Mesh statue = result.meshes().getFirst();
+            assertEquals(1, statue.lodCount());
+            assertEquals(2, statue.triangleCount(0));
+            assertEquals(1, statue.triangleCount(1));
+        }
+        assertSame(apart.converted(), ModelImport.rescan(on, off).result(), "and off again, as it was converted");
+    }
+
     /** Ground and Shelf, which nothing moves, and Part riding on the animated Child. */
     private Path writeGroundPartShelf() throws IOException {
         return writeTestGltf(json -> {

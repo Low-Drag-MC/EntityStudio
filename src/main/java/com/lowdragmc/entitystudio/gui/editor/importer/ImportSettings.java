@@ -75,6 +75,9 @@ import java.util.Objects;
  *                    Blockbench model is a node per cube) is otherwise a file, a row and an object per part: eleven
  *                    thousand cubes took twelve seconds to write and a frame budget to draw. None by default, as in
  *                    Unreal: separate parts stay separately movable
+ * @param generateLods give each mesh coarser levels to be drawn at where it is small on the screen: the file's own
+ *                    where it has some, the rest made from the mesh; see {@link ImportLods}. Off by default: they take
+ *                    room in the mesh's file and time to make, and a small mesh gains nothing by them
  */
 public record ImportSettings(
         float scale,
@@ -87,9 +90,13 @@ public record ImportSettings(
         ImportSelection selection,
         boolean bakeHelperJoints,
         boolean createPhysicsAsset,
-        CombineMeshes combineMeshes) {
+        CombineMeshes combineMeshes,
+        boolean generateLods) {
     public static final ImportSettings DEFAULT = new ImportSettings(
-            1f, true, true, true, 0f, true, true, ImportSelection.ALL, false, false, CombineMeshes.NONE);
+            1f, true, true, true, 0f, true, true, ImportSelection.ALL, false, false, CombineMeshes.NONE, false);
+
+    /** Apart from every {@link CombineMeshes#stamp}, the only other setting folded in at that place. */
+    private static final int GENERATE_LODS_STAMP = 0x4C4F44;
 
     public ImportSettings {
         Objects.requireNonNull(combineMeshes);
@@ -109,7 +116,8 @@ public record ImportSettings(
                 ImportSelection.ALL,
                 false,
                 false,
-                CombineMeshes.NONE);
+                CombineMeshes.NONE,
+                false);
     }
 
     /** The same, for a model authored the other way round; see {@link #rotateY180}. */
@@ -130,7 +138,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with a different {@link #scale}: what {@link #fitHeight} resolves to. */
@@ -146,7 +155,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
@@ -167,7 +177,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with {@link #extractRootMotion} set to {@code on}. */
@@ -183,7 +194,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with {@link #extractVerticalRootMotion} set to {@code on}. */
@@ -199,7 +211,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with {@link #extractRootMotionTurn} set to {@code on}. */
@@ -215,7 +228,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with {@link #bakeHelperJoints} set to {@code on}. */
@@ -231,7 +245,8 @@ public record ImportSettings(
                 selection,
                 on,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with {@link #createPhysicsAsset} set to {@code on}. */
@@ -247,7 +262,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 on,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same with {@link #combineMeshes} set to {@code mode}. */
@@ -263,15 +279,36 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                mode);
+                mode,
+                generateLods);
+    }
+
+    /** The same with {@link #generateLods} set to {@code on}. */
+    public ImportSettings withLodsGenerated(boolean on) {
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset,
+                combineMeshes,
+                on);
     }
 
     /**
      * Whether going from {@code before} to these changes which assets the file converts into, not only what is in them:
-     * a physics asset made or not, meshes merged or apart. Whatever lists the contents lists them again.
+     * a physics asset made or not, meshes merged or apart, a file's own levels of detail meshes or levels. Whatever lists
+     * the contents lists them again.
      */
     public boolean makesOtherAssetsThan(ImportSettings before) {
-        return createPhysicsAsset != before.createPhysicsAsset || combineMeshes != before.combineMeshes;
+        return createPhysicsAsset != before.createPhysicsAsset
+                || combineMeshes != before.combineMeshes
+                || generateLods != before.generateLods;
     }
 
     /**
@@ -294,6 +331,9 @@ public record ImportSettings(
         if (combineMeshes != CombineMeshes.NONE) {
             hash = hash * 31 + combineMeshes.stamp;
         }
+        if (generateLods) {
+            hash = hash * 31 + GENERATE_LODS_STAMP;
+        }
         return hash;
     }
 
@@ -310,7 +350,8 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 
     /** The same brought to a different height: the inspector's Fit Height row, for a caller with no inspector. */
@@ -326,6 +367,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineMeshes);
+                combineMeshes,
+                generateLods);
     }
 }

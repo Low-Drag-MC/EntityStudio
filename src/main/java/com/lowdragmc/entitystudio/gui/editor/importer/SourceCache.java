@@ -367,7 +367,9 @@ public final class SourceCache {
             return converted.issues();
         }
         String base = ModelImporter.baseName(source.fileName());
-        ImportResult result = source.settings().selection().apply(converted, base);
+        List<ImportIssue> issues = new ArrayList<>(converted.issues());
+        ImportResult result = ModelImport.picked(
+                converted, source.settings(), source.settings().selection(), base, issues);
         try {
             // textures first, so each material can be bound to its own source's file by path: by name it searched every
             // cache, and two models with a same-named texture drew whichever cache was listed first (doc 45 §6)
@@ -439,7 +441,7 @@ public final class SourceCache {
             EntityStudio.LOGGER.error("Failed to write cache for {}", source.fileName(), e);
             return List.of(ImportIssue.error("cache_write_failed", "Cannot write cache: " + e.getMessage()));
         }
-        return result.issues();
+        return issues;
     }
 
     /**

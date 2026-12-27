@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.mesh;
 
+import com.lowdragmc.entitystudio.client.render.mesh.MeshLevels;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
@@ -16,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -65,8 +67,12 @@ public class MeshViewerView extends View {
 
     /** The Show menu's button, for a test. */
     public static final String SHOW_ID = "es_mesh_viewer_show";
+    /** The choice of the level of detail shown, for a test. */
+    public static final String LEVEL_ID = "es_mesh_viewer_level";
     /** The wireframe's colour, shaded under it or not. */
     public static final int WIRE_COLOR = 0xFF5FD3F3;
+    /** The level of detail the game would draw at this size, for {@link #showLevel}. */
+    public static final int AUTO = -1;
 
     /** How the mesh is drawn: kept per user, so every viewer and the next session agree. */
     public enum Display {
@@ -102,7 +108,13 @@ public class MeshViewerView extends View {
     private final PrefabInstance tree;
     private final MeshRendererComponent renderer;
     private final String[] materials;
-    private final MeshWireframe wireframe;
+    /** By level, once first shown: the mesh of that level alone, and its edges. */
+    private final Mesh[] levels;
+
+    private final MeshWireframe[] wireframes;
+    /** The level looked at, or {@link #AUTO}. */
+    private int level = AUTO;
+
     private final Inspector inspector = new Inspector();
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -112,18 +124,30 @@ public class MeshViewerView extends View {
         this.mesh = mesh;
         String ref = path.getPathWithType();
         this.materials = PrefabBuilder.startingMaterials(ref, mesh);
+        this.levels = new Mesh[1 + mesh.lodCount()];
+        this.wireframes = new MeshWireframe[levels.length];
 
         // the vertices as they are, a skinned mesh in its bind pose: a plain renderer draws no deformation
         ESObject root = new ESObject(mesh.name());
         tree = PrefabInstance.forEditor(() -> false).adopt(root);
-        renderer = root.addComponent(new MeshRendererComponent());
+        renderer = root.addComponent(new MeshRendererComponent() {
+            @Nullable
+            @Override
+            public Mesh mesh() {
+                return level == AUTO ? super.mesh() : alone(level);
+            }
+        });
         renderer.setMeshName(ref);
         renderer.setMaterials(materials.clone());
         viewport.showPrefab(tree);
-        wireframe = new MeshWireframe(mesh);
         viewport.adapter.setOverlay((poseStack, buffers) -> {
             if (Display.current().wire()) {
-                wireframe.draw(poseStack, buffers, WIRE_COLOR);
+                int drawn =
+                        level == AUTO ? MeshLevels.pick(mesh, poseStack.last().pose(), null) : level;
+                if (wireframes[drawn] == null) {
+                    wireframes[drawn] = new MeshWireframe(alone(drawn));
+                }
+                wireframes[drawn].draw(poseStack, buffers, WIRE_COLOR);
             }
         });
         viewport.sceneEditor.topBar.addChild(showMenu());
@@ -159,6 +183,9 @@ public class MeshViewerView extends View {
         setDynamicName(() -> Component.literal(AssetLookup.displayName(path)));
         inspector.inspect(IConfigurable.create(father -> {
             father.addConfigurator(infoGroup());
+            if (mesh.lodCount() > 0) {
+                father.addConfigurator(levelsGroup());
+            }
             father.addConfigurator(materialsGroup());
         }));
     }
@@ -196,6 +223,18 @@ public class MeshViewerView extends View {
 
     public Mesh mesh() {
         return mesh;
+    }
+
+    /** Draws the mesh at one level of detail whatever its size, 0 for the mesh itself, or as the game does. */
+    public void showLevel(int level) {
+        this.level = level;
+    }
+
+    private Mesh alone(int level) {
+        if (levels[level] == null) {
+            levels[level] = mesh.atLevel(level);
+        }
+        return levels[level];
     }
 
     /** Shaded, wireframe, or both: one ticked at a time. */
@@ -257,15 +296,14 @@ public class MeshViewerView extends View {
     private ConfiguratorGroup infoGroup() {
         ConfiguratorGroup group = new ConfiguratorGroup("es.mesh_viewer.info", false);
         int vertices = 0;
-        int triangles = 0;
         int morphs = 0;
+        Mesh finest = mesh.finest();
         for (int s = 0; s < mesh.submeshCount(); s++) {
-            vertices += mesh.submesh(s).vertexCount();
-            triangles += mesh.submesh(s).indices().length / 3;
+            vertices += finest.submesh(s).vertexCount();
             morphs = Math.max(morphs, mesh.submesh(s).morphTargetCount());
         }
         int vertexCount = vertices;
-        int triangleCount = triangles;
+        int triangleCount = mesh.triangleCount(0);
         int morphCount = morphs;
         float[] box = mesh.bounds();
         group.addConfigurators(
@@ -284,6 +322,42 @@ public class MeshViewerView extends View {
                         "es.mesh_viewer.size",
                         () -> String.format(
                                 Locale.ROOT, "%.2f × %.2f × %.2f", box[3] - box[0], box[4] - box[1], box[5] - box[2])));
+        return group;
+    }
+
+    private ConfiguratorGroup levelsGroup() {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.mesh_viewer.lods", false);
+        group.setTips("es.mesh_viewer.lods.tips");
+        List<Integer> choices = new ArrayList<>(List.of(AUTO));
+        for (int k = 0; k <= mesh.lodCount(); k++) {
+            choices.add(k);
+        }
+        var shown = new SelectorConfigurator<>(
+                "es.mesh_viewer.lods.shown",
+                () -> level,
+                this::showLevel,
+                AUTO,
+                true,
+                choices,
+                k -> k == AUTO
+                        ? "es.mesh_viewer.lods.auto"
+                        : Component.translatable("es.mesh_viewer.lod", k).getString());
+        shown.setTips("es.mesh_viewer.lods.shown.tips");
+        shown.setId(LEVEL_ID);
+        group.addConfigurator(shown);
+        for (int k = 0; k <= mesh.lodCount(); k++) {
+            int of = k;
+            var row = DetailsRows.readOnlyRow("", () -> (of == 0
+                            ? Component.translatable("es.mesh_viewer.lod.triangles", mesh.triangleCount(0))
+                            : Component.translatable(
+                                    "es.mesh_viewer.lod.triangles_from",
+                                    mesh.triangleCount(of),
+                                    Math.round(MeshLevels.from(mesh, of))))
+                    .getString());
+            row.setLabel(Component.translatable("es.mesh_viewer.lod", k));
+            row.setTips("es.mesh_viewer.lod.tips");
+            group.addConfigurator(row);
+        }
         return group;
     }
 

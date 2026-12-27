@@ -52,7 +52,10 @@ public final class SortedMeshes {
         }
     }
 
-    private static final Map<Object, Entry> COPIES = new HashMap<>();
+    /** A buffer for each level: a draw of one may still be queued when the same subject is drawn at another. */
+    private record Copy(Object owner, int level) {}
+
+    private static final Map<Copy, Entry> COPIES = new HashMap<>();
     private static long frame;
 
     /** Scratch, reused: drawing is single-threaded and these are the whole mesh's worth. */
@@ -73,25 +76,27 @@ public final class SortedMeshes {
      * view of it has changed enough.
      *
      * @param owner       identifies the subject across frames (the renderer component)
+     * @param level       the level of the mesh it is drawn at: the only one in the buffer
      * @param modelMatrix this subject's transform, camera-relative
      * @return the buffer to draw with, or -1 when there is nothing to sort
      */
-    public static int get(Object owner, Mesh mesh, MeshRenderData data, Matrix4f modelMatrix) {
+    public static int get(Object owner, Mesh mesh, int level, MeshRenderData data, Matrix4f modelMatrix) {
         RenderSystem.assertOnRenderThread();
         MeshStreams streams = data.streams();
         if (streams.indexCount() == 0) {
             return -1;
         }
-        Entry entry = COPIES.get(owner);
+        Copy copy = new Copy(owner, level);
+        Entry entry = COPIES.get(copy);
         if (entry != null && entry.mesh != mesh) {
             // the subject changed model, so its order is about somebody else's triangles
             GlStateManager._glDeleteBuffers(entry.indexBuffer);
-            COPIES.remove(owner);
+            COPIES.remove(copy);
             entry = null;
         }
         if (entry == null) {
             entry = new Entry(GlStateManager._glGenBuffers(), mesh);
-            COPIES.put(owner, entry);
+            COPIES.put(copy, entry);
         }
         entry.usedInFrame = frame;
 
@@ -103,23 +108,23 @@ public final class SortedMeshes {
             return entry.indexBuffer;
         }
         entry.sortedFrom.set(CAMERA);
-        upload(entry, mesh, streams);
+        upload(entry, mesh, level, streams);
         return entry.indexBuffer;
     }
 
     /**
-     * Sorts every section's triangles and writes the whole index buffer.
+     * Sorts the triangles of every section of {@code level} and writes them where they are in the index buffer.
      *
      * <p>Section by section, each one's indices staying submesh-local: the layout has to match the shared buffer
      * exactly, because the sections' offsets and base vertices are the same either way. A sort that moved triangles
      * between sections would draw one material's geometry with another's.
      */
-    private static void upload(Entry entry, Mesh mesh, MeshStreams streams) {
+    private static void upload(Entry entry, Mesh mesh, int level, MeshStreams streams) {
         float[] centroids = streams.centroids(mesh);
         ByteBuffer out = scratch(streams.indexBytes());
-        for (int s = 0; s < streams.sectionCount(); s++) {
-            MeshSection section = streams.section(s);
-            int[] indices = mesh.submesh(s).indices();
+        for (int s = 0; s < streams.submeshCount(); s++) {
+            MeshSection section = streams.section(level, s);
+            int[] indices = mesh.indices(level, s);
             int triangles = section.indexCount() / 3;
             if (order.length < triangles) {
                 order = new int[triangles];
@@ -136,7 +141,8 @@ public final class SortedMeshes {
         // and writing through it here would rewrite whichever array is bound. A buffer object is
         // untyped, so the storage is the same either way.
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, entry.indexBuffer);
-        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, out, GL15.GL_DYNAMIC_DRAW);
+        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, streams.indexBytes(), GL15.GL_DYNAMIC_DRAW);
+        GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, streams.section(level, 0).indexByteOffset(), out);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
     }
 
@@ -188,9 +194,9 @@ public final class SortedMeshes {
         if (COPIES.isEmpty()) {
             return;
         }
-        Iterator<Map.Entry<Object, Entry>> it = COPIES.entrySet().iterator();
+        Iterator<Entry> it = COPIES.values().iterator();
         while (it.hasNext()) {
-            Entry entry = it.next().getValue();
+            Entry entry = it.next();
             if (frame - entry.usedInFrame <= KEEP_FRAMES) {
                 continue;
             }
@@ -209,15 +215,15 @@ public final class SortedMeshes {
         }
     }
 
-    /** How many subjects hold a sorted copy: what a scenario asserts against. */
+    /** How many sorted copies there are: what a scenario asserts against. */
     public static int size() {
         return COPIES.size();
     }
 
-    /** The camera position a subject was last sorted from, in model space, or null; for a test. */
+    /** The camera position a subject was last sorted from as the mesh itself, in model space, or null; for a test. */
     @Nullable
     public static Vector3f sortedFrom(Object owner) {
-        Entry entry = COPIES.get(owner);
+        Entry entry = COPIES.get(new Copy(owner, 0));
         return entry == null ? null : new Vector3f(entry.sortedFrom);
     }
 }

@@ -133,6 +133,11 @@ public final class ImportSettingsEditor {
             combine.setTips("es.import.combine_meshes.tips");
             combine.setId(rowId("es.import.combine_meshes"));
             group.addConfigurator(combine);
+            group.addConfigurator(bool(
+                    "es.import.generate_lods",
+                    "es.import.generate_lods.tips",
+                    () -> settings.get().generateLods(),
+                    value -> onChange.accept(settings.get().withLodsGenerated(value))));
         }
         if (kinds.contains(ImportedKind.PHYSICS)) {
             group.addConfigurator(bool(

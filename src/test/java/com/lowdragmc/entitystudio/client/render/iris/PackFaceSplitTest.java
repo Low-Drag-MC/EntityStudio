@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MeshEdgeSplit;
+import com.lowdragmc.entitystudio.core.mesh.MeshLod;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import java.util.Random;
@@ -120,25 +121,39 @@ class PackFaceSplitTest {
     @Test
     void eachStepIsCutOnceAndKept() {
         Mesh mesh = quad(8f);
-        PackFaceSplit.Steps steps = new PackFaceSplit.Steps();
+        PackFaceSplit.Steps steps = new PackFaceSplit.Steps(0);
         int before = PackFaceSplit.cutsMade();
-        Mesh atSetting = steps.get(mesh, 0, 2f);
-        Mesh finer = steps.get(mesh, 1, 2f);
+        Mesh atSetting = steps.get(mesh, 0, 0, 2f);
+        Mesh finer = steps.get(mesh, 0, 1, 2f);
         assertNotSame(mesh, atSetting);
         assertTrue(MeshEdgeSplit.longestEdge(atSetting) <= 2f);
         assertTrue(MeshEdgeSplit.longestEdge(finer) <= 1f);
-        assertSame(atSetting, steps.get(mesh, 0, 2f));
-        assertSame(finer, steps.get(mesh, 1, 2f));
+        assertSame(atSetting, steps.get(mesh, 0, 0, 2f));
+        assertSame(finer, steps.get(mesh, 0, 1, 2f));
         assertEquals(before + 2, PackFaceSplit.cutsMade());
+    }
+
+    @Test
+    void eachLevelIsCutOnItsOwn() {
+        Mesh mesh = quad(8f).withLods(new MeshLod(new int[][] {{0, 2, 1}}, 0.5f));
+        PackFaceSplit.Steps steps = new PackFaceSplit.Steps(1);
+        Mesh whole = steps.get(mesh, 0, 0, 2f), half = steps.get(mesh, 1, 0, 2f);
+        assertEquals(MeshEdgeSplit.triangleCount(whole) / 2, MeshEdgeSplit.triangleCount(half));
+        assertEquals(0, half.lodCount(), "that level alone");
+        assertSame(half, steps.get(mesh, 1, 0, 2f));
+        assertSame(whole, steps.get(mesh, 0, 0, 2f));
+
+        Mesh small = quad(1f).withLods(new MeshLod(new int[][] {{0, 2, 1}}, 0.5f));
+        assertSame(small, new PackFaceSplit.Steps(1).get(small, 1, 0, 2f), "nothing to cut: drawn at the level of it");
     }
 
     @Test
     void aMeshWithNoLongFaceAtAStepIsDrawnAsItIs() {
         Mesh mesh = quad(1f);
-        PackFaceSplit.Steps steps = new PackFaceSplit.Steps();
+        PackFaceSplit.Steps steps = new PackFaceSplit.Steps(0);
         int before = PackFaceSplit.cutsMade();
-        assertSame(mesh, steps.get(mesh, 0, 2f));
-        assertSame(mesh, steps.get(mesh, 0, 2f));
+        assertSame(mesh, steps.get(mesh, 0, 0, 2f));
+        assertSame(mesh, steps.get(mesh, 0, 0, 2f));
         assertEquals(before + 1, PackFaceSplit.cutsMade(), "found nothing to cut once, and kept that");
     }
 
@@ -146,20 +161,20 @@ class PackFaceSplitTest {
     void aCutPastTheLimitTakesTheNextCoarserStep() {
         // at 2 this needs about 4 million triangles, at 4 about one million
         Mesh mesh = quad(1500f);
-        PackFaceSplit.Steps steps = new PackFaceSplit.Steps();
-        Mesh cut = steps.get(mesh, 0, 2f);
+        PackFaceSplit.Steps steps = new PackFaceSplit.Steps(0);
+        Mesh cut = steps.get(mesh, 0, 0, 2f);
         assertNotSame(mesh, cut);
         float longest = MeshEdgeSplit.longestEdge(cut);
         assertTrue(longest > 2f && longest <= 4f, "cut to " + longest);
         assertTrue(MeshEdgeSplit.triangleCount(cut) <= 2 + PackFaceSplit.MAX_ADDED_TRIANGLES);
         int before = PackFaceSplit.cutsMade();
-        assertSame(cut, steps.get(mesh, 0, 2f), "the refusal kept, not tried again");
+        assertSame(cut, steps.get(mesh, 0, 0, 2f), "the refusal kept, not tried again");
         assertEquals(before, PackFaceSplit.cutsMade());
     }
 
     @Test
     void aMeshNoStepCanCutIsDrawnAsItIs() {
         Mesh mesh = quad(1500f);
-        assertSame(mesh, new PackFaceSplit.Steps().get(mesh, PackFaceSplit.MIN_STEP, 2f / 1024f));
+        assertSame(mesh, new PackFaceSplit.Steps(0).get(mesh, 0, PackFaceSplit.MIN_STEP, 2f / 1024f));
     }
 }

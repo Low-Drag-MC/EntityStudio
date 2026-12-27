@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render.iris;
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshKeyed;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshLevels;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MeshEdgeSplit;
@@ -51,13 +52,14 @@ public final class PackFaceSplit {
     private PackFaceSplit() {}
 
     /**
-     * The mesh to draw for {@code mesh} at {@code pose}: itself, unless a pack with shadows is drawing the level and the
-     * mesh has a face longer than the setting at that size.
+     * The mesh to draw for {@code mesh}'s level {@code level} at {@code pose}: itself, its level to be picked from it,
+     * unless a pack with shadows is drawing the level and that level of the mesh has a face longer than the setting at
+     * that size; then a mesh of that level alone.
      *
      * @param palette the skinning it is drawn with: a skinned mesh is posed at its tree's root, so its object's and its
      *                bones' scale are in the palette
      */
-    public static Mesh forDraw(Mesh mesh, Matrix4f pose, @Nullable SkinPalette palette) {
+    public static Mesh forDraw(Mesh mesh, int level, Matrix4f pose, @Nullable SkinPalette palette) {
         float size = ESClientConfig.shaderPackFaceSize();
         if (!(size > 0f)
                 || !IrisCompat.isUsingShaderPack()
@@ -71,38 +73,22 @@ public final class PackFaceSplit {
             }
             madeAt = size;
         }
-        Mesh drawn = SPLITS.computeIfAbsent(mesh, key -> new Steps()).get(mesh, step(pose, palette), size);
+        Mesh drawn = SPLITS.computeIfAbsent(mesh, key -> new Steps(key.lodCount()))
+                .get(mesh, level, step(pose, palette), size);
         if (drawn != mesh) {
             cutDraws[IrisCompat.isShadowPass() ? 1 : 0]++;
         }
         return drawn;
     }
 
-    /**
-     * The largest axis scale of the pose, times the largest of the skinning matrices', in powers of two with some
-     * slack.
-     */
+    /** The scale it is drawn at ({@link MeshLevels#scaleOf}), in powers of two with some slack. */
     static int step(Matrix4f pose, @Nullable SkinPalette palette) {
-        double scaleSq = largestAxisSq(pose);
-        if (palette != null && palette.size() > 0) {
-            float joints = 0f;
-            for (int i = 0; i < palette.size(); i++) {
-                joints = Math.max(joints, largestAxisSq(palette.matrix(i)));
-            }
-            scaleSq *= joints;
-        }
-        if (!(scaleSq > 0.0) || !Double.isFinite(scaleSq)) {
+        double scale = MeshLevels.scaleOf(pose, palette);
+        if (!(scale > 0.0) || !Double.isFinite(scale)) {
             return 0;
         }
-        double steps = 0.5 * Math.log(scaleSq) / LN2 - Math.log(STEP_SLACK) / LN2 - STEP_NUDGE;
+        double steps = Math.log(scale) / LN2 - Math.log(STEP_SLACK) / LN2 - STEP_NUDGE;
         return Math.max(MIN_STEP, Math.min(MAX_STEP, (int) Math.ceil(steps)));
-    }
-
-    private static float largestAxisSq(Matrix4f m) {
-        float x = m.m00() * m.m00() + m.m01() * m.m01() + m.m02() * m.m02();
-        float y = m.m10() * m.m10() + m.m11() * m.m11() + m.m12() * m.m12();
-        float z = m.m20() * m.m20() + m.m21() * m.m21() + m.m22() * m.m22();
-        return Math.max(x, Math.max(y, z));
     }
 
     /**
@@ -150,16 +136,22 @@ public final class PackFaceSplit {
         return cutDrawsLastFrame[shadowPass ? 1 : 0];
     }
 
-    /** One mesh's cuts by scale step. Never holds the mesh itself, or neither would ever be let go of. */
+    /** One mesh's cuts by level and scale step. Never holds the mesh itself, or neither would ever be let go of. */
     static final class Steps {
-        private final Object[] byStep = new Object[MAX_STEP - MIN_STEP + 1];
+        private static final int STEPS = MAX_STEP - MIN_STEP + 1;
+        private final Object[] kepts;
 
-        Mesh get(Mesh mesh, int step, float size) {
+        Steps(int lodCount) {
+            kepts = new Object[(1 + lodCount) * STEPS];
+        }
+
+        Mesh get(Mesh mesh, int level, int step, float size) {
             for (int k = step; k >= MIN_STEP; k--) {
-                Object kept = byStep[k - MIN_STEP];
+                int at = level * STEPS + k - MIN_STEP;
+                Object kept = kepts[at];
                 if (kept == null) {
-                    kept = cut(mesh, size / (float) Math.scalb(1.0, k));
-                    byStep[k - MIN_STEP] = kept;
+                    kept = cut(mesh.atLevel(level), size / (float) Math.scalb(1.0, k));
+                    kepts[at] = kept;
                 }
                 if (kept == SAME) {
                     return mesh;
@@ -187,7 +179,7 @@ public final class PackFaceSplit {
         }
 
         void release() {
-            for (Object kept : byStep) {
+            for (Object kept : kepts) {
                 if (kept instanceof Mesh cut) {
                     MeshRenderCache.release(cut);
                     IrisMeshCache.release(cut);

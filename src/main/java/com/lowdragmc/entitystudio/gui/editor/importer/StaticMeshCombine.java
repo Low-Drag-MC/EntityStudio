@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MeshLod;
+import com.lowdragmc.entitystudio.core.mesh.MeshReduction;
+import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -87,8 +90,11 @@ final class StaticMeshCombine {
             if (members != null) {
                 MeshGroup group = result.groupOf(mesh.name());
                 String name = free(nameFor(mode, group, mesh), taken);
-                Map<String, List<SubMesh>> byMaterial = byMaterial(members, result.meshMaterials());
-                Mesh combined = merge(name, mesh, byMaterial);
+                List<Integer> levels = levelsWorth(members);
+                Map<String, List<Piece>> byMaterial = byMaterial(
+                        levels.isEmpty() ? members.stream().map(Mesh::finest).toList() : members,
+                        result.meshMaterials());
+                Mesh combined = merge(name, mesh, byMaterial, levels);
                 meshes.add(combined);
                 meshMaterials.put(name, List.copyOf(byMaterial.keySet()));
                 if (mode == CombineMeshes.BY_GROUP && group.outer() != null) {
@@ -165,39 +171,124 @@ final class StaticMeshCombine {
         return name;
     }
 
+    /** A submesh of a mesh to be merged. */
+    private record Piece(Mesh mesh, int section) {
+
+        SubMesh submesh() {
+            return mesh.submesh(section);
+        }
+
+        /** Its triangles at a level of the merged mesh: at its own coarsest past that. */
+        int[] indices(int level) {
+            return mesh.indices(Math.min(level, mesh.lodCount()), section);
+        }
+
+        float error(int level) {
+            int own = Math.min(level, mesh.lodCount());
+            return own == 0 ? 0f : mesh.lod(own).error();
+        }
+    }
+
     /** The members' pieces by the material filling their slot, in order of first use. */
-    private static Map<String, List<SubMesh>> byMaterial(List<Mesh> members, Map<String, List<String>> materials) {
-        Map<String, List<SubMesh>> byMaterial = new LinkedHashMap<>();
+    private static Map<String, List<Piece>> byMaterial(List<Mesh> members, Map<String, List<String>> materials) {
+        Map<String, List<Piece>> byMaterial = new LinkedHashMap<>();
         for (Mesh mesh : members) {
-            List<String> slots = materials.getOrDefault(mesh.name(), List.of());
             for (int i = 0; i < mesh.submeshCount(); i++) {
-                SubMesh piece = mesh.submesh(i);
-                // a slot the file leaves unfilled is one material too: the empty one
-                String material = piece.materialSlot() < slots.size() ? slots.get(piece.materialSlot()) : "";
-                byMaterial.computeIfAbsent(material, m -> new ArrayList<>()).add(piece);
+                byMaterial
+                        .computeIfAbsent(materialOf(mesh, i, materials), m -> new ArrayList<>())
+                        .add(new Piece(mesh, i));
             }
         }
         return byMaterial;
     }
 
-    /** One mesh of {@code byMaterial}'s pieces, on {@code first}'s joint if it has one. */
-    private static Mesh merge(String name, Mesh first, Map<String, List<SubMesh>> byMaterial) {
-        SubMesh[] submeshes = new SubMesh[byMaterial.size()];
-        int slot = 0;
-        for (List<SubMesh> pieces : byMaterial.values()) {
-            submeshes[slot] = concatenate(slot, pieces);
-            slot++;
+    /** The material filling a submesh's slot; a slot the file leaves unfilled is one material too, the empty one. */
+    static String materialOf(Mesh mesh, int section, Map<String, List<String>> materials) {
+        List<String> slots = materials.getOrDefault(mesh.name(), List.of());
+        int slot = mesh.submesh(section).materialSlot();
+        return slot < slots.size() ? slots.get(slot) : "";
+    }
+
+    /**
+     * The members' levels of detail that take enough off all of them together. None does when few of them have any: a
+     * statue's on a large ground would keep the ground whole, where the two of them merged can be given levels.
+     */
+    private static List<Integer> levelsWorth(List<Mesh> members) {
+        List<Integer> worth = new ArrayList<>();
+        int levels = members.stream().mapToInt(Mesh::lodCount).max().orElse(0);
+        long last = 0;
+        for (int level = 0; level <= levels; level++) {
+            long triangles = 0;
+            for (Mesh mesh : members) {
+                triangles += mesh.triangleCount(Math.min(level, mesh.lodCount()));
+            }
+            if (level == 0) {
+                last = triangles;
+            } else if (triangles <= last * MeshReduction.WORTH) {
+                worth.add(level);
+                last = triangles;
+            }
+        }
+        return worth;
+    }
+
+    /**
+     * One mesh of {@code byMaterial}'s pieces, on {@code first}'s joint if it has one, with those of their levels of
+     * detail {@code levels} says.
+     */
+    private static Mesh merge(String name, Mesh first, Map<String, List<Piece>> byMaterial, List<Integer> levels) {
+        List<List<Piece>> slots = List.copyOf(byMaterial.values());
+        SubMesh[] submeshes = new SubMesh[slots.size()];
+        for (int slot = 0; slot < submeshes.length; slot++) {
+            List<SubMesh> pieces = slots.get(slot).stream().map(Piece::submesh).toList();
+            submeshes[slot] = joined(slot, pieces, indices(slots.get(slot), 0), new MorphTarget[0]);
+        }
+        MeshLod[] lods = new MeshLod[levels.size()];
+        for (int made = 0; made < lods.length; made++) {
+            int level = levels.get(made);
+            int[][] indices = new int[submeshes.length][];
+            float error = 0f;
+            for (int slot = 0; slot < submeshes.length; slot++) {
+                indices[slot] = indices(slots.get(slot), level);
+                for (Piece piece : slots.get(slot)) {
+                    error = Math.max(error, piece.error(level));
+                }
+            }
+            lods[made] = new MeshLod(indices, error);
         }
         return first.skinJointCount() == 0
-                ? new Mesh(name, new String[0], new Matrix4f[0], submeshes)
+                ? new Mesh(name, new String[0], new Matrix4f[0], submeshes, lods)
                 : new Mesh(
                         name,
                         new String[] {first.skinJointName(0)},
                         new Matrix4f[] {new Matrix4f(first.inverseBind(0))},
-                        submeshes);
+                        submeshes,
+                        lods);
     }
 
-    private static SubMesh concatenate(int slot, List<SubMesh> pieces) {
+    /** The pieces' triangles at one level, one piece's after another's, each moved past the vertices before its own. */
+    private static int[] indices(List<Piece> pieces, int level) {
+        int count = 0;
+        for (Piece piece : pieces) {
+            count += piece.indices(level).length;
+        }
+        int[] merged = new int[count];
+        int vertex = 0;
+        int index = 0;
+        for (Piece piece : pieces) {
+            for (int i : piece.indices(level)) {
+                merged[index++] = i + vertex;
+            }
+            vertex += piece.submesh().vertexCount();
+        }
+        return merged;
+    }
+
+    /**
+     * The vertices of all of {@code pieces}, one piece's after another's, under {@code indices}. All of them are
+     * weighted to joints of one table, or none is.
+     */
+    static SubMesh joined(int slot, List<SubMesh> pieces, int[] indices, MorphTarget[] morphTargets) {
         if (pieces.size() == 1) {
             SubMesh only = pieces.getFirst();
             return new SubMesh(
@@ -208,17 +299,15 @@ final class StaticMeshCombine {
                     only.colors(),
                     only.joints(),
                     only.weights(),
-                    only.indices());
+                    indices,
+                    morphTargets);
         }
         int vertices = 0;
-        int indices = 0;
         boolean colored = false;
         for (SubMesh piece : pieces) {
             vertices += piece.vertexCount();
-            indices += piece.indices().length;
             colored |= piece.colors() != null;
         }
-        // the pieces of one bin are all weighted to its joint or none of them is (binOf)
         boolean skinned = pieces.getFirst().isSkinned();
         float[] positions = new float[vertices * 3];
         float[] normals = new float[vertices * 3];
@@ -226,9 +315,7 @@ final class StaticMeshCombine {
         byte[] colors = colored ? new byte[vertices * 4] : null;
         byte[] joints = skinned ? new byte[vertices * 4] : null;
         float[] weights = skinned ? new float[vertices * 4] : null;
-        int[] merged = new int[indices];
         int vertex = 0;
-        int index = 0;
         for (SubMesh piece : pieces) {
             int count = piece.vertexCount();
             System.arraycopy(piece.positions(), 0, positions, vertex * 3, count * 3);
@@ -246,11 +333,8 @@ final class StaticMeshCombine {
                 System.arraycopy(piece.joints(), 0, joints, vertex * 4, count * 4);
                 System.arraycopy(piece.weights(), 0, weights, vertex * 4, count * 4);
             }
-            for (int i : piece.indices()) {
-                merged[index++] = i + vertex;
-            }
             vertex += count;
         }
-        return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, merged);
+        return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
     }
 }

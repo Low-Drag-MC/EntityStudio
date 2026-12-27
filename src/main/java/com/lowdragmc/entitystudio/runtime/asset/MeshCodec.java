@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MeshLod;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -68,6 +70,20 @@ public final class MeshCodec {
             submeshes.add(subTag);
         }
         tag.put("submeshes", submeshes);
+        if (mesh.lodCount() > 0) {
+            ListTag lods = new ListTag();
+            for (int level = 1; level <= mesh.lodCount(); level++) {
+                CompoundTag lodTag = new CompoundTag();
+                lodTag.putFloat("error", mesh.lod(level).error());
+                ListTag indices = new ListTag();
+                for (int[] submesh : mesh.lod(level).indices()) {
+                    indices.add(new IntArrayTag(submesh));
+                }
+                lodTag.put("indices", indices);
+                lods.add(lodTag);
+            }
+            tag.put("lods", lods);
+        }
         return tag;
     }
 
@@ -111,7 +127,18 @@ public final class MeshCodec {
                     subTag.getIntArray("indices"),
                     targets);
         }
-        return new Mesh(tag.getString("name"), skinJoints, invBind, submeshes);
+        ListTag lodsTag = tag.getList("lods", Tag.TAG_COMPOUND);
+        MeshLod[] lods = new MeshLod[lodsTag.size()];
+        for (int level = 0; level < lods.length; level++) {
+            CompoundTag lodTag = lodsTag.getCompound(level);
+            ListTag indicesTag = lodTag.getList("indices", Tag.TAG_INT_ARRAY);
+            int[][] indices = new int[indicesTag.size()][];
+            for (int s = 0; s < indices.length; s++) {
+                indices[s] = indicesTag.getIntArray(s);
+            }
+            lods[level] = new MeshLod(indices, lodTag.getFloat("error"));
+        }
+        return new Mesh(tag.getString("name"), skinJoints, invBind, submeshes, lods);
     }
 
     /**
@@ -120,6 +147,9 @@ public final class MeshCodec {
      */
     @Nullable
     public static CollisionMesh readCollision(CompoundTag tag) {
+        if (tag.contains("lods")) {
+            return CollisionMesh.of(read(tag)); // some of its vertices may be a coarser level's alone
+        }
         ListTag submeshesTag = tag.getList("submeshes", Tag.TAG_COMPOUND);
         float[][] positions = new float[submeshesTag.size()][];
         int[][] indices = new int[submeshesTag.size()][];
