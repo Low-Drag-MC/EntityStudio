@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -13,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.LightSampling;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.RegistrySearchComponent;
@@ -22,7 +24,11 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.DoubleSummaryStatistics;
 import java.util.Set;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -30,10 +36,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * <b>The three renderers that draw the game's own geometry</b> — an item, a block state, and
@@ -99,10 +107,65 @@ public class ItemRenderScenario implements UIScenario {
 
         editorSection(s);
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.check("⭐ whatever its size, its normals are of length one, so it is lit as it is unscaled", ctx -> {
+            Matrix4f scaled = new Matrix4f().rotateY(0.6f).rotateX(0.3f).scale(16f);
+            var block = new NormalLengths();
+            VanillaDrawing.drawBlock(
+                    block.context(), EsFixtures.FIXTURE_BLOCK.defaultBlockState(), scaled, LightSampling.POINT);
+            var item = new NormalLengths();
+            VanillaDrawing.drawItem(item.context(), new ItemStack(HELD), ItemDisplayContext.NONE, scaled, null);
+            ctx.log("block " + block.lengths + ", item " + item.lengths);
+            return block.ofOne() && item.ofOne();
+        });
 
         worldSection(s);
         livingHostSection(s);
         teardown(s);
+    }
+
+    /** Takes what is drawn into it for the lengths of its normals alone. */
+    private static final class NormalLengths implements VertexConsumer {
+
+        private final DoubleSummaryStatistics lengths = new DoubleSummaryStatistics();
+
+        private PrefabRenderContext context() {
+            return new PrefabRenderContext(new PoseStack(), type -> this, LightTexture.FULL_BRIGHT, false);
+        }
+
+        private boolean ofOne() {
+            return lengths.getCount() > 0 && lengths.getMin() > 0.98 && lengths.getMax() < 1.02;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            lengths.accept(Math.sqrt(x * x + y * y + z * z));
+            return this;
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            return this;
+        }
     }
 
     /** <b>The editor has no entity, so the local player stands in</b> — {@code VanillaDrawing.hostFor}. */

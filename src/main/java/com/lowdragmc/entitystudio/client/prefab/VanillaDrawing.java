@@ -32,7 +32,9 @@ import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Submits an item or a block through Minecraft's own renderers — the counterpart to {@link MeshDrawing}, for geometry
@@ -106,6 +108,18 @@ public final class VanillaDrawing {
     }
 
     /**
+     * Into the object's space, its normals as long as they were. A scale changes their length, and what puts that right
+     * ({@code PoseStack.Pose.transformNormal}) is not asked for the normals a model was baked with
+     * ({@code IVertexConsumerExtension.applyBakedNormals}): a block drawn sixteen times its size was lit as in shadow.
+     */
+    private static void into(PoseStack poseStack, Matrix4f matrix) {
+        poseStack.mulPose(matrix);
+        Matrix3f normal = poseStack.last().normal();
+        Vector3f length = normal.getScale(new Vector3f());
+        normal.scale(1f / length.x, 1f / length.y, 1f / length.z);
+    }
+
+    /**
      * Draws one stack at {@code matrix}, in the object's space.
      *
      * @param host the wearer, or null. Passed on to vanilla because an item model may depend on it — a bow bends as
@@ -122,7 +136,7 @@ public final class VanillaDrawing {
         }
         PoseStack poseStack = context.poseStack();
         poseStack.pushPose();
-        poseStack.mulPose(matrix);
+        into(poseStack, matrix);
         StudioProfiler.beginSubmit();
         Minecraft minecraft = Minecraft.getInstance();
         minecraft
@@ -164,7 +178,7 @@ public final class VanillaDrawing {
         Minecraft minecraft = Minecraft.getInstance();
         PoseStack poseStack = context.poseStack();
         poseStack.pushPose();
-        poseStack.mulPose(matrix);
+        into(poseStack, matrix);
         // into a vanilla model's space — y down, facing -z — where the layer's numbers are written
         poseStack.mulPose(Axis.XP.rotationDegrees(180f));
         StudioProfiler.beginSubmit();
@@ -236,7 +250,7 @@ public final class VanillaDrawing {
         }
         PoseStack poseStack = context.poseStack();
         poseStack.pushPose();
-        poseStack.mulPose(matrix);
+        into(poseStack, matrix);
         poseStack.translate(-0.5f, -0.5f, -0.5f);
         boolean perVertex = MeshDrawing.litPerVertex(
                 context, sampling, BLOCK_BOX, poseStack.last().pose(), null);
