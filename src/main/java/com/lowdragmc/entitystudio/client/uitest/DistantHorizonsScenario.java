@@ -331,7 +331,8 @@ public class DistantHorizonsScenario implements UIScenario {
             int[] picture = EsUiTest.screenSnapshot();
             int changed = EsUiTest.pixelsDiffering(ctx.get(BEFORE), picture, 24);
             ctx.put(BEFORE, picture);
-            boolean still = now - since[0] > 5_000 && changed < picture.length / 500;
+            boolean still = now - since[0] > 5_000 && changed < picture.length / 500
+                    || now - since[0] > 20_000 && IrisCompat.isUsingShaderPack(); // whose clouds never stand still
             if (still) {
                 ctx.log("after " + (now - since[0]) / 1000 + " s, " + changed + " pixels still changing");
             }
