@@ -428,7 +428,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         if (settings == null || on == null || getLevel() != minecraft.level) {
             return true;
         }
-        float within = RenderBounds.seenWithin(on, settings, on.root().visibleDistance());
+        float within = RenderBounds.seenWithin(on, settings, RenderBounds.wholeSeenWithin(body, on.root()));
         if (within == 0f && !settings.cullsByDistance()) {
             return true;
         }

@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.phys.AABB;
@@ -58,6 +59,9 @@ public final class RenderBounds {
 
     private static int frame = Integer.MIN_VALUE;
     private static final Map<Entity, AABB> ENTITIES = new IdentityHashMap<>();
+    /** {@link #knownBox} of those that must not be culled. */
+    private static final Map<Entity, AABB> KNOWN = new IdentityHashMap<>();
+
     private static final Map<ESComponent, Seen> COMPONENTS = new IdentityHashMap<>();
     private static final RenderBox BOX = new RenderBox();
     private static final Matrix4f TO_WORLD = new Matrix4f();
@@ -98,6 +102,7 @@ public final class RenderBounds {
      */
     public static void endFrame() {
         ENTITIES.clear();
+        KNOWN.clear();
         COMPONENTS.clear();
         PLACES.clear();
         FLAGS.clear();
@@ -145,28 +150,29 @@ public final class RenderBounds {
         rollFrame();
         boolean prop = entity instanceof StudioEntity studioEntity && !studioEntity.hasBox();
         BEYOND.remove(entity);
-        boolean far = !IrisCompat.isShadowPass() && FarDrawing.reaches(entity, camX, camY, camZ);
-        if (far && FarDrawing.takes(entity, camX, camY, camZ)) {
+        float own = VisibleDistance.of(entity);
+        boolean far = own > 0f && FarDrawing.reaches(entity, camX, camY, camZ);
+        if (far && !IrisCompat.isShadowPass() && FarDrawing.takes(entity, camX, camY, camZ)) {
             return false;
         }
         culled = entity;
+        culledFrom = own > 0f ? seenWhole(entity, new Vec3(camX, camY, camZ)) : 0f;
         // distance first, before anything is measured: every entity in the level is asked every frame. Past it, only
         // renderers never culled by distance are drawn (Unreal's bNeverDistanceCull), not the entity's own model
-        boolean beyond = !far && !prop && !entity.shouldRender(camX, camY, camZ);
+        boolean beyond = !far
+                && (!prop && !entity.shouldRender(camX, camY, camZ)
+                        || own > 0f && culledFrom == 0f && isAllByDistance(entity));
         if (beyond && !anyNeverDistanceCulled(entity)) {
             letGoOfDrawnBox(studio);
-            return entity.noCulling ? null : false;
+            return false;
         }
         AABB box = cullingBox(entity);
         Flags flags = FLAGS.get(entity);
-        Vec3 eye = new Vec3(camX, camY, camZ);
-        culledFrom = seenWhole(entity, box, eye);
-        beyond |= !far && isPastItsDistance(entity, box, eye);
         // vanilla's never-culled entity stays so; its renderers' draw distances still hold
         if (entity.noCulling && !prop) {
             culledBy = null;
             if (!beyond) {
-                return null;
+                return far ? true : null; // which would ask how far Minecraft shows it
             }
             if (flags == null || !flags.neverDistanceCull) {
                 return false;
@@ -202,22 +208,67 @@ public final class RenderBounds {
     }
 
     /**
-     * Whether all {@code entity} shows is prefabs seen from less far than this camera is: it is then not drawn at all,
-     * its name and its shadow included.
+     * Whether all {@code entity} shows is prefabs seen from less far than {@code eye} is: nothing of it is drawn then,
+     * its name, its shadow and its bars included.
      */
-    private static boolean isPastItsDistance(Entity entity, AABB box, Vec3 eye) {
-        if (box == NOT_CULLED) {
-            return false;
-        }
-        double distance = VisibleDistance.ofAllShown(entity, !(entity instanceof StudioEntity)) * visibleScale();
-        return distance > 0 && box.distanceToSqr(eye) > distance * distance;
+    public static boolean isPastItsDistance(Entity entity, Vec3 eye) {
+        return VisibleDistance.of(entity) > 0f && isAllByDistance(entity) && seenWhole(entity, eye) == 0f;
     }
 
-    /** {@link Cull#seenFrom} of {@code entity}, whose box this is, from {@code eye}. */
-    private static float seenWhole(Entity entity, AABB box, Vec3 eye) {
-        float from = box == NOT_CULLED ? 0f : VisibleDistance.of(entity);
-        double distance = from * visibleScale();
-        return box.distanceToSqr(eye) <= distance * distance ? from : 0f;
+    private static boolean isAllByDistance(Entity entity) {
+        return VisibleDistance.isAllItShows(entity, !(entity instanceof StudioEntity));
+    }
+
+    /** {@link Cull#seenFrom} of {@code entity} from {@code eye}. */
+    private static float seenWhole(Entity entity, Vec3 eye) {
+        float from = VisibleDistance.of(entity);
+        return from > 0f && isWithin(entity, from * visibleScale(), eye) ? from : 0f;
+    }
+
+    /**
+     * Whether the nearest of what {@code entity} draws is within {@code distance} of {@code eye}: by where the entity is,
+     * when nothing of it can say where it draws. One further off than it could have grown to since it was measured is not
+     * measured, which waits for its pose; now and then it is all the same.
+     */
+    public static boolean isWithin(Entity entity, double distance, Vec3 eye) {
+        double away = entity.position().distanceTo(eye);
+        if (away <= distance) {
+            return true;
+        }
+        ESEntityRuntime trees = ESEntityRuntime.of(entity);
+        if (trees != null
+                && away - distance > trees.drawnReach() * 1.25 + 1
+                && (ESFrameDriver.frame() + entity.getId()) % REACH_MEASURED_FRAMES != 0) {
+            return false;
+        }
+        AABB box = knownBox(entity);
+        return box.getSize() > 0 && box.distanceToSqr(eye) <= distance * distance;
+    }
+
+    private static final int REACH_MEASURED_FRAMES = 32;
+
+    /**
+     * How far away the whole of {@code root}'s tree on {@code entity} is seen from where the camera is, as
+     * {@link Cull#seenWithin} has it, for what of it no renderer draws; 0 for no limit.
+     */
+    public static float wholeSeenWithin(@Nullable Entity entity, ESObject root) {
+        float distance = root.visibleDistance();
+        return distance == 0f || entity == null
+                ? distance
+                : new Cull(null, false, seenWhole(entity, eye())).seenWithin(root);
+    }
+
+    /** Whether {@code object}, of a prefab on {@code entity}, is seen from where the camera is, by where the entity is. */
+    public static boolean isSeen(Entity entity, @Nullable ESObject object) {
+        if (object == null) {
+            return true;
+        }
+        float within = seenWithin(object, null, wholeSeenWithin(entity, object.root()));
+        return within == 0f || isNearEnough(null, within, entity.position().distanceTo(eye()), 0);
+    }
+
+    private static Vec3 eye() {
+        return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
     }
 
     /** What an object's {@link ESObject#visibleDistance} is taken times: Entity Distance, which never lengthens it. */
@@ -296,14 +347,13 @@ public final class RenderBounds {
     @Nullable
     public static Cull cullFor(Entity entity, boolean shadowPass) {
         if (shadowPass) {
-            AABB box = cullingBox(entity);
-            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            cullingBox(entity); // its renderers' boxes, which a pack that did not ask about it has not had measured
             // as in the main pass, vanilla's never-culled entity has no frustum for its renderers to be culled by
             boolean prop = entity instanceof StudioEntity studio && !studio.hasBox();
             return new Cull(
                     entity.noCulling && !prop ? null : shadowFrustum(),
                     BEYOND.contains(entity),
-                    seenWhole(entity, box, eye));
+                    seenWhole(entity, eye()));
         }
         return culled == entity ? new Cull(culledBy, BEYOND.contains(entity), culledFrom) : null;
     }
@@ -395,7 +445,7 @@ public final class RenderBounds {
         PrefabInstance tree = object == null ? null : object.tree();
         float within = seenWithin(object, settings, tree == null ? 0f : cull.seenWithin(tree.root()));
         if (within > 0f || settings != null && settings.cullsByDistance()) {
-            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            Vec3 eye = eye();
             double distance = -1, radius = 0;
             if (seen != null) {
                 AABB box = seen.box();
@@ -442,7 +492,7 @@ public final class RenderBounds {
         }
         if (within > 0f && !settings.neverDistanceCull) {
             double x = boxes[at + 3] - boxes[at], y = boxes[at + 4] - boxes[at + 1], z = boxes[at + 5] - boxes[at + 2];
-            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            Vec3 eye = eye();
             double distance =
                     Math.sqrt(eye.distanceToSqr(boxes[at] + x / 2, boxes[at + 1] + y / 2, boxes[at + 2] + z / 2));
             if (!isNearEnough(null, within, distance, Math.sqrt(x * x + y * y + z * z) / 2)) {
@@ -564,6 +614,7 @@ public final class RenderBounds {
             walkedThisFrame = 0;
             frame = now;
             ENTITIES.clear();
+            KNOWN.clear();
             COMPONENTS.clear();
             PLACES.clear();
             FLAGS.clear();
@@ -589,8 +640,28 @@ public final class RenderBounds {
                 FLAGS.put(entity, new Flags(neverCulled, neverDistanceCull));
             }
             IESEntity.of(entity).esSetDrawnBox(box == NOT_CULLED || neverCulled ? EVERYWHERE : box);
+            ESEntityRuntime trees = ESEntityRuntime.of(entity);
+            if (trees != null) {
+                trees.setDrawnReach((float) reachOf(entity));
+            }
         }
         return box;
+    }
+
+    /** {@link #cullingBox}, or of one that must not be culled the box of all that can say where it draws; empty for none. */
+    public static AABB knownBox(Entity entity) {
+        AABB box = cullingBox(entity);
+        return box == NOT_CULLED ? KNOWN.getOrDefault(entity, NOT_CULLED) : box;
+    }
+
+    /** How far {@link #knownBox} goes from where {@code entity} is. */
+    public static double reachOf(Entity entity) {
+        AABB box = knownBox(entity);
+        return box.getSize() == 0
+                ? 0
+                : Math.sqrt(Mth.square(Math.max(box.maxX - entity.getX(), entity.getX() - box.minX))
+                        + Mth.square(Math.max(box.maxY - entity.getY(), entity.getY() - box.minY))
+                        + Mth.square(Math.max(box.maxZ - entity.getZ(), entity.getZ() - box.minZ)));
     }
 
     /** {@link #boxForCulling} of an entity that must not be culled: too big to be hidden behind anything. */
@@ -692,6 +763,9 @@ public final class RenderBounds {
         }
         // a body with a box of its own is culled by it and what is known; a prop with none, only when all is known
         if (!known && !hasOwn) {
+            if (grown) {
+                KNOWN.put(entity, new AABB(GROWN[0], GROWN[1], GROWN[2], GROWN[3], GROWN[4], GROWN[5]));
+            }
             return NOT_CULLED;
         }
         return grown ? new AABB(GROWN[0], GROWN[1], GROWN[2], GROWN[3], GROWN[4], GROWN[5]) : own;
@@ -1050,8 +1124,9 @@ public final class RenderBounds {
     }
 
     /**
-     * Everything {@link #walk} reads of a tree besides its shape ({@link ESObject#structureEpoch}), in the order it reads
-     * it: each object's switches and TRS, each component's switch, drawer inputs and bounds settings.
+     * Everything {@link #walk} reads of a tree besides its shape ({@link ESObject#structureEpoch}) and how far its objects
+     * are seen ({@link ESObject#visibleDistanceEpoch}), in the order it reads it: each object's switches and TRS, each
+     * component's switch, drawer inputs and bounds settings.
      */
     private static final class Tape {
         private float[] values = new float[64];

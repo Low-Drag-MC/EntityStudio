@@ -2082,6 +2082,17 @@ public final class ESEntityRuntime {
         return lastDrawnNanos;
     }
 
+    private float drawnReach = Float.POSITIVE_INFINITY;
+
+    /** How far what these trees draw went from the entity when it was last measured, in blocks; infinite before that. */
+    public float drawnReach() {
+        return drawnReach;
+    }
+
+    public void setDrawnReach(float reach) {
+        drawnReach = reach;
+    }
+
     /**
      * How recently something must have been drawn to count as on screen. A window, not "drawn last frame", because the
      * answer is written during the previous frame's render and frames vary in length; Unreal's

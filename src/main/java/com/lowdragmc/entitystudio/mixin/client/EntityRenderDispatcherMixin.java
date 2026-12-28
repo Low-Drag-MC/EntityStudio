@@ -1,11 +1,14 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.lowdragmc.entitystudio.client.far.FarCopies;
+import com.lowdragmc.entitystudio.client.far.FarDrawing;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.TurnedShadow;
@@ -18,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.BlobShadowComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
@@ -103,6 +107,16 @@ public class EntityRenderDispatcherMixin {
             MultiBufferSource bufferSource,
             int packedLight) {
         return z + MoverVisualOffset.of(entity, partialTicks).z;
+    }
+
+    /**
+     * One drawn from afar, or with something standing in for it, is not drawn by the level too. Some kinds are for more
+     * than where they are, whatever {@code EntityRendererMixin} answers: a crystal for its beam.
+     */
+    @ModifyReturnValue(method = "shouldRender", at = @At("RETURN"))
+    private boolean entitystudio$drawnOnce(
+            boolean drawn, Entity entity, Frustum frustum, double camX, double camY, double camZ) {
+        return drawn && !FarDrawing.hasTaken(entity) && !FarCopies.standsInFor(entity);
     }
 
     // ---- a body standing in a frame of its own (doc 43, R9.6) ----
@@ -232,7 +246,10 @@ public class EntityRenderDispatcherMixin {
             @Share("shadow") LocalRef<BlobShadowComponent> said) {
         BlobShadowComponent shadow = BlobShadowComponent.of(entity);
         said.set(shadow);
-        return shadow == null ? original.call(renderer, entity) : shadow.drawnRadius();
+        if (shadow == null) {
+            return original.call(renderer, entity);
+        }
+        return RenderBounds.isSeen(entity, shadow.owner()) ? shadow.drawnRadius() : 0f;
     }
 
     @ModifyExpressionValue(

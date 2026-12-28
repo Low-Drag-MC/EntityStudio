@@ -58,7 +58,7 @@ public final class FarDrawing {
     /** A body smaller than this many pixels across the screen's height is not drawn. */
     private static final float SMALLEST_PIXELS = 1f;
 
-    /** Behind one that cannot say how far it draws, an effect for one: still not cut off by the far plane. */
+    /** How far one is taken to draw at least, as not all of it can say, an effect for one: not cut off by the far plane. */
     private static final double UNKNOWN_REACH = 64;
 
     /** Those seen about as far go out of sight together, this many blocks apart at most: each fog is a batch. */
@@ -68,13 +68,13 @@ public final class FarDrawing {
      * @param range    how far it is seen
      * @param away     how far it is
      * @param near     how far the nearest of what it draws is
-     * @param reach    how far what it draws goes from where it is; 0 when it cannot say
+     * @param reach    how far what it draws goes from where it is; 0 when none of it can say
      * @param copy     what it stands in with, or null for the body itself
      */
     private record Seen(Entity entity, double range, double away, double near, double reach, @Nullable FarCopy copy) {}
 
     private static Seen seen(Entity entity, double away, Vec3 eye, @Nullable FarCopy copy) {
-        return new Seen(entity, rangeOf(entity), away, nearest(entity, away, eye), reachOf(entity), copy);
+        return new Seen(entity, rangeOf(entity), away, nearest(entity, away, eye), RenderBounds.reachOf(entity), copy);
     }
 
     /**
@@ -132,11 +132,12 @@ public final class FarDrawing {
     /** Whether {@code entity} is seen from as far as this camera is by a distance of its own, however small it is. */
     public static boolean reaches(Entity entity, double camX, double camY, double camZ) {
         double range = rangeOf(entity);
-        if (range <= 0) {
-            return false;
-        }
-        double away = Math.sqrt(entity.distanceToSqr(camX, camY, camZ));
-        return away <= range || nearest(entity, away, new Vec3(camX, camY, camZ)) <= range;
+        return range > 0 && RenderBounds.isWithin(entity, range, new Vec3(camX, camY, camZ));
+    }
+
+    /** Whether {@code entity} is among those the level's pass left to this one. */
+    public static boolean hasTaken(Entity entity) {
+        return TAKEN.containsKey(entity);
     }
 
     /** Whether {@code entity}, which this camera {@link #reaches}, is drawn here and not by the level's entity pass. */
@@ -155,7 +156,7 @@ public final class FarDrawing {
         }
         double away = Math.sqrt(entity.distanceToSqr(camX, camY, camZ));
         BlockPos at = entity.blockPosition();
-        if (away + reachOf(entity) < levelClear()
+        if (away + RenderBounds.reachOf(entity) < levelClear()
                 && (level.isOutsideBuildHeight(at.getY()) || minecraft.levelRenderer.isSectionCompiled(at))) {
             return false;
         }
@@ -177,17 +178,8 @@ public final class FarDrawing {
     }
 
     private static double nearest(Entity entity, double away, Vec3 eye) {
-        AABB box = RenderBounds.cullingBox(entity);
+        AABB box = RenderBounds.knownBox(entity);
         return box.getSize() == 0 ? away : Math.min(away, Math.sqrt(box.distanceToSqr(eye)));
-    }
-
-    private static double reachOf(Entity entity) {
-        AABB box = RenderBounds.cullingBox(entity);
-        if (box.getSize() == 0) {
-            return 0; // it cannot say
-        }
-        double x = box.getXsize(), y = box.getYsize(), z = box.getZsize();
-        return box.getCenter().distanceTo(entity.position()) + Math.sqrt(x * x + y * y + z * z) / 2;
     }
 
     public static void draw(RenderLevelStageEvent event) {
@@ -201,10 +193,10 @@ public final class FarDrawing {
                 bodies.add(seen(entity, entity.position().distanceTo(eye), eye, copy));
             }
         }
-        bodies.removeIf(body -> body.near > body.range);
+        bodies.removeIf(body -> !(body.near <= body.range)); // nor one that is nowhere, NaN
         furthest = 0f;
         for (Seen body : bodies) {
-            furthest = Math.max(furthest, (float) (body.away + (body.reach > 0 ? body.reach : UNKNOWN_REACH)) + 1f);
+            furthest = Math.max(furthest, (float) (body.away + Math.max(body.reach, UNKNOWN_REACH)) + 1f);
         }
         float levelStart = RenderSystem.getShaderFogStart(), levelEnd = RenderSystem.getShaderFogEnd();
         // under water by itself: on a short render distance its fog ends with that
@@ -289,14 +281,14 @@ public final class FarDrawing {
                 }
             }
         } finally {
+            drawingCopy = false;
+            DrawFog.set(null);
+            RenderBounds.forget();
             Dissolve.end();
             if (asNear) {
                 FarAsNear.drawn(projection, within);
             }
             DistantTerrain.takeOut();
-            drawingCopy = false;
-            DrawFog.set(null);
-            RenderBounds.forget();
         }
     }
 

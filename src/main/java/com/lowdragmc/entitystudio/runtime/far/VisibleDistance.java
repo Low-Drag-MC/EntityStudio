@@ -14,10 +14,10 @@ public final class VisibleDistance {
 
     private VisibleDistance() {}
 
-    /** The furthest any prefab on {@code entity} is seen, blocks; 0 when each leaves it to Minecraft. */
+    /** The furthest any prefab drawn on {@code entity} is seen, blocks; 0 when each leaves it to Minecraft. */
     public static float of(Entity entity) {
         ESEntityRuntime trees = ESEntityRuntime.of(entity);
-        return trees == null ? 0f : furthest(entity, trees);
+        return trees == null ? 0f : furthest(entity, trees, true);
     }
 
     /** {@link #of} within what the server allows. */
@@ -25,12 +25,19 @@ public final class VisibleDistance {
         return Math.min(of(entity), ESServerConfig.farVisibilityLimit());
     }
 
+    /** With those not drawn: one may be drawn again without a word to who asks this. */
     static float furthest(Entity entity, ESEntityRuntime trees) {
-        List<ESMount> mounts = ESMounts.of(entity).mounts();
+        return furthest(entity, trees, false);
+    }
+
+    private static float furthest(Entity entity, ESEntityRuntime trees, boolean drawnOnly) {
+        ESMounts all = ESMounts.of(entity);
+        List<ESMount> mounts = all.mounts();
         float furthest = 0f;
         for (int i = 0; i < mounts.size(); i++) {
-            PrefabInstance tree = trees.instance(mounts.get(i).id());
-            if (tree != null && tree.root().isEnabled()) {
+            ESMount mount = mounts.get(i);
+            PrefabInstance tree = trees.instance(mount.id());
+            if (tree != null && tree.root().isEnabled() && (!drawnOnly || all.draws(mount))) {
                 furthest = Math.max(furthest, tree.root().visibleDistance());
             }
         }
@@ -38,32 +45,28 @@ public final class VisibleDistance {
     }
 
     /**
-     * How far away anything of {@code entity} is seen when all it shows is prefabs with a distance of their own; 0 when
-     * something it shows has none.
+     * Whether all {@code entity} shows is prefabs with a distance of their own.
      *
      * @param hasModel whether it has a model of its own, drawn unless a prefab takes its place
      */
-    public static float ofAllShown(Entity entity, boolean hasModel) {
+    public static boolean isAllItShows(Entity entity, boolean hasModel) {
         ESEntityRuntime trees = ESEntityRuntime.of(entity);
         if (trees == null) {
-            return 0f;
+            return false;
         }
         ESMounts all = ESMounts.of(entity);
         List<ESMount> mounts = all.mounts();
-        float furthest = 0f;
         for (int i = 0; i < mounts.size(); i++) {
             ESMount mount = mounts.get(i);
             PrefabInstance tree = trees.instance(mount.id());
             if (tree == null || !tree.root().isEnabled() || !all.draws(mount)) {
                 continue;
             }
-            float distance = tree.root().visibleDistance();
-            if (distance == 0f) {
-                return 0f;
+            if (tree.root().visibleDistance() == 0f) {
+                return false;
             }
-            furthest = Math.max(furthest, distance);
             hasModel &= !all.hidesHostRender(mount);
         }
-        return hasModel ? 0f : furthest;
+        return !hasModel;
     }
 }

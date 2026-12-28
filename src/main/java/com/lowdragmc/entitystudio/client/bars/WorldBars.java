@@ -345,7 +345,7 @@ public final class WorldBars {
                     : !component.shown()) {
                 continue;
             }
-            if (entity.isInvisibleTo(player) || entity.isSpectator()) {
+            if (entity.isInvisibleTo(player) || entity.isSpectator() || RenderBounds.isPastItsDistance(entity, eye)) {
                 continue;
             }
             Seen seen = SEEN.computeIfAbsent(entity, key -> new Seen());

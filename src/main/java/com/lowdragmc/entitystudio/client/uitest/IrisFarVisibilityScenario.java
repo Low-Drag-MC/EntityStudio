@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.far.FarCopies;
+import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -31,10 +33,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import net.irisshaders.iris.Iris;
 import net.minecraft.client.CameraType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
@@ -74,6 +78,18 @@ public class IrisFarVisibilityScenario implements UIScenario {
     private static final String BLENDS = "FarBlends";
     private static final String BLENDS_UNLIT = "FarBlendsUnlit";
     static final String NAME = "IrisFarRow";
+
+    private static final ResourceLocation SMALL = ResourceLocation.fromNamespaceAndPath("estest", "iris_far_small");
+    private static final Block SMALL_LOOK = Blocks.LAPIS_BLOCK;
+    private static final String FRAMES = "es.iris_far.frames";
+
+    static {
+        Prefabs.register(SMALL, () -> {
+            ESObject root = FarVisibilityScenario.seen("small");
+            root.addChild(FarVisibilityScenario.block(SMALL_LOOK, 1));
+            return root;
+        });
+    }
 
     /** Eight chunks: 128 blocks. */
     private static final int CHUNKS = 8;
@@ -153,12 +169,11 @@ public class IrisFarVisibilityScenario implements UIScenario {
         s.timeoutMs(20_000).waitUntilServer("it ticks", sc -> sc.level()
                 .isPositionEntityTicking(
                         BlockPos.containing(FarVisibilityScenario.towerAt(FarVisibilityScenario.eye(sc)))));
-        s.server(
-                "the body",
-                sc -> sc.put(
-                        BODY,
-                        FarVisibilityScenario.put(
-                                sc, sc.get(PREFAB), FarVisibilityScenario.towerAt(FarVisibilityScenario.eye(sc)))));
+        s.server("the body, and a small one over it", sc -> {
+            Vec3 at = FarVisibilityScenario.towerAt(FarVisibilityScenario.eye(sc));
+            sc.put(BODY, FarVisibilityScenario.put(sc, sc.get(PREFAB), at));
+            FarVisibilityScenario.put(sc, SMALL, at.add(Part.BLOCK.x, 24, 0));
+        });
 
         s.timeoutMs(60_000).waitUntil("the level around is here", IrisFarVisibilityScenario::levelIsHere);
 
@@ -237,6 +252,9 @@ public class IrisFarVisibilityScenario implements UIScenario {
             String at = pack + ", " + (int) away + " blocks off";
             lookFrom(s, away, at);
             s.screenshot(name + "_" + (int) away);
+            if (away == 100) {
+                smallOneCastsAShadow(s, pack);
+            }
             withAndWithout(s, at, () -> {
                 for (Part part : Part.values()) {
                     s.check("⭐ " + at + ": the " + part + " is seen", ctx -> {
@@ -287,6 +305,30 @@ public class IrisFarVisibilityScenario implements UIScenario {
         standsOut(s, pack, name, 410, "on its way out of sight, some of it", 0.2, 0.8);
         standsOut(s, pack, name, 505, "at the end of how far it is seen, hardly there", 0, 0.2);
         lookFrom(s, 250, pack + ", back");
+    }
+
+    /** One block, a hundred off: nothing Minecraft would have in the pack's shadows, but seen from as far as it says. */
+    private static void smallOneCastsAShadow(ScenarioBuilder s, String pack) {
+        s.step("what goes into the pack's shadows, from here", ctx -> {
+            VanillaDrawing.recordDraws(true);
+            ctx.put(FRAMES, 0);
+        });
+        s.waitUntil("twenty frames on", ctx -> {
+            ctx.put(FRAMES, ctx.<Integer>get(FRAMES) + 1);
+            return ctx.<Integer>get(FRAMES) > 20;
+        });
+        s.check("⭐ " + pack + ": the small one casts a shadow where the big one does", ctx -> {
+            var cast = VanillaDrawing.recordedShadowDraws();
+            VanillaDrawing.recordDraws(false);
+            boolean big = isAmong(cast, Blocks.GOLD_BLOCK), small = isAmong(cast, SMALL_LOOK);
+            ctx.log(pack + ": the big one casts " + big + ", the small one " + small);
+            return small || !big;
+        });
+    }
+
+    private static boolean isAmong(Set<String> draws, Block block) {
+        String start = "block " + BuiltInRegistries.BLOCK.getKey(block);
+        return draws.stream().anyMatch(line -> line.startsWith(start));
     }
 
     /** How much it stands out from the sky that far away, of how much it does where it is seen clearly. */

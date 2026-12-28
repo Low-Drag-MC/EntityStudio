@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.far.FarCopies;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -44,14 +47,19 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>How far away an object says it is seen</b> (doc 99 §2.3), on a render distance of five chunks. A castle seen from
- * 512 blocks with a hall in it seen from 32: from 250 blocks off the castle and not what is in the hall, but the one
- * thing in there never culled by distance; walked up to, the hall's block and its effect too; away again, not. A court
- * goes out of sight as one, once the nearest of it is past what its root says. A lamp whose root says 32 is gone past
- * them, its name with it, where Minecraft shows it by itself, and Entity Distance brings that nearer and never takes it
- * further. Of the prefabs a pig wears each goes by its own root, the pig by Minecraft's. A tree placed without an
- * entity goes by its root too, nearer and further, and as one. In an editor's view an object's distance holds and the
- * root's does not.
+ * <b>How far away an object says it is seen</b> (doc 99 §2.3), on a render distance of five chunks:
+ *
+ * <ul>
+ *   <li>A castle seen from 512 blocks, a hall in it from 32, a flag on it, a prefab of its own, from 100. The hall goes
+ *       with its effect, but for the one thing in it never culled by distance.
+ *   <li>A court goes out of sight as one, its effect with it, once the nearest of it is past what its root says.
+ *   <li>A lamp whose root says 32 goes with its name, where Minecraft shows it by itself. Entity Distance brings that
+ *       nearer and never takes it further; a prefab on it that is not drawn does not count.
+ *   <li>Of the prefabs a pig wears each goes by its own root, the pig by Minecraft's. Both in the pig's place, its bars
+ *       go with them.
+ *   <li>A tree placed without an entity goes by its root too, nearer and further, and as one.
+ *   <li>In an editor's view an object's distance holds and the root's does not.
+ * </ul>
  */
 @LDLRegisterClient(
         name = "es_visible_distance",
@@ -65,6 +73,9 @@ public class VisibleDistanceScenario implements UIScenario {
     private static final ResourceLocation LAMP = id("visible_lamp");
     private static final ResourceLocation NEAR_HAT = id("visible_near_hat");
     private static final ResourceLocation FAR_HAT = id("visible_far_hat");
+    private static final ResourceLocation FLAG = id("visible_flag");
+    /** Worn and not drawn. */
+    private static final ResourceLocation UNSEEN = id("visible_unseen");
 
     private static final Block TOWER = Blocks.IRON_BLOCK;
     private static final Block CHAIR = Blocks.GOLD_BLOCK;
@@ -72,6 +83,7 @@ public class VisibleDistanceScenario implements UIScenario {
     private static final Block LAMP_LOOK = Blocks.REDSTONE_BLOCK;
     private static final Block NEAR_LOOK = Blocks.LAPIS_BLOCK;
     private static final Block FAR_LOOK = Blocks.COPPER_BLOCK;
+    private static final Block FLAG_LOOK = Blocks.LIME_WOOL;
     private static final Block PLACED_NEAR = Blocks.DIAMOND_BLOCK;
     private static final Block PLACED_FAR = Blocks.QUARTZ_BLOCK;
     private static final List<Block> WALLS = List.of(Blocks.HAY_BLOCK, Blocks.NETHERITE_BLOCK);
@@ -85,6 +97,9 @@ public class VisibleDistanceScenario implements UIScenario {
     private static final String PLACED = "es.visible_distance.placed";
     private static final String BY_ITSELF = "es.visible_distance.by_itself";
     private static final String PAST = "es.visible_distance.past";
+    private static final String BARS = "es.visible_distance.bars";
+
+    private record Bars(ESClientConfig.WorldBarsMode when, boolean everyBody, int distance, boolean hideGui) {}
 
     /** How many times a pig's own model was drawn. */
     private static final AtomicInteger PIG_DRAWN = new AtomicInteger();
@@ -112,15 +127,17 @@ public class VisibleDistanceScenario implements UIScenario {
             ESObject banner = at(FarVisibilityScenario.block(BANNER, 2), 9, 4, -1);
             banner.getComponent(BlockRendererComponent.class).boundsSettings().neverDistanceCull = true;
             hall.addChild(banner);
-            PhotonFxPlayerComponent fx = new PhotonFxPlayerComponent();
-            fx.setFx("photon:test");
-            fx.setLoop(true);
-            fx.boundsSettings().useCustomBounds = true;
-            hall.addComponent(fx);
+            hall.addComponent(effect());
             root.addChild(hall);
             return root;
         });
-        Prefabs.register(COURT, () -> court(WALLS));
+        Prefabs.register(FLAG, () -> seen("flag", 100f, FLAG_LOOK, 2, 18));
+        Prefabs.register(UNSEEN, () -> seen("unseen", 100f, NEAR_LOOK, 1));
+        Prefabs.register(COURT, () -> {
+            ESObject root = court(WALLS);
+            root.childObjects().getLast().addComponent(effect());
+            return root;
+        });
         Prefabs.register(LAMP, () -> seen("lamp", 32f, LAMP_LOOK, 2));
         Prefabs.register(NEAR_HAT, () -> seen("near_hat", 16f, NEAR_LOOK, 1));
         Prefabs.register(FAR_HAT, () -> seen("far_hat", 45f, FAR_LOOK, 1));
@@ -130,10 +147,22 @@ public class VisibleDistanceScenario implements UIScenario {
         return ResourceLocation.fromNamespaceAndPath("estest", path);
     }
 
+    private static PhotonFxPlayerComponent effect() {
+        PhotonFxPlayerComponent fx = new PhotonFxPlayerComponent();
+        fx.setFx("photon:test");
+        fx.setLoop(true);
+        fx.boundsSettings().useCustomBounds = true;
+        return fx;
+    }
+
     private static ESObject seen(String name, float distance, Block look, float size) {
+        return seen(name, distance, look, size, 1.5f);
+    }
+
+    private static ESObject seen(String name, float distance, Block look, float size, float up) {
         ESObject root = new ESObject(name);
         root.setVisibleDistance(distance);
-        root.addChild(at(FarVisibilityScenario.block(look, size), -size / 2, 1.5f, -size / 2));
+        root.addChild(at(FarVisibilityScenario.block(look, size), -size / 2, up, -size / 2));
         return root;
     }
 
@@ -170,6 +199,13 @@ public class VisibleDistanceScenario implements UIScenario {
             }
             if (ctx.get(PLACED) != null) {
                 ctx.<List<PrefabInstance>>get(PLACED).forEach(LocalPrefabs::destroy);
+            }
+            Bars bars = ctx.get(BARS);
+            if (bars != null) {
+                ESClientConfig.setWorldBars(bars.when());
+                ESClientConfig.setWorldBarsOnEveryBody(bars.everyBody());
+                ESClientConfig.setWorldBarsDistance(bars.distance());
+                ctx.mc().options.hideGui = bars.hideGui();
             }
         });
         inTheEditor(s);
@@ -225,17 +261,20 @@ public class VisibleDistanceScenario implements UIScenario {
     }
 
     private static void theCastle(ScenarioBuilder s) {
-        s.server(
-                "the castle",
-                sc -> sc.put(
-                        CASTLE.toString(),
-                        FarVisibilityScenario.put(
-                                sc, CASTLE, FarVisibilityScenario.towerAt(FarVisibilityScenario.eye(sc)))));
-        s.timeoutMs(10_000)
-                .waitUntil(
-                        "on this client: something stands for it", ctx -> FarWatch.standIn(uuid(ctx, CASTLE)) != null);
-        draws(s, "250 blocks off", List.of(TOWER, BANNER), List.of(CHAIR));
-        s.check("⭐ nor the hall's effect", ctx -> isEffectHidden(ctx, FarCopies.of(uuid(ctx, CASTLE))));
+        s.server("the castle, a flag seen from a hundred over it", sc -> {
+            sc.put(
+                    CASTLE.toString(),
+                    FarVisibilityScenario.put(
+                            sc, CASTLE, FarVisibilityScenario.towerAt(FarVisibilityScenario.eye(sc))));
+            IESEntity.of(FarVisibilityScenario.body(sc, CASTLE))
+                    .addESMount(new ESMount("flag", FLAG, ESMountFlags.ADDITIVE));
+        });
+        s.timeoutMs(10_000).waitUntil("on this client: something stands for it, in both", ctx -> {
+            Entity copy = FarWatch.standIn(uuid(ctx, CASTLE));
+            return copy != null && ESEntityRuntime.of(copy).instance("flag") != null;
+        });
+        draws(s, "⭐ 250 blocks off", List.of(TOWER, BANNER), List.of(CHAIR, FLAG_LOOK));
+        s.check("⭐ nor the hall's effect", ctx -> isEffectHidden(ctx, hall(FarCopies.of(uuid(ctx, CASTLE)))));
         s.screenshot("visible_distance_castle_far");
 
         FarVisibilityScenario.stand(s, "sixty blocks from it", FarVisibilityScenario.AWAY - 60);
@@ -245,11 +284,16 @@ public class VisibleDistanceScenario implements UIScenario {
                         ctx -> FarWatch.itself(uuid(ctx, CASTLE)) != null
                                 && FarCopies.of(uuid(ctx, CASTLE)) == null
                                 && FarWatch.trees(FarWatch.itself(uuid(ctx, CASTLE))) != null);
-        draws(s, "itself, sixty blocks off", List.of(TOWER, BANNER), List.of(CHAIR));
-        s.check("nor the hall's effect", ctx -> isEffectHidden(ctx, castle(ctx)));
+        draws(s, "itself, sixty blocks off", List.of(TOWER, BANNER, FLAG_LOOK), List.of(CHAIR));
+        s.check("nor the hall's effect", ctx -> isEffectHidden(ctx, hall(castle(ctx))));
+        s.check(
+                "nor what else is on the hall, a shadow for one",
+                ctx -> !RenderBounds.isSeen(castle(ctx), hall(castle(ctx)))
+                        && RenderBounds.isSeen(castle(ctx), FarVisibilityScenario.root(castle(ctx))));
         FarVisibilityScenario.stand(s, "up to it", FarVisibilityScenario.AWAY - 20);
         draws(s, "⭐ twenty blocks off", List.of(TOWER, BANNER, CHAIR), List.of());
-        s.check("⭐ and the hall's effect", ctx -> !isEffectHidden(ctx, castle(ctx)));
+        s.check("⭐ and the hall's effect", ctx -> !isEffectHidden(ctx, hall(castle(ctx))));
+        s.check("and what else is on it", ctx -> RenderBounds.isSeen(castle(ctx), hall(castle(ctx))));
         s.screenshot("visible_distance_castle_near");
         FarVisibilityScenario.stand(s, "sixty blocks from it again", FarVisibilityScenario.AWAY - 60);
         draws(s, "⭐ away from it", List.of(TOWER, BANNER), List.of(CHAIR));
@@ -260,8 +304,18 @@ public class VisibleDistanceScenario implements UIScenario {
         s.server("the server has the castle seen from forty", sc -> FarVisibilityScenario.root(
                         FarVisibilityScenario.body(sc, CASTLE))
                 .setVisibleDistance(40f));
-        s.timeoutMs(3_000).waitUntil("told so", ctx -> FarWatch.distance(castle(ctx)) == 40f);
-        draws(s, "⭐ then none of it, but what is never culled", List.of(BANNER), List.of(TOWER, CHAIR));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "told so",
+                        ctx -> FarVisibilityScenario.root(castle(ctx)).visibleDistance() == 40f);
+        draws(
+                s,
+                "⭐ then none of it, but what is never culled, and the flag",
+                List.of(BANNER, FLAG_LOOK),
+                List.of(TOWER, CHAIR));
+        s.server("the flag taken off", sc -> IESEntity.of(FarVisibilityScenario.body(sc, CASTLE))
+                .removeESMount("flag"));
+        draws(s, "⭐ that one thing alone", List.of(BANNER), List.of(TOWER, CHAIR, FLAG_LOOK));
         s.server("and ended", sc -> FarVisibilityScenario.body(sc, CASTLE).discard());
         back(s);
     }
@@ -280,18 +334,21 @@ public class VisibleDistanceScenario implements UIScenario {
                 ctx -> FarVisibilityScenario.aim(
                         ctx, FarWatch.itself(uuid(ctx, COURT)).position().add(0, 2, 0)));
         draws(s, "⭐ one wall within forty blocks: the whole of it", WALLS, List.of());
-        FarVisibilityScenario.stand(s, "sixty-five blocks from its middle", -20);
+        s.check("⭐ the effect at the other wall too", ctx -> !isEffectHidden(ctx, furtherWall(ctx)));
+        FarVisibilityScenario.stand(s, "sixty-two blocks from its middle, which the server still sends", -17);
         draws(s, "⭐ neither within: none of it", List.of(), WALLS);
+        s.check("⭐ nor the effect, and it is here", ctx -> isEffectHidden(ctx, furtherWall(ctx)));
         s.server("and ended", sc -> FarVisibilityScenario.body(sc, COURT).discard());
         back(s);
     }
 
     private static void theLamp(ScenarioBuilder s) {
-        s.server("a lamp twenty blocks ahead, its name shown", sc -> {
+        s.server("a lamp twenty blocks ahead, its name shown, with one seen from further that is not drawn", sc -> {
             UUID lamp = FarVisibilityScenario.put(
                     sc, LAMP, FarVisibilityScenario.eye(sc).add(0, 0, 20));
             sc.put(LAMP.toString(), lamp);
             Entity body = FarVisibilityScenario.body(sc, LAMP);
+            IESEntity.of(body).addESMount(new ESMount("unseen", UNSEEN, ESMountFlags.HIDE_SELF_RENDER));
             body.setCustomName(Component.literal("A lamp of redstone"));
             body.setCustomNameVisible(true);
         });
@@ -381,8 +438,22 @@ public class VisibleDistanceScenario implements UIScenario {
             IESEntity.of(pig).addESMount(new ESMount("near_hat", NEAR_HAT, flags));
             IESEntity.of(pig).addESMount(new ESMount("far_hat", FAR_HAT, flags));
         });
+        s.step("bars over every body, up to a hundred blocks", ctx -> {
+            ctx.put(
+                    BARS,
+                    new Bars(
+                            ESClientConfig.worldBars(),
+                            ESClientConfig.worldBarsOnEveryBody(),
+                            ESClientConfig.worldBarsDistance(),
+                            ctx.mc().options.hideGui));
+            ESClientConfig.setWorldBars(ESClientConfig.WorldBarsMode.ALWAYS);
+            ESClientConfig.setWorldBarsOnEveryBody(true);
+            ESClientConfig.setWorldBarsDistance(100);
+            ctx.mc().options.hideGui = false;
+        });
         FarVisibilityScenario.stand(s, "thirty again", 0);
         draws(s, "the further one alone", List.of(FAR_LOOK), List.of(NEAR_LOOK));
+        s.check("its bars over it", ctx -> WorldBars.drawnWidth(pig(ctx)) > 0);
         s.step("from here", ctx -> PIG_DRAWN.set(0));
         draws(s, "a while", List.of(FAR_LOOK), List.of(NEAR_LOOK));
         s.check("and no pig", ctx -> PIG_DRAWN.get() == 0);
@@ -394,6 +465,7 @@ public class VisibleDistanceScenario implements UIScenario {
         });
         s.waitUntil("ten frames on", ctx -> frames(ctx) >= 10);
         s.check("⭐ nothing of it drawn", ctx -> ESEntityRuntime.of(pig(ctx)).lastDrawnNanos() == ctx.<Long>get(DRAWN));
+        s.check("⭐ nor its bars", ctx -> WorldBars.drawnWidth(pig(ctx)) <= 0);
         s.server("and ended", sc -> sc.level().getEntity(sc.<UUID>get(PIG)).discard());
         back(s);
     }
@@ -499,9 +571,15 @@ public class VisibleDistanceScenario implements UIScenario {
         return root.findByName(HALL);
     }
 
-    private static boolean isEffectHidden(TestContext ctx, Entity castle) {
-        var effect = hall(castle).getComponent(PhotonFxPlayerComponent.class).fxInstance();
-        ctx.require("the hall's effect plays", effect != null);
+    private static ESObject furtherWall(TestContext ctx) {
+        return FarVisibilityScenario.root(FarWatch.itself(uuid(ctx, COURT)))
+                .childObjects()
+                .getLast();
+    }
+
+    private static boolean isEffectHidden(TestContext ctx, ESObject on) {
+        var effect = on.getComponent(PhotonFxPlayerComponent.class).fxInstance();
+        ctx.require("the effect plays", effect != null);
         return ctx.getField(ctx.getField(effect, "executor"), "hiddenHere");
     }
 
