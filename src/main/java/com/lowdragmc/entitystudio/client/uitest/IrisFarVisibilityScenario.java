@@ -504,7 +504,7 @@ public class IrisFarVisibilityScenario implements UIScenario {
     }
 
     /** Whatever names Iris, loaded with it alone. */
-    private static final class OfIris {
+    static final class OfIris {
 
         static List<String> packs() {
             try (var files = Files.list(Iris.getShaderpacksDirectory())) {

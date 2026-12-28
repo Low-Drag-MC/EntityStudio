@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,9 +137,14 @@ public final class IrisBatch {
     /** From the start of the frame until the level's batch goes out at {@code AFTER_ENTITIES}. */
     private static boolean levelOpen;
 
-    /** One renderer, in one pass. */
+    /** What a renderer is kept under for what it draws with a sprite's UVs, whose vertices are a second copy of its own. */
+    private record WithSprite(Object owner, SpriteRect sprite) {}
+
+    /** One renderer, in one pass, with its own UVs or a sprite's. */
     private static final class Subject {
+        /** The renderer, or that and the {@linkplain WithSprite sprite}. */
         final Object owner;
+
         final MeshRenderData mesh;
         final IrisPosedPool.Slot slot;
         /** Where its skinned vertices are in the deformation pool; -1 for a subject drawn as authored. */
@@ -243,7 +247,7 @@ public final class IrisBatch {
     /** One pass's queue: the level's, what waits in it for the pack to have lit the rest, or the shadow map's. */
     private static final class Pass {
         final boolean shadow;
-        final Map<Object, Subject> subjects = new IdentityHashMap<>();
+        final Map<Object, Subject> subjects = new HashMap<>();
         final List<Subject> order = new ArrayList<>();
         final Map<GroupKey, List<Entry>> groups = new LinkedHashMap<>();
         /** The pass's view, which its poses carry (identity for the level), and its inverse. */
@@ -396,43 +400,69 @@ public final class IrisBatch {
         }
         Pass pass = shadow ? SHADOW : waits ? WAITING : LEVEL;
         begin(pass);
-        Subject subject = pass.subjects.get(owner);
+        Subject[] subjects = new Subject[drawn.length];
+        List<Subject> made = null;
+        for (int p = 0; p < drawn.length; p++) {
+            if (drawn[p] == null) {
+                continue;
+            }
+            SpriteRect sprite = drawn[p].sprite();
+            Object key = sprite == null ? owner : new WithSprite(owner, sprite);
+            Subject subject = pass.subjects.get(key);
+            if (subject == null && made != null) {
+                for (Subject each : made) {
+                    if (each.owner.equals(key)) {
+                        subject = each;
+                    }
+                }
+            }
+            if (subject == null) {
+                Subject other = shadow ? null : (waits ? LEVEL : WAITING).subjects.get(key);
+                if (other != null && (other.mesh != data || !other.given.equals(pose.pose()))) {
+                    return false; // as below, the other half of the level's draws holding its stretch
+                }
+                // the meshes' vertex arrays for a reloaded pack's deleted programs go now, not at the next lookup,
+                // which only a new subject makes
+                IrisMeshCache.noticePipeline();
+                IrisPosedPool.Slot slot = POOL.acquire(key, data, mesh, sprite);
+                if (slot == null) {
+                    return false;
+                }
+                subject = new Subject(
+                        key,
+                        data,
+                        slot,
+                        deformSlot != null ? deformSlot.offset() : -1,
+                        packedLight,
+                        packedOverlay,
+                        IrisCompat.currentEntityId());
+                subject.given.set(pose.pose());
+                if (made == null) {
+                    made = new ArrayList<>(1);
+                }
+                made.add(subject);
+            } else if (!subject.given.equals(pose.pose()) || subject.mesh != data) {
+                return false; // the same renderer drawn twice in one pass, somewhere else: one stretch cannot hold both
+            }
+            subjects[p] = subject;
+        }
         if ((readsRows || pass.readsRows)
-                && pass.order.size() + (subject == null ? 1 : 0) > IrisSubjectRows.maxSubjects()) {
+                && pass.order.size() + (made == null ? 0 : made.size()) > IrisSubjectRows.maxSubjects()) {
             return false;
         }
-        if (subject == null) {
-            Subject other = shadow ? null : (waits ? LEVEL : WAITING).subjects.get(owner);
-            if (other != null && (other.mesh != data || !other.given.equals(pose.pose()))) {
-                return false; // as below, the other half of the level's draws holding its stretch
+        if (made != null) {
+            for (Subject subject : made) {
+                // the pose as it stands in the level, camera-relative: the pass's own view taken out
+                pass.viewInverse.mul(pose.pose(), subject.placed);
+                // the inverse transpose but for its length, which the kernel does not keep; a flattened object has this
+                // one
+                subject.placed.cofactor3x3(subject.normal);
+                if (subject.placed.determinant3x3() < 0f) {
+                    subject.normal.scale(-1f);
+                }
+                pass.subjects.put(subject.owner, subject);
+                pass.order.add(subject);
             }
-            // the meshes' vertex arrays for a reloaded pack's deleted programs go now, not at the next lookup, which
-            // only a new subject makes
-            IrisMeshCache.noticePipeline();
-            IrisPosedPool.Slot slot = POOL.acquire(owner, data, mesh);
-            if (slot == null) {
-                return false;
-            }
-            subject = new Subject(
-                    owner,
-                    data,
-                    slot,
-                    deformSlot != null ? deformSlot.offset() : -1,
-                    packedLight,
-                    packedOverlay,
-                    IrisCompat.currentEntityId());
-            subject.given.set(pose.pose());
-            // the pose as it stands in the level, camera-relative: the pass's own view taken out
-            pass.viewInverse.mul(pose.pose(), subject.placed);
-            // the inverse transpose but for its length, which the kernel does not keep; a flattened object has this one
-            subject.placed.cofactor3x3(subject.normal);
-            if (subject.placed.determinant3x3() < 0f) {
-                subject.normal.scale(-1f);
-            }
-            pass.subjects.put(owner, subject);
-            pass.order.add(subject);
-        } else if (!subject.given.equals(pose.pose()) || subject.mesh != data) {
-            return false; // the same renderer drawn twice in one pass, somewhere else: one stretch cannot hold both
         }
         pass.readsRows |= readsRows;
         boolean mirrored = Winding.mirrored(pose.pose());
@@ -441,6 +471,7 @@ public final class IrisBatch {
             if (drawn[p] == null) {
                 continue;
             }
+            Subject subject = subjects[p];
             if (drawn[p].variant() != null && material.customDataTexels() > 0) {
                 pass.customTexels = Math.max(pass.customTexels, material.customDataTexels());
                 if (subject.customData == null && customData != null) {

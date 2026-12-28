@@ -341,6 +341,7 @@ public final class IrisDrawCall {
         // the shared data, which outlives a copy released frames after its weights go back to zero
         MeshRenderData shared = MeshRenderCache.get(mesh);
         IrisMeshData irisMesh = IrisMeshCache.get(mesh, shared != null ? shared : data);
+        IrisMeshData.UvStreams uvs = irisMesh.streams(mesh, pass.sprite());
         int item = IrisCompat.itemId(material.packItem());
         int program = pass.shader().getId();
         boolean mirrored = Winding.mirrored(pose);
@@ -357,6 +358,7 @@ public final class IrisDrawCall {
                     PackBackFaces.back(material, pass.shader(), surface, shadowPass, sortedIndices >= 0, mirrored);
             drawn = irisMesh.draw(
                     section,
+                    uvs,
                     program,
                     geometrySource,
                     geometryVertex,
@@ -370,6 +372,7 @@ public final class IrisDrawCall {
                 split.front();
                 irisMesh.draw(
                         section,
+                        uvs,
                         program,
                         geometrySource,
                         geometryVertex,

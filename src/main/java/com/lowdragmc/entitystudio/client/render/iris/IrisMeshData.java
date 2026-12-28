@@ -11,6 +11,8 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
@@ -30,6 +32,9 @@ import org.lwjgl.system.MemoryUtil;
  * drawable by a program that has never heard of a bone. Unreal's passthrough vertex factory says the same by
  * inheriting from the static one.
  *
+ * <p>But for a mesh drawn with one sprite of an atlas: its UVs are written out again where the sprite is ({@link
+ * SpriteRect}), once for each sprite, and let go of when nothing has asked for them for a while.
+ *
  * <p>The vertex array is keyed on the program. Attribute locations are assigned at link, and Iris relinks whenever the
  * pack, its options or the dimension change, so an array is only valid for the program it was built against. Rebuilt
  * rather than re-pointed, because a stale location is not detectable at the draw. For the same reason the arrays are
@@ -40,14 +45,37 @@ public final class IrisMeshData implements AutoCloseable {
     /** What a pack reads as "which entity is this" — ours say "not one of vanilla's". */
     private static final int ENTITY_ID_NONE = 0;
 
+    private static final long SPRITE_KEPT_NANOS = 30_000_000_000L;
+
     private final MeshRenderData data;
     private final int vertexCount;
-    private final int extraBuffer;
-
-    /** One vertex array per entity program this mesh has been drawn with — see {@link #bind}. */
-    private final Map<Integer, Bound> bound = new HashMap<>();
+    private final UvStreams own;
+    private final Map<SpriteRect, UvStreams> sprites = new HashMap<>();
 
     private boolean closed;
+
+    /** How many {@link #sprites} every mesh has together. */
+    private static int spritesKept;
+
+    /** The two streams with UVs in them, the mesh's static one and its {@link IrisExtraStream}. */
+    static final class UvStreams {
+        final int statics;
+        final int extra;
+        /** One vertex array per entity program they have been drawn with — see {@link #bind}. */
+        private final Map<Integer, Bound> bound = new HashMap<>();
+
+        private long asked;
+
+        private UvStreams(int statics, int extra) {
+            this.statics = statics;
+            this.extra = extra;
+        }
+
+        private void forgetPrograms() {
+            bound.values().forEach(entry -> GlStateManager._glDeleteVertexArrays(entry.array()));
+            bound.clear();
+        }
+    }
 
     /**
      * Vertex arrays built this frame, across every mesh. A steady number above zero means arrays are being rebuilt
@@ -110,15 +138,32 @@ public final class IrisMeshData implements AutoCloseable {
         RenderSystem.assertOnRenderThread();
         this.data = data;
         this.vertexCount = data.streams().vertexCount();
-        this.extraBuffer = upload(mesh, vertexCount);
+        this.own = new UvStreams(data.staticBuffer(), uploadExtra(mesh, null));
     }
 
-    private static int upload(Mesh mesh, int vertexCount) {
-        int buffer = GlStateManager._glGenBuffers();
-        ByteBuffer bytes = MemoryUtil.memAlloc(IrisExtraStream.bytesFor(vertexCount));
-        try {
+    private int uploadExtra(Mesh mesh, @Nullable SpriteRect sprite) {
+        return upload(IrisExtraStream.bytesFor(vertexCount), bytes -> {
             IrisExtraStream.write(mesh, bytes);
             bytes.flip();
+            if (sprite != null) {
+                sprite.moveExtra(bytes);
+            }
+        });
+    }
+
+    private int uploadStatic(Mesh mesh, SpriteRect sprite) {
+        return upload(data.streams().staticBytes(), bytes -> {
+            data.streams().writeStatic(mesh, bytes);
+            bytes.flip();
+            sprite.moveStatic(bytes);
+        });
+    }
+
+    private static int upload(int size, Consumer<ByteBuffer> write) {
+        int buffer = GlStateManager._glGenBuffers();
+        ByteBuffer bytes = MemoryUtil.memAlloc(size);
+        try {
+            write.accept(bytes);
             // GL_ARRAY_BUFFER to create the storage, never GL_ELEMENT_ARRAY_BUFFER: that binding is
             // vertex-array state, and writing through it here would overwrite whichever array is
             // current. A buffer object is untyped, so the storage is the same either way.
@@ -132,18 +177,57 @@ public final class IrisMeshData implements AutoCloseable {
     }
 
     /** Bytes of VRAM the compatibility path adds on top of the mesh's own. */
-    public int gpuBytes() {
-        return IrisExtraStream.bytesFor(vertexCount);
+    public long gpuBytes() {
+        int extra = IrisExtraStream.bytesFor(vertexCount);
+        return extra + sprites.size() * ((long) extra + data.streams().staticBytes());
     }
 
-    /** The {@link IrisExtraStream} of this mesh, which a batched subject's stretch takes a copy of. */
-    int extraBuffer() {
-        return extraBuffer;
+    /**
+     * The streams a draw takes its UVs from, which a batched subject's stretch takes a copy of.
+     *
+     * @param mesh   the mesh this was built from, which is not held here
+     * @param sprite the sprite the UVs are of, or null for the mesh's own
+     */
+    UvStreams streams(Mesh mesh, @Nullable SpriteRect sprite) {
+        if (sprite == null) {
+            return own;
+        }
+        UvStreams moved = sprites.get(sprite);
+        if (moved == null) {
+            moved = new UvStreams(uploadStatic(mesh, sprite), uploadExtra(mesh, sprite));
+            sprites.put(sprite, moved);
+            spritesKept++;
+        }
+        moved.asked = System.nanoTime();
+        return moved;
+    }
+
+    static boolean anySprites() {
+        return spritesKept > 0;
+    }
+
+    /** Lets go of the streams of every sprite not asked for lately. */
+    void dropSprites(long now) {
+        sprites.values().removeIf(moved -> {
+            if (now - moved.asked < SPRITE_KEPT_NANOS) {
+                return false;
+            }
+            delete(moved);
+            return true;
+        });
+    }
+
+    private static void delete(UvStreams moved) {
+        moved.forgetPrograms();
+        GlStateManager._glDeleteBuffers(moved.statics);
+        GlStateManager._glDeleteBuffers(moved.extra);
+        spritesKept--;
     }
 
     /**
      * Draws one section with a pack's program.
      *
+     * @param uvs            the {@linkplain #streams streams} its UVs are in
      * @param program        the linked program of the {@code ShaderInstance} Iris handed us
      * @param geometrySource the buffer holding positions and normals — the mesh's own stream, or the
      *                       deformation pool
@@ -157,8 +241,9 @@ public final class IrisMeshData implements AutoCloseable {
      * @param itemId         what the pack reads as the item being drawn ({@code currentRenderedItemId}) —
      *                       an armor piece's, as Iris sets around vanilla's; 0 for none
      */
-    public boolean draw(
+    boolean draw(
             MeshSection section,
+            UvStreams uvs,
             int program,
             int geometrySource,
             int geometryVertex,
@@ -171,7 +256,7 @@ public final class IrisMeshData implements AutoCloseable {
         if (closed || section.indexCount() == 0) {
             return true;
         }
-        Locations locations = bind(program);
+        Locations locations = bind(uvs, program);
         if (locations.position < 0) {
             return false;
         }
@@ -241,24 +326,24 @@ public final class IrisMeshData implements AutoCloseable {
     }
 
     /**
-     * Binds this mesh's vertex array for {@code program}, describing it on first use.
+     * Binds the vertex array over {@code uvs} for {@code program}, describing it on first use.
      *
      * <p>One array per program, not one per mesh. A pack has several entity programs (cutout, translucent, the shadow
      * pass's) and a mesh meets more than one in a frame; a single array keyed on the last program was rebuilt every
      * time the draw order crossed between them, measured at two rebuilds a frame with a single mesh resident. Three
      * arrays is the whole cost of not doing that.
      */
-    private Locations bind(int program) {
-        Bound current = bound.get(program);
+    private Locations bind(UvStreams uvs, int program) {
+        Bound current = uvs.bound.get(program);
         if (current == null) {
-            current = describe(program);
-            bound.put(program, current);
+            current = describe(uvs, program);
+            uvs.bound.put(program, current);
         }
         GlStateManager._glBindVertexArray(current.array());
         return current.locations();
     }
 
-    private Bound describe(int program) {
+    private Bound describe(UvStreams uvs, int program) {
         rebuilds++;
         int array = GlStateManager._glGenVertexArrays();
         IrisProgramAttributes.describeOnce(program);
@@ -275,7 +360,7 @@ public final class IrisMeshData implements AutoCloseable {
         }
         GlStateManager._glBindVertexArray(array);
 
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, data.staticBuffer());
+        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, uvs.statics);
         pointer(
                 locations.uv0, VertexFormatElement.UV0,
                 MeshStreams.UV0_OFFSET, MeshStreams.STATIC_STRIDE);
@@ -283,7 +368,7 @@ public final class IrisMeshData implements AutoCloseable {
                 locations.color, VertexFormatElement.COLOR,
                 MeshStreams.COLOR_OFFSET, MeshStreams.STATIC_STRIDE);
 
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, extraBuffer);
+        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, uvs.extra);
         // Iris's own elements, with no vanilla constant to borrow, so the pointer is written out.
         // The byte tangent goes up unnormalised: packs read both through a normalize()
         // (`inversesqrt(dot(t, t))`), and that is how Iris registers it too.
@@ -311,11 +396,11 @@ public final class IrisMeshData implements AutoCloseable {
     /** One described vertex array, and where that program put each attribute. */
     private record Bound(int array, Locations locations) {}
 
-    /** Deletes the vertex arrays built for programs that no longer exist; the extra stream stays. */
+    /** Deletes the vertex arrays built for programs that no longer exist; the streams stay. */
     void forgetPrograms() {
         RenderSystem.assertOnRenderThread();
-        bound.values().forEach(entry -> GlStateManager._glDeleteVertexArrays(entry.array()));
-        bound.clear();
+        own.forgetPrograms();
+        sprites.values().forEach(UvStreams::forgetPrograms);
     }
 
     /**
@@ -355,7 +440,9 @@ public final class IrisMeshData implements AutoCloseable {
         }
         RenderSystem.assertOnRenderThread();
         closed = true;
-        GlStateManager._glDeleteBuffers(extraBuffer);
-        forgetPrograms();
+        own.forgetPrograms();
+        GlStateManager._glDeleteBuffers(own.extra);
+        sprites.values().forEach(IrisMeshData::delete);
+        sprites.clear();
     }
 }

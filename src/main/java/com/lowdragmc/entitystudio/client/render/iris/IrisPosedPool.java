@@ -20,7 +20,8 @@ import org.lwjgl.opengl.GL42;
 
 /**
  * Every subject's vertices as a shader pack is given them when they are batched ({@link IrisBatch}): one stretch per
- * subject, in four buffers laid out alike so one base vertex addresses a subject in all of them.
+ * subject, and one more for each sprite of an atlas it draws with ({@link SpriteRect}), in four buffers laid out alike so
+ * one base vertex addresses a subject in all of them.
  *
  * <ul>
  *   <li>posed: position and normal, camera-relative, written by {@code es_iris_pose.comp} every pass;
@@ -196,12 +197,14 @@ final class IrisPosedPool implements AutoCloseable {
     /**
      * The subject's stretch, its static streams copied in when it is new or its mesh changed.
      *
+     * @param owner  what the stretch is kept for: for one with a sprite's UVs, told apart by it
      * @param source the mesh {@code mesh} was built from, whose compatibility stream is copied in with them: looked
      *               up only then, as a subject that holds its stretch asks every pass of every frame
+     * @param sprite the sprite the UVs copied in are of, or null for the mesh's own
      * @return null when the budget is spent or the mesh has no triangles: the subject is then drawn on its own
      */
     @Nullable
-    Slot acquire(Object owner, MeshRenderData mesh, Mesh source) {
+    Slot acquire(Object owner, MeshRenderData mesh, Mesh source, @Nullable SpriteRect sprite) {
         RenderSystem.assertOnRenderThread();
         int vertices = mesh.streams().vertexCount();
         if (!GlCaps.canDeformOnGpu() || vertices <= 0 || mesh.streams().indexCount() <= 0) {
@@ -217,7 +220,7 @@ final class IrisPosedPool implements AutoCloseable {
             slots.remove(owner);
         }
         // before anything is taken from the pool: building it may throw, which would leave a stretch nobody frees
-        IrisMeshData compat = IrisMeshCache.get(source, mesh);
+        IrisMeshData.UvStreams uvs = IrisMeshCache.get(source, mesh).streams(source, sprite);
         // the subject's own stretch first: a subject turned away is turned away every pass, and asking for the mesh's
         // share first would copy the mesh in and out again each time
         ensureCapacity(vertices);
@@ -234,8 +237,8 @@ final class IrisPosedPool implements AutoCloseable {
             return null;
         }
         MeshShare shared = shareOf(mesh);
-        copy(mesh.staticBuffer(), statics, offset, vertices, STATIC_STRIDE);
-        copy(compat.extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
+        copy(uvs.statics, statics, offset, vertices, STATIC_STRIDE);
+        copy(uvs.extra, extra, offset, vertices, EXTRA_STRIDE);
         Slot slot = new Slot(offset, vertices, mesh, shared);
         slot.usedInFrame = frameIndex;
         slots.put(owner, slot);

@@ -39,8 +39,6 @@ record PackPass(
         int order,
         boolean exact) {
 
-    private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
-
     /** The shaders already reported as drawn by the pack's entity program — said once, not built per draw. */
     private static final Set<String> DEGRADED_SHADERS = ConcurrentHashMap.newKeySet();
 
@@ -147,16 +145,6 @@ record PackPass(
             RenderSystem.depthMask(true);
         }
         ResolvedTexture texture = material.packTexture();
-        if (spriteMatrix()) {
-            // A pack samples the mesh's own UVs with no rectangle to map them into, so an atlas sprite
-            // (an armor trim) reaches it as a texture matrix, which a pack's
-            // `gl_TextureMatrix[0] * gl_MultiTexCoord0` reads (Iris fills it from this). A pack that
-            // samples the bare UVs shows the whole atlas there; vanilla's trims avoid it by writing
-            // remapped UVs into the vertices, which a shared vertex buffer cannot.
-            RenderSystem.setTextureMatrix(SPRITE_MATRIX
-                    .translation(texture.u0(), texture.v0(), 0f)
-                    .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
-        }
         boolean pbr = material.packKind() == ShaderProgram.PackProgram.ENTITIES && !shadow;
         int normalTexId = pbr ? IrisPbrBindings.prepare(material.packNormal(), minecraft.getTextureManager()) : 0;
         int specularTexId = pbr ? IrisPbrBindings.prepare(material.packSpecular(), minecraft.getTextureManager()) : 0;
@@ -189,9 +177,6 @@ record PackPass(
             IrisCompat.cutOutAsBefore(shader);
         }
         shader.clear();
-        if (spriteMatrix()) {
-            RenderSystem.resetTextureMatrix();
-        }
         if (lift() > 0) {
             RenderSystem.polygonOffset(0f, 0f);
             RenderSystem.disablePolygonOffset();
@@ -214,9 +199,13 @@ record PackPass(
         return material.isPackGlow() ? material.order() + 1 : material.order();
     }
 
-    /** Not for a graph's surface, which reads its textures by its own uv as our program for it does. */
-    private boolean spriteMatrix() {
-        return variant == null && !glint() && !material.packTexture().isWhole();
+    /**
+     * The sprite the vertices it is drawn with are to have their UVs on, or null for the mesh's own: for a whole texture,
+     * and for a graph's surface, which reads its textures by its own uv as our program for it does.
+     */
+    @Nullable
+    SpriteRect sprite() {
+        return variant != null || glint() ? null : SpriteRect.of(material.packTexture());
     }
 
     private void reportDegraded() {

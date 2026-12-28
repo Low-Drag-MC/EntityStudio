@@ -52,9 +52,15 @@ public final class IrisMeshCache {
         MESHES.release(mesh);
     }
 
-    /** Deletes the stream of every mesh nothing holds any more. Once a frame. */
+    /** Deletes the streams of every mesh nothing holds any more, and of sprites not drawn lately. Once a frame. */
     public static void sweep() {
         MESHES.sweep();
+        if (IrisMeshData.anySprites()) {
+            long now = System.nanoTime();
+            for (IrisMeshData data : MESHES.values()) {
+                data.dropSprites(now);
+            }
+        }
     }
 
     public static int size() {
