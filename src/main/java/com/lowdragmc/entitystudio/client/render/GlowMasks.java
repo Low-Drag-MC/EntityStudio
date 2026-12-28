@@ -11,9 +11,13 @@ import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.SimpleTexture;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 
@@ -27,9 +31,9 @@ import org.lwjgl.opengl.GL13;
  * copy with the alpha of every texel darker than {@link #DARK} cleared is drawn instead; under a pack that adds the glow,
  * which is most, those texels added next to nothing.
  *
- * <p>Copied are textures whose pixels change only with the texture object or a resource reload: a texture file of ours
- * and a resource pack's picture. Not an atlas: the whole of it would be read back for one sprite, and an animated
- * sprite changes in place. Not anything else another mod may draw into each frame. Those are drawn as they are.
+ * <p>Copied are textures whose pixels change only with the texture object or a resource reload: a texture file of ours,
+ * a resource pack's picture, and one sprite of an atlas, unless it is animated and changes in place. Not anything else
+ * another mod may draw into each frame. Those are drawn as they are.
  *
  * <p>A copy is made the first time a glow is drawn, again when its texture object is replaced, and let go of once nothing
  * has drawn it for a while, and all of them while the resources reload. Render thread only.
@@ -49,14 +53,23 @@ public final class GlowMasks {
 
     private static final class Mask {
         private final AbstractTexture source;
+        /** The copy; null for a texture found to be drawn as it is, which {@link #texture} then is. */
+        @Nullable
         private final ResourceLocation location;
+
         private final ResolvedTexture texture;
         private long drawn;
 
-        private Mask(AbstractTexture source, ResourceLocation location, ResolvedTexture texture) {
+        private Mask(AbstractTexture source, @Nullable ResourceLocation location, ResolvedTexture texture) {
             this.source = source;
             this.location = location;
             this.texture = texture;
+        }
+
+        private void release(TextureManager textures) {
+            if (location != null) {
+                textures.release(location);
+            }
         }
     }
 
@@ -71,15 +84,16 @@ public final class GlowMasks {
         }
         TextureManager textures = minecraft.getTextureManager();
         AbstractTexture source = textures.getTexture(glow.texture());
-        if (!(source instanceof SimpleTexture) && !ESTextureCache.isFile(glow.texture())) {
+        boolean atlas = source instanceof TextureAtlas;
+        if (!atlas && !(source instanceof SimpleTexture) && !ESTextureCache.isFile(glow.texture())) {
             return glow;
         }
         Mask mask = MASKS.get(glow);
         if (mask == null || mask.source != source) {
             if (mask != null) {
-                textures.release(mask.location);
+                mask.release(textures);
             }
-            mask = make(glow, source, textures);
+            mask = atlas ? ofSprite(glow, (TextureAtlas) source, textures) : make(glow, source, textures);
             MASKS.put(glow, mask);
         }
         mask.drawn = System.nanoTime();
@@ -109,22 +123,54 @@ public final class GlowMasks {
         int y0 = Mth.clamp(Math.round(glow.v0() * height), 0, height - 1);
         int x1 = Mth.clamp(Math.round(glow.u1() * width), x0 + 1, width);
         int y1 = Mth.clamp(Math.round(glow.v1() * height), y0 + 1, height);
-        NativeImage image = new NativeImage(x1 - x0, y1 - y0, false);
-        try (NativeImage whole = new NativeImage(width, height, false)) {
-            whole.downloadTexture(0, false);
-            for (int y = y0; y < y1; y++) {
-                for (int x = x0; x < x1; x++) {
-                    image.setPixelRGBA(x - x0, y - y0, masked(whole.getPixelRGBA(x, y)));
-                }
-            }
-        }
-        ResourceLocation location = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "pack_glow/" + made++);
-        textures.register(location, new DynamicTexture(image));
         boolean blur = glow.filter() == ResolvedTexture.Filter.AS_IS
                 ? minFilter != GL11.GL_NEAREST
                         && minFilter != GL11.GL_NEAREST_MIPMAP_NEAREST
                         && minFilter != GL11.GL_NEAREST_MIPMAP_LINEAR
                 : glow.filter() == ResolvedTexture.Filter.LINEAR;
+        try (NativeImage whole = new NativeImage(width, height, false)) {
+            whole.downloadTexture(0, false);
+            return copy(source, whole, x0, y0, x1, y1, blur, textures);
+        }
+    }
+
+    /** Off the picture the sprite was stitched from; one that is animated is drawn as it is. */
+    private static Mask ofSprite(ResolvedTexture glow, TextureAtlas atlas, TextureManager textures) {
+        for (TextureAtlasSprite sprite : atlas.getTextures().values()) {
+            if (sprite.getU0() == glow.u0()
+                    && sprite.getV0() == glow.v0()
+                    && sprite.getU1() == glow.u1()
+                    && sprite.getV1() == glow.v1()) {
+                SpriteContents contents = sprite.contents();
+                if (contents.getUniqueFrames().count() > 1) {
+                    break;
+                }
+                boolean blur = glow.filter() == ResolvedTexture.Filter.LINEAR;
+                return copy(
+                        atlas, contents.getOriginalImage(), 0, 0, contents.width(), contents.height(), blur, textures);
+            }
+        }
+        return new Mask(atlas, null, glow);
+    }
+
+    /** That part of {@code from}, {@link #masked}. */
+    private static Mask copy(
+            AbstractTexture source,
+            NativeImage from,
+            int x0,
+            int y0,
+            int x1,
+            int y1,
+            boolean blur,
+            TextureManager textures) {
+        NativeImage image = new NativeImage(x1 - x0, y1 - y0, false);
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                image.setPixelRGBA(x - x0, y - y0, masked(from.getPixelRGBA(x, y)));
+            }
+        }
+        ResourceLocation location = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "pack_glow/" + made++);
+        textures.register(location, new DynamicTexture(image));
         return new Mask(
                 source,
                 location,
@@ -142,7 +188,7 @@ public final class GlowMasks {
             if (now - mask.drawn < RELEASE_AFTER_NANOS) {
                 return false;
             }
-            textures.release(mask.location);
+            mask.release(textures);
             return true;
         });
     }
@@ -153,7 +199,7 @@ public final class GlowMasks {
         }
         TextureManager textures = Minecraft.getInstance().getTextureManager();
         for (Mask mask : MASKS.values()) {
-            textures.release(mask.location);
+            mask.release(textures);
         }
         MASKS.clear();
     }

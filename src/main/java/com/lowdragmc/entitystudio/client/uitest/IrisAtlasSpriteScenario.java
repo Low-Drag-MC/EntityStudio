@@ -27,6 +27,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
@@ -49,7 +50,9 @@ public class IrisAtlasSpriteScenario implements UIScenario {
     private enum Plate {
         OPAQUE(2.7f, 0f, false, material -> material, "tnt_side"),
         CUTOUT(0.9f, 0f, false, material -> material.withBlend(BlendMode.CUTOUT), "poppy"),
-        GLOWS(-0.9f, 0f, false, Plate::glowing, "glowstone"),
+        GLOWS(-0.9f, 0f, false, material -> material, "glowstone"),
+        /** Its map says nothing of it glows, black where some packs would paint it. */
+        DARK_GLOW(3.6f, 1.8f, false, material -> material, "tnt_side"),
         THREE(-2.7f, 0f, false, material -> material, "furnace_front", "tnt_side", "bookshelf"),
         BLENDS(1.8f, 1.8f, false, Plate::blending, "crafting_table_front"),
         SORTED(0f, 1.8f, true, Plate::blending, "tnt_side"),
@@ -75,9 +78,14 @@ public class IrisAtlasSpriteScenario implements UIScenario {
                     .withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 1f, 1f, 0.8f));
         }
 
-        private static MaterialData glowing(MaterialData material) {
-            return material.withParam(BuiltinShaders.EMISSION, material.param(BuiltinShaders.BASE_COLOR))
-                    .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(1f, 1f, 1f, 1f));
+        /** The block whose texture is the plate's map of what glows. */
+        @Nullable
+        String glowMap() {
+            return switch (this) {
+                case GLOWS -> "glowstone";
+                case DARK_GLOW -> "black_concrete";
+                default -> null;
+            };
         }
     }
 
@@ -205,15 +213,18 @@ public class IrisAtlasSpriteScenario implements UIScenario {
         String name = name(plate, from);
         String[] materials = new String[plate.blocks.length];
         for (int i = 0; i < materials.length; i++) {
-            ResourceLocation block = ResourceLocation.withDefaultNamespace(
-                    "block/" + (from == From.OTHER ? OTHER_BLOCK : plate.blocks[i]));
             // the middle one of three from its file whichever: a mesh with some UVs its own and some a sprite's
             boolean sprite = from == From.SPRITE && i != 1;
-            var texture = sprite
-                    ? new AtlasSpriteSource(TextureAtlas.LOCATION_BLOCKS, block)
-                    : new GameTextureSource(block.withPath(path -> "textures/" + path + ".png"), false);
             MaterialData material = MaterialData.defaultMaterial("")
-                    .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(texture)));
+                    .withParam(
+                            BuiltinShaders.BASE_COLOR,
+                            texture(from == From.OTHER ? OTHER_BLOCK : plate.blocks[i], sprite));
+            if (plate.glowMap() != null) {
+                material = material.withParam(
+                                BuiltinShaders.EMISSION,
+                                texture(from == From.OTHER ? OTHER_BLOCK : plate.glowMap(), sprite))
+                        .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(1f, 1f, 1f, 1f));
+            }
             materials[i] = IrisGraphSurfaceScenario.material(ctx, "Atlas" + name + i, plate.as.apply(material));
         }
         ESObject object = new ESObject(name);
@@ -224,6 +235,14 @@ public class IrisAtlasSpriteScenario implements UIScenario {
         renderer.setMaterials(materials);
         renderer.setSortMode(plate.sorted ? MeshSortMode.DISTANCE : MeshSortMode.NONE);
         return object;
+    }
+
+    private static MaterialValue texture(String name, boolean sprite) {
+        ResourceLocation block = ResourceLocation.withDefaultNamespace("block/" + name);
+        return MaterialValue.texture(TextureBinding.of(
+                sprite
+                        ? new AtlasSpriteSource(TextureAtlas.LOCATION_BLOCKS, block)
+                        : new GameTextureSource(block.withPath(path -> "textures/" + path + ".png"), false)));
     }
 
     /** A unit square facing the camera, to the north, cut upright into so many parts, each a whole texture wide. */
