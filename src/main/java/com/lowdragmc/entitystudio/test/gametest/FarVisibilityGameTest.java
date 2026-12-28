@@ -44,6 +44,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -55,6 +57,7 @@ import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
@@ -69,6 +72,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.Painting;
+import net.minecraft.world.entity.decoration.PaintingVariants;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -80,6 +85,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -766,6 +772,95 @@ public final class FarVisibilityGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * A painting of four blocks, whose middle is where they meet, stands for itself where it hangs: while its chunk is
+     * here, away, and after the server started again; and it is seen from as far then, for how big it is.
+     */
+    @GameTest(template = "empty", batch = RESTART + "_hanging", timeoutTicks = 2400)
+    @PrefixGameTestTemplate(false)
+    public static void whatHangsOnABlockIsWhereItHangs(GameTestHelper helper) {
+        Ground ground = Ground.of(helper, 16);
+        ServerLevel level = ground.level();
+        BlockPos at = BlockPos.containing(ground.middle());
+        Painting[] painting = new Painting[1];
+        UUID[] id = new UUID[1];
+        AABB[] covers = new AABB[1];
+        Watcher[] watcher = new Watcher[1];
+        ground.force(true);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk ticks", ground.ticks()))
+                .thenExecute(() -> {
+                    for (BlockPos each : BlockPos.betweenClosed(at.offset(-2, -2, 1), at.offset(2, 2, 1))) {
+                        level.setBlockAndUpdate(each, Blocks.STONE.defaultBlockState());
+                    }
+                    painting[0] = new Painting(
+                            level,
+                            at,
+                            Direction.NORTH,
+                            level.registryAccess()
+                                    .registryOrThrow(Registries.PAINTING_VARIANT)
+                                    .getHolderOrThrow(PaintingVariants.MATCH));
+                    IESEntity.of(painting[0]).addESMount(new ESMount("far", SEEN, ESMountFlags.ADDITIVE));
+                    level.addFreshEntity(painting[0]);
+                    id[0] = painting[0].getUUID();
+                    covers[0] = painting[0].getBoundingBox();
+                    watcher[0] = new Watcher(helper, ground.middle().add(300, 0, 0));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "told of it", watcher[0].isLive(painting[0])))
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ where it hangs", covers[0], hungAsTold(watcher[0], id[0], level));
+                    ground.force(false);
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "its chunk went", painting[0].isRemoved() && watcher[0].isAway(id[0])))
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ and so with it away", covers[0], hungAsTold(watcher[0], id[0], level));
+                    CompoundTag before = saved(level, id[0]);
+                    CompoundTag file = all(level).save(new CompoundTag(), level.registryAccess());
+                    level.getDataStorage().set(FarBodies.ID, FarBodies.load(file, level.registryAccess()));
+                    assertTrue(helper, "⭐ its size with it", before.getDouble("size") > 1);
+                    assertEq(helper, "⭐ read as it was written", before, saved(level, id[0]));
+                    watcher[0].clears = 0;
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "told of it by the new one", watcher[0].read().clears == 1 && watcher[0].isAway(id[0])))
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ and off the disk", covers[0], hungAsTold(watcher[0], id[0], level));
+                    ground.force(true);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "back", level.getEntity(id[0]) != null))
+                .thenExecute(() -> {
+                    level.getEntity(id[0]).discard();
+                    for (BlockPos each : BlockPos.betweenClosed(at.offset(-2, -2, 1), at.offset(2, 2, 1))) {
+                        level.setBlockAndUpdate(each, Blocks.AIR.defaultBlockState());
+                    }
+                    watcher[0].leave();
+                    ground.force(false);
+                })
+                .thenSucceed();
+    }
+
+    /** What a painting made as a client makes it of what it was told covers. */
+    private static AABB hungAsTold(Watcher watcher, UUID id, ServerLevel level) {
+        FarBodyWire.Look look = FarBodyWire.Look.read(watcher.of(id).look(), level.registryAccess());
+        FarBodyWire.Motion motion = watcher.motion(id);
+        Entity copy = look.type().create(level);
+        copy.recreateFromPacket(new ClientboundAddEntityPacket(
+                0,
+                id,
+                motion.x(),
+                motion.y(),
+                motion.z(),
+                motion.xRot(),
+                motion.yRot(),
+                look.type(),
+                look.data(),
+                Vec3.ZERO,
+                motion.headYaw()));
+        look.applyTo(copy, true);
+        return copy.getBoundingBox();
+    }
+
     private static FarBodies all(ServerLevel level) {
         FarBodies all = level.getDataStorage()
                 .get(
@@ -1347,6 +1442,19 @@ public final class FarVisibilityGameTest {
                 .thenExecute(() -> {
                     assertTrue(helper, "one in the file", has(ground, far));
                     assertTrue(helper, "⭐ the other not", !has(ground, near));
+                    root(level.getEntity(far)).setVisibleDistance(100f);
+                })
+                .thenIdle(12)
+                .thenExecute(() -> {
+                    FarBodies all = all(level);
+                    all.setDirty(false);
+                    assertTrue(helper, "⭐ seen from less far now, to be taken out of the file", all.isDirty());
+                    assertTrue(helper, "and is", !has(ground, far));
+                    assertTrue(helper, "⭐ nothing to be written then", !all.isDirty());
+                    root(level.getEntity(far)).setVisibleDistance(DISTANCE);
+                })
+                .thenIdle(12)
+                .thenExecute(() -> {
                     watcher[0].stand(ground.middle().add(300, 0, 0));
                     ground.force(false);
                 })

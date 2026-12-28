@@ -29,8 +29,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.jetbrains.annotations.Nullable;
@@ -48,7 +50,15 @@ public final class FarBodyWire {
     private FarBodyWire() {}
 
     /**
-     * Where a body is and how it is turned.
+     * What {@link Entity#setPos} is told to have {@code entity} where it is: of what hangs on a block that block, which
+     * is not where it is itself, a painting in the middle of all it covers.
+     */
+    static Vec3 placeOf(Entity entity) {
+        return entity instanceof BlockAttachedEntity hanging ? Vec3.atCenterOf(hanging.getPos()) : entity.position();
+    }
+
+    /**
+     * Where a body is ({@link #placeOf}) and how it is turned.
      *
      * @param sky   the sky light where it is, as its own level has it: the chunk it is in is not on the client
      * @param block the light of blocks there
@@ -76,10 +86,11 @@ public final class FarBodyWire {
 
         static Motion of(Entity entity, int sky, int block) {
             ESEntityRuntime trees = ESEntityRuntime.of(entity);
+            Vec3 at = placeOf(entity);
             return new Motion(
-                    entity.getX(),
-                    entity.getY(),
-                    entity.getZ(),
+                    at.x,
+                    at.y,
+                    at.z,
                     entity.getYRot(),
                     entity.getXRot(),
                     entity.getYHeadRot(),

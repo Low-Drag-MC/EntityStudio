@@ -38,6 +38,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -113,6 +114,9 @@ public final class FarBodies extends SavedData {
 
         /** What is told of it is still to be made from {@link #saved}. */
         boolean unread;
+
+        /** It was among those the level was last saved or read with. */
+        boolean isInFile;
 
         /**
          * What is told of it, each replaced when it changes; null before somebody sees it, and while it cannot be read,
@@ -378,9 +382,10 @@ public final class FarBodies extends SavedData {
     }
 
     private static void place(Far far, Entity entity) {
-        far.x = entity.getX();
-        far.y = entity.getY();
-        far.z = entity.getZ();
+        Vec3 at = FarBodyWire.placeOf(entity);
+        far.x = at.x;
+        far.y = at.y;
+        far.z = at.z;
         AABB box = entity.getBoundingBox();
         far.size = Mth.length(box.getXsize(), box.getYsize(), box.getZsize()) / 2;
         far.chunk = entity.getRootVehicle().chunkPosition().toLong();
@@ -413,10 +418,19 @@ public final class FarBodies extends SavedData {
         return null;
     }
 
-    /** Null when it has none, or more than can be sent: it is then seen as its prefabs have it. */
-    private static byte @Nullable [] stateOf(ESEntityRuntime trees) {
-        byte[] state = ESStateSync.wholeState(trees);
-        return state != null && FarBodiesPayload.fits(state) ? state : null;
+    /** Null when it has none, none that can be written, or more than can be sent: it is then seen as its prefabs have it. */
+    private static byte @Nullable [] stateOf(Entity entity, ESEntityRuntime trees) {
+        try {
+            byte[] state = ESStateSync.wholeState(trees);
+            return state != null && FarBodiesPayload.fits(state) ? state : null;
+        } catch (RuntimeException e) {
+            WarnOnce.warn(
+                    "far-body-state-" + entity.getType(),
+                    e,
+                    "{} is shown from afar without its state",
+                    entity.getType());
+            return null;
+        }
     }
 
     /** The prefabs may be others now: what is told of those that are away is made again when somebody is near. */
@@ -591,7 +605,7 @@ public final class FarBodies extends SavedData {
             place(far, entity);
             if (!unread) {
                 far.look = lookOf(level, entity);
-                far.state = stateOf(trees);
+                far.state = stateOf(entity, trees);
                 far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block).write();
             }
         }
@@ -638,7 +652,7 @@ public final class FarBodies extends SavedData {
                 float distance = VisibleDistance.furthest(entity, trees);
                 if (far.entity != null ? distance > SENT_ANYWAY : isSeenAway(level, distance)) {
                     far.distance = distance;
-                    far.state = stateOf(trees);
+                    far.state = stateOf(entity, trees);
                     far.motion =
                             FarBodyWire.Motion.of(entity, far.sky, far.block).write();
                     far.look = lookOf(level, entity);
@@ -668,7 +682,7 @@ public final class FarBodies extends SavedData {
             return true;
         }
         for (Far far : bodies.values()) {
-            if (far.isLive() && far.isKept()) {
+            if (far.isLive() && (far.isInFile || far.isKept())) {
                 return true;
             }
         }
@@ -680,6 +694,7 @@ public final class FarBodies extends SavedData {
         ListTag list = new ListTag();
         for (Far far : bodies.values()) {
             CompoundTag saved = !far.isKept() ? null : far.isLive() ? save(far.entity) : far.saved;
+            far.isInFile = saved != null;
             if (saved == null) {
                 continue;
             }
@@ -692,6 +707,7 @@ public final class FarBodies extends SavedData {
             each.putDouble("x", far.x);
             each.putDouble("y", far.y);
             each.putDouble("z", far.z);
+            each.putDouble("size", far.size);
             each.putLong("chunk", far.chunk);
             each.putByte("light", (byte) (far.sky << 4 | far.block));
             each.put("entity", saved);
@@ -714,12 +730,14 @@ public final class FarBodies extends SavedData {
             far.x = each.getDouble("x");
             far.y = each.getDouble("y");
             far.z = each.getDouble("z");
+            far.size = each.getDouble("size");
             far.chunk = each.getLong("chunk");
             int light = each.getByte("light") & 0xFF;
             far.sky = light >> 4;
             far.block = light & 15;
             far.saved = each.getCompound("entity");
             far.unread = true;
+            far.isInFile = true;
             all.bodies.put(far.id, far);
         }
         return all;
