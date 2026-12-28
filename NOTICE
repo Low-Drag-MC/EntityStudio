@@ -20,5 +20,5 @@ rights to Photon 2.
 Built-in player assets
 ----------------------
 
-The built-in player model, skeleton and animations (src/main/resources/assets/es/player/, and the es_player.glb they
-are made from) are licensed under the MIT License: see src/main/resources/assets/es/player/LICENSE.
+The built-in player model, skeleton and animations (src/main/resources/assets/es/player/, and the
+player-model/es_player.glb they are made from) are licensed under the MIT License: see src/main/resources/assets/es/player/LICENSE.

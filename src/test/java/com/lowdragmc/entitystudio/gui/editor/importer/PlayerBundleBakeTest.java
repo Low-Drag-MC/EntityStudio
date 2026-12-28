@@ -43,16 +43,19 @@ import org.junit.jupiter.api.Test;
  * The built-in player bundle ({@link PlayerModelAssets#BUNDLE}) is the glTF importer's reading of
  * {@code es_player.glb}, which the private {@code dev-assets/player-model} project generates.
  *
- * <p>Also the bake: with {@code ES_BAKE_PLAYER=1} in the environment the bundle in {@code src/main/resources} is
- * rewritten from the file first. Without it, a bundle that no longer matches the file fails here, so a regenerated
- * model is never shipped half-updated. Where the file is not on this machine (no {@code dev-assets}), only the bundle
- * itself is checked.
+ * <p>Also the bake: with {@code ES_BAKE_PLAYER=1} in the environment the bundle in {@code src/main/resources} and the
+ * public copy of the file, {@code player-model/es_player.glb}, are rewritten from the file first. Without it, a bundle
+ * or a copy that no longer matches the file fails here, so a regenerated model is never shipped half-updated. Where
+ * the file is not on this machine (no {@code dev-assets}), only the bundle itself is checked.
  *
  * <pre>ES_BAKE_PLAYER=1 ./gradlew test --tests "*PlayerBundleBakeTest"</pre>
  */
 class PlayerBundleBakeTest {
 
     private static final Path RESOURCE = Path.of("src/main/resources" + PlayerModelAssets.BUNDLE);
+
+    /** The model file as the public repository offers it. */
+    private static final Path PUBLIC_COPY = Path.of("player-model/es_player.glb");
 
     /** The model's settings: authored facing +Z (turned like any glTF), already a block a unit, in place. */
     static final ImportSettings SETTINGS = ImportSettings.DEFAULT.withoutFit().withRootMotion(false);
@@ -92,7 +95,12 @@ class PlayerBundleBakeTest {
             if (System.getenv("ES_BAKE_PLAYER") != null) {
                 Files.createDirectories(RESOURCE.getParent());
                 NbtIo.writeCompressed(fresh, RESOURCE);
+                Files.write(PUBLIC_COPY, Files.readAllBytes(glb.toPath()));
             }
+            assertEquals(
+                    -1L,
+                    Files.mismatch(glb.toPath(), PUBLIC_COPY),
+                    PUBLIC_COPY + " is stale: rerun the bake (see the class javadoc)");
             assertEquals(fresh, readShipped(), "the shipped bundle is stale: rerun the bake (see the class javadoc)");
         }
         CompoundTag shipped = readShipped();
