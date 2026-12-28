@@ -42,8 +42,8 @@ public final class DistantHorizonsTerrain extends DhApiBeforeFogRenderEvent {
         }
         try {
             drawn(event.value);
-        } catch (LinkageError e) {
-            // it catches exceptions alone: this would end the game
+        } catch (RuntimeException | LinkageError e) {
+            // it lets an error end the game, and writes an exception down every frame
             unknown = true;
             DistantTerrain.unknown(e);
         }
