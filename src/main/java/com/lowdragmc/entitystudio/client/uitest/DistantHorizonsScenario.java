@@ -131,7 +131,7 @@ public class DistantHorizonsScenario implements UIScenario {
             TriangleCount.stop();
             VanillaDrawing.recordDraws(false);
             if (ctx.get(RENDER_DISTANCE) != null) {
-                ctx.mc().options.renderDistance().set(ctx.<Integer>get(RENDER_DISTANCE));
+                IrisFarVisibilityScenario.renderDistance(ctx, ctx.<Integer>get(RENDER_DISTANCE));
                 ctx.mc().options.cloudStatus().set(ctx.<CloudStatus>get(CLOUDS));
                 DhApi.Delayed.configs.graphics().chunkRenderDistance().clearValue();
                 DhApi.Delayed.configs
@@ -151,7 +151,7 @@ public class DistantHorizonsScenario implements UIScenario {
             var options = ctx.mc().options;
             ctx.put(RENDER_DISTANCE, options.renderDistance().get());
             ctx.put(CLOUDS, options.cloudStatus().get());
-            options.renderDistance().set(CHUNKS);
+            IrisFarVisibilityScenario.renderDistance(ctx, CHUNKS);
             options.cloudStatus().set(CloudStatus.OFF);
             options.setCameraType(CameraType.FIRST_PERSON);
             ctx.mc().setScreen(null);

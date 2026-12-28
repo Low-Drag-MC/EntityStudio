@@ -183,7 +183,7 @@ public class IrisFarVisibilityScenario implements UIScenario {
     }
 
     /** The server sends no more chunks than the client has told it to. */
-    private static void renderDistance(TestContext ctx, int chunks) {
+    static void renderDistance(TestContext ctx, int chunks) {
         ctx.mc().options.renderDistance().set(chunks);
         ctx.mc().options.broadcastOptions();
     }
