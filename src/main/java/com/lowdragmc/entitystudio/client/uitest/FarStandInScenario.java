@@ -120,6 +120,19 @@ public class FarStandInScenario implements UIScenario {
         s.timeoutMs(3_000)
                 .waitUntil(
                         "⭐ and there", ctx -> FarCopies.of(id(ctx, TOWER)).getY() == FarVisibilityScenario.HEIGHT + 4);
+        s.step("watch each frame", ctx -> FarWatch.start(id(ctx, TOWER)));
+        FarVisibilityScenario.stand(s, "up to it, the level frozen", FarVisibilityScenario.AWAY - 30);
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "⭐ the tower itself is here, and nothing stands for it any more",
+                        ctx -> FarWatch.itself(id(ctx, TOWER)) != null && FarCopies.of(id(ctx, TOWER)) == null);
+        s.waitUntil("sixty frames on", ctx -> FarWatch.frames() > 60);
+        s.check("⭐ every frame drew it, once", FarWatch::onceInEach);
+        FarVisibilityScenario.stand(s, "back up there", 0);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "something stands for each again",
+                        ctx -> trees(ctx, TOWER) != null && trees(ctx, CRATE) != null);
         s.server("it goes on", sc -> sc.server().tickRateManager().setFrozen(false));
 
         s.step("the resources read again", ctx -> ctx.put(RELOAD, ctx.mc().reloadResourcePacks()))

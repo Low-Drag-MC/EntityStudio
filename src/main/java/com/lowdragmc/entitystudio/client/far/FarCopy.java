@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.far;
 
+import com.lowdragmc.entitystudio.mixin.client.EntityRendererInvoker;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
@@ -18,12 +19,16 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.FlyingAnimal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -42,7 +47,7 @@ final class FarCopy {
     /** Further than this in one go is a teleport, and not drawn sliding there. */
     private static final double TELEPORT_BLOCKS = 32;
 
-    /** How many ticks the body itself has run before it is drawn: its first pose blended in, its state here. */
+    /** How many ticks the body itself is here before it is drawn: its first pose blended in, its state here. */
     private static final int READY_TICKS = 3;
 
     /** After this many it is drawn whatever it has: its prefab may be one this client does not have. */
@@ -79,6 +84,9 @@ final class FarCopy {
     @Nullable
     private Entity real;
 
+    /** For how many ticks {@link #real} has been here. Its own count stands still in a frozen level. */
+    private int realTicks;
+
     /** The server tells of it from afar no longer. */
     private boolean ended;
 
@@ -104,12 +112,16 @@ final class FarCopy {
                 && (real == null || player == null || !real.hasIndirectPassenger(player));
     }
 
-    /** The light where the body is, the chunk of which this client may not have. */
+    /** The light where the body is, the chunk of which this client may not have, and what its kind gives off itself. */
     int packedLight() {
         if (motion == null || entity == null) {
             return LightTexture.FULL_SKY;
         }
-        return LightTexture.pack(entity.isOnFire() ? 15 : motion.block(), motion.sky());
+        EntityRenderer<?> renderer =
+                Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+        int own = ((EntityRendererInvoker) renderer)
+                .entitystudio$blockLightLevel(entity, BlockPos.containing(entity.getLightProbePosition(1f)));
+        return LightTexture.pack(Math.max(motion.block(), own), motion.sky());
     }
 
     void told(FarBodiesPayload.Body body) {
@@ -144,11 +156,13 @@ final class FarCopy {
 
     void joined(Entity body) {
         real = body;
+        realTicks = 0;
     }
 
     /** @return false once it is done with */
     boolean tick() {
         if (real != null) {
+            realTicks++;
             if (real.isRemoved()) {
                 real = null;
             } else if (isReady(real)) {
@@ -184,18 +198,50 @@ final class FarCopy {
         ESEntityTicker.tickTrees(entity);
         giveState();
         applyTurn();
-        if (entity instanceof LivingEntity living) {
-            living.calculateEntityAnimation(living instanceof FlyingAnimal);
-        }
+        animate(entity);
         return true;
     }
 
-    private static boolean isReady(Entity body) {
-        if (body.tickCount >= WAIT_TICKS) {
+    private boolean isReady(Entity body) {
+        if (realTicks >= WAIT_TICKS) {
             return true;
         }
         ESEntityRuntime trees = ESEntityRuntime.of(body);
-        return body.tickCount >= READY_TICKS && trees != null && !trees.isEmpty();
+        return realTicks >= READY_TICKS && trees != null && !trees.isEmpty();
+    }
+
+    /** What the kinds whose own model would not be drawn right without it keep in their own tick, which this one gets not. */
+    private static void animate(Entity entity) {
+        if (entity instanceof LivingEntity living) {
+            living.calculateEntityAnimation(living instanceof FlyingAnimal);
+        }
+        if (entity instanceof EnderDragon dragon) {
+            flap(dragon);
+        } else if (entity instanceof Display) {
+            entity.tick(); // what it draws is made there, and nothing else
+        }
+    }
+
+    /** As {@code EnderDragon.aiStep} has its wings beat, and its neck and tail go where it went. */
+    private static void flap(EnderDragon dragon) {
+        double x = dragon.getX() - dragon.xOld, y = dragon.getY() - dragon.yOld, z = dragon.getZ() - dragon.zOld;
+        dragon.oFlapTime = dragon.flapTime;
+        if (dragon.isNoAi()) {
+            dragon.flapTime = 0.5f;
+            return;
+        }
+        dragon.flapTime += dragon.getPhaseManager().getCurrentPhase().isSitting()
+                ? 0.1f
+                : 0.2f / ((float) Math.hypot(x, z) * 10f + 1f) * (float) Math.pow(2, y);
+        if (dragon.posPointer < 0) {
+            for (double[] each : dragon.positions) {
+                each[0] = dragon.getYRot();
+                each[1] = dragon.getY();
+            }
+        }
+        dragon.posPointer = (dragon.posPointer + 1) % dragon.positions.length;
+        dragon.positions[dragon.posPointer][0] = dragon.getYRot();
+        dragon.positions[dragon.posPointer][1] = dragon.getY();
     }
 
     void remove() {
@@ -215,13 +261,16 @@ final class FarCopy {
             return;
         }
         Entity made = make(read);
-        if (made == null) {
+        if (made == null && read.type() == EntityType.PLAYER) {
             return;
+        }
+        look = null;
+        if (made == null || made.isRemoved()) {
+            return; // it ends as it is made: a fishing hook whose owner is not here
         }
         read.applyTo(made, true);
         Body.of(made).setCollisionEnabled(false);
         entity = made;
-        look = null;
         motionSteps = 0;
         turn = motion.turn();
         ESLevelRuntime.standIn(made, serverId);
@@ -229,6 +278,7 @@ final class FarCopy {
         setOld(made);
         ESEntityTicker.tickTrees(made);
         applyTurn();
+        animate(made);
     }
 
     @Nullable
