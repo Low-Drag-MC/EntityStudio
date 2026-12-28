@@ -511,6 +511,11 @@ repositories {
         url "https://api.modrinth.com/maven"
         content { includeGroup "maven.modrinth" }
     }
+    maven { // Sable's companion API — compiled against, never shipped
+        name "ryanhcode"
+        url "https://maven.ryanhcode.dev/releases"
+        content { includeGroup "dev.ryanhcode.sable-companion" }
+    }
 }
 
 // LDLib2 2.2.38 added optional JEI integration and publishes JEI as a runtime dependency, which is
@@ -661,6 +666,10 @@ dependencies {
     if (project.hasProperty('esDh')) {
         localRuntime 'maven.modrinth:distanthorizons:tEprc6zx' // 3.5.0-1.21.1
     }
+
+    // Sable's ships, for our bodies to stand on and our attacks to hit (doc 99 §3): compiled against by
+    // `runtime/ship/sable` alone, not shipped, and in no run.
+    compileOnly 'dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0'
 
     // JUnit 5 (src/test/java unit tests)
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'

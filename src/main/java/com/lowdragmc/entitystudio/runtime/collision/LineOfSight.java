@@ -14,8 +14,6 @@ import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,11 +58,16 @@ public final class LineOfSight {
         if (length < 1.0E-6) {
             return true;
         }
-        BlockHitResult wall = new LoadedBlocks(level).clip(from, to);
-        if (wall.getType() == HitResult.Type.BLOCK && from.distanceTo(wall.getLocation()) < length - SLACK) {
+        Vec3 wall = ShipLine.firstBlock(level, from, to);
+        if (wall != null && from.distanceTo(wall) < length - SLACK) {
             return false;
         }
         return !hiddenBetween(level, from, to, length, looker, looked, lookedBody, SLACK);
+    }
+
+    /** Whether no block's collision shape is on the line, the world's own or a ship's: {@link #clear}'s first question. */
+    public static boolean noBlockBetween(Level level, Vec3 from, Vec3 to) {
+        return ShipLine.firstBlock(level, from, to) == null;
     }
 
     /** What {@link #clear} asks past the blocks: for vanilla's line of sight, which asked its blocks already. */

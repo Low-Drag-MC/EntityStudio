@@ -17,6 +17,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 
 /**
@@ -137,13 +138,22 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
 
     /**
      * The blocks the shape overlaps — through {@link LoadedBlocks}, so a query never loads a chunk, and
-     * only where blocks can be: a bound past an {@code int}'s range made the loop below never end.
+     * only where blocks can be: a bound past an {@code int}'s range made the loop below never end. The world's own, and
+     * the ships', each named where it stands among its ship's.
      */
     private void collectBlocks(List<OverlapResult> out) {
         ChannelResponse response = worldResponse();
         if (response == ChannelResponse.IGNORE) {
             return;
         }
+        collectBlocks(out, response);
+        for (ShipLine line : ShipLine.through(level, at, at, shape.boundingRadius())) {
+            Quaternionf back = new Quaternionf(line.pose().rotation(new Quaterniond())).conjugate();
+            new OverlapQuery(level, shape, back.mul(rotation), line.from(), null).collectBlocks(out, response);
+        }
+    }
+
+    private void collectBlocks(List<OverlapResult> out, ChannelResponse response) {
         AABB bounds = Narrowphase.bounds(shape, at.x, at.y, at.z);
         LoadedBlocks blocks = new LoadedBlocks(level);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();

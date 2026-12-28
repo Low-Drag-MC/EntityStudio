@@ -1146,6 +1146,9 @@ public class ControlRigComponent extends PoseSourceComponent {
                     host != null ? new BlockColumnProbe(host) : new BlockColumnProbe(level, () -> tree.levelOrigin(1f));
             world = RigWorld.of(groundProbe);
         }
+        if (groundProbe instanceof BlockColumnProbe blocks) {
+            blocks.seeShips(FrameTime.partialTicks());
+        }
         return world;
     }
 

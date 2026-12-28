@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.mixin.PathTypeCacheAccessor;
 import com.lowdragmc.entitystudio.mixin.ProjectileAccessor;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
@@ -829,7 +830,7 @@ public final class BuildableSurfaces {
         if (world == null) {
             return null;
         }
-        Vec3 end = vanilla.getType() == HitResult.Type.MISS ? to : vanilla.getLocation();
+        Vec3 end = vanilla.getType() == HitResult.Type.MISS ? to : Ships.inWorld(level, vanilla.getLocation());
         if (!mayMeet(index, from, end)) {
             return null;
         }

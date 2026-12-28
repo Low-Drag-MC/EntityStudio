@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.level.Level;
@@ -206,7 +207,8 @@ public final class CollisionDebug {
         float life = type.lifeTime(drawTime);
         DebugDraw.shape(level, shape, rotation, at, found.isEmpty() ? traceColor : traceHitColor, persistent, life);
         for (OverlapResult each : found) {
-            DebugDraw.line(level, at, centre(each), each.blocking() ? traceColor : traceHitColor, persistent, life);
+            DebugDraw.line(
+                    level, at, centre(level, each), each.blocking() ? traceColor : traceHitColor, persistent, life);
         }
     }
 
@@ -260,7 +262,7 @@ public final class CollisionDebug {
             DebugDraw.arrow(
                     level,
                     at,
-                    centre(each),
+                    centre(level, each),
                     DebugDraw.ARROW_SIZE,
                     each.blocking() ? SCENE_BLOCK : SCENE_TOUCH,
                     false,
@@ -309,13 +311,13 @@ public final class CollisionDebug {
     }
 
     /** Where a thing found is: a volume's place, an entity's box's middle, a block's middle. */
-    private static Vec3 centre(OverlapResult found) {
+    private static Vec3 centre(Level level, OverlapResult found) {
         if (found.volume() != null) {
             return found.volume().worldPositionAbsolute();
         }
         if (found.entity() != null) {
             return found.entity().getBoundingBox().getCenter();
         }
-        return found.blockPos() == null ? Vec3.ZERO : Vec3.atCenterOf(found.blockPos());
+        return found.blockPos() == null ? Vec3.ZERO : Ships.inWorld(level, Vec3.atCenterOf(found.blockPos()));
     }
 }

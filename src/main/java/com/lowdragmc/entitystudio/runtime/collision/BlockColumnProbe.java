@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
+import com.lowdragmc.entitystudio.runtime.ship.Ship;
+import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -11,9 +14,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -54,6 +61,19 @@ public final class BlockColumnProbe implements GroundProbe {
 
     private static final float NOTHING = Float.NEGATIVE_INFINITY;
 
+    /** How far round a body's feet a ship is one it may put them on, in blocks. */
+    private static final double SHIPS_BY = 2.0;
+    /** A ship leaning further than this has no deck to stand on, by how much of its up points up. */
+    private static final double LEANS_OVER = 0.3;
+
+    private static final Deck[] NO_DECKS = {};
+
+    /**
+     * A ship in one frame: {@code among} its blocks is the point that is at {@code at} in the world, {@code back} turns
+     * the world's directions into its own.
+     */
+    private record Deck(Vec3 at, Vec3 among, Quaterniond back, Vector3f up) {}
+
     /** The body the probe stands for; null for a prefab put in the level by itself, which only has {@link #feet}. */
     @Nullable
     private final Entity entity;
@@ -63,6 +83,13 @@ public final class BlockColumnProbe implements GroundProbe {
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     /** See {@link #setGrounded}: written by the game thread once a frame, read by the worker. */
     private volatile boolean grounded;
+    /** The ships by the body as this frame draws them, the same way: {@link #seeShips}. */
+    private volatile Deck[] decks = NO_DECKS;
+    /** Whether the worker has ever put a foot down: a body whose graph has none has no ships looked for. */
+    private volatile boolean asked;
+
+    private final Vector3d from = new Vector3d();
+    private final Vector3d along = new Vector3d();
 
     public BlockColumnProbe(Entity entity) {
         this.entity = entity;
@@ -99,6 +126,27 @@ public final class BlockColumnProbe implements GroundProbe {
         this.grounded = grounded;
     }
 
+    /** Once a frame, on the game thread: where the ships by the body are drawn, for the worker to put feet on. */
+    public void seeShips(float partialTick) {
+        if (!asked || !Ships.any()) {
+            return;
+        }
+        Vec3 at = feet.get();
+        List<Ship> near = Ships.near(level, new AABB(at, at).inflate(SHIPS_BY));
+        if (near.isEmpty()) {
+            decks = NO_DECKS;
+            return;
+        }
+        Deck[] seen = new Deck[near.size()];
+        for (int i = 0; i < seen.length; i++) {
+            Ship.Pose pose = near.get(i).drawnPose(partialTick);
+            Quaterniond turn = pose.rotation(new Quaterniond());
+            Vector3f up = new Vector3f(0f, 1f, 0f).rotate(new Quaternionf(turn));
+            seen[i] = new Deck(at, Ships.toBlocks(pose, at), turn.conjugate(), up);
+        }
+        decks = seen;
+    }
+
     /**
      * The graph's world space is {@code float} — the rig's matrix is a {@code Matrix4f}, as for every world-space read
      * a skeletal control makes — so where in a block a foot stands is known to a sixteenth only within about a hundred
@@ -122,9 +170,12 @@ public final class BlockColumnProbe implements GroundProbe {
      */
     public boolean sweepColumn(
             double x, double z, double top, double bottom, float radius, Vector3f hitOut, Vector3f normalOut) {
+        asked = true;
         double best = NOTHING;
         double bestX = x;
         double bestZ = z;
+        Deck on = null;
+        Deck[] ships = decks;
         for (int sample = 0; sample < 5; sample++) {
             double sx = x;
             double sz = z;
@@ -139,18 +190,57 @@ public final class BlockColumnProbe implements GroundProbe {
                 break;
             }
             double found = highestTop(sx, sz, top, bottom);
+            Deck foundOn = null;
+            for (Deck deck : ships) {
+                double aboard = highestAboard(deck, sx, sz, top, bottom);
+                if (aboard > found) {
+                    found = aboard;
+                    foundOn = deck;
+                }
+            }
             if (found > best) {
                 best = found;
                 bestX = sx;
                 bestZ = sz;
+                on = foundOn;
             }
         }
         if (best == NOTHING) {
             return false;
         }
         hitOut.set((float) bestX, (float) best, (float) bestZ);
-        normalOut.set(0f, 1f, 0f);
+        if (on == null) {
+            normalOut.set(0f, 1f, 0f);
+        } else {
+            normalOut.set(on.up);
+        }
         return true;
+    }
+
+    /**
+     * {@link #highestTop} of a ship's blocks. The world's column is a slanted line among them: read in the column of
+     * theirs it is in at the height of the feet, then in the one it is in at the top found there.
+     */
+    private double highestAboard(Deck deck, double x, double z, double top, double bottom) {
+        deck.back.transform(along.set(0, -1, 0));
+        double falls = -along.y;
+        if (falls < LEANS_OVER) {
+            return NOTHING;
+        }
+        deck.back
+                .transform(from.set(x - deck.at.x, top - deck.at.y, z - deck.at.z))
+                .add(deck.among.x, deck.among.y, deck.among.z);
+        double length = top - bottom;
+        double lowest = from.y - falls * length;
+        double down = Mth.clamp((from.y - deck.among.y) / falls, 0.0, length);
+        for (int look = 0; look < 2; look++) {
+            double found = highestTop(from.x + along.x * down, from.z + along.z * down, from.y, lowest);
+            if (found == NOTHING) {
+                return NOTHING;
+            }
+            down = (from.y - found) / falls;
+        }
+        return top - down;
     }
 
     /**

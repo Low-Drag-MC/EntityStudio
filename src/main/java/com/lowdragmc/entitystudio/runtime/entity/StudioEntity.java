@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.movement.*;
+import com.lowdragmc.entitystudio.runtime.ship.ShipCargo;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * An entity that is a prefab instance (design doc 17 D1): its {@link ESMount#BODY} mount names one prefab, and both
@@ -45,6 +47,19 @@ public class StudioEntity extends Entity implements StudioBodied {
      */
     private static final EntityDataAccessor<Quaternionf> TILT =
             SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.QUATERNION);
+
+    /** Its {@link ShipCargo.Seat}. */
+    private static final EntityDataAccessor<Long> SHIP =
+            SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.LONG);
+
+    private static final EntityDataAccessor<Vector3f> SHIP_AT =
+            SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.VECTOR3);
+
+    private static final EntityDataAccessor<Quaternionf> SHIP_TURN =
+            SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.QUATERNION);
+
+    /** What another mod's ship has to do with it, while nothing else moves it. */
+    private final ShipCargo cargo = new ShipCargo(this);
 
     /** Sent to no player — Unreal's actor spawned on the server that does not replicate. See {@link #broadcastToPlayer}. */
     private boolean serverOnly;
@@ -118,6 +133,32 @@ public class StudioEntity extends Entity implements StudioBodied {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(TILT, new Quaternionf());
+        builder.define(SHIP, ShipCargo.Seat.NONE.ship());
+        builder.define(SHIP_AT, new Vector3f());
+        builder.define(SHIP_TURN, new Quaternionf());
+    }
+
+    // ---- on a ship
+
+    public ShipCargo cargo() {
+        return cargo;
+    }
+
+    public ShipCargo.Seat seat() {
+        return new ShipCargo.Seat(entityData.get(SHIP), entityData.get(SHIP_AT), entityData.get(SHIP_TURN));
+    }
+
+    public void setSeat(ShipCargo.Seat seat) {
+        entityData.set(SHIP, seat.ship());
+        entityData.set(SHIP_AT, seat.at());
+        entityData.set(SHIP_TURN, seat.turn());
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+        if (!cargo.heard(x, y, z, yRot, xRot)) {
+            super.lerpTo(x, y, z, yRot, xRot, steps);
+        }
     }
 
     // ---- what a spawn says about it
@@ -129,6 +170,7 @@ public class StudioEntity extends Entity implements StudioBodied {
 
     public void setTilt(Quaternionf tilt) {
         entityData.set(TILT, new Quaternionf(tilt));
+        cargo.tilted(tilt);
     }
 
     /** Whether no client is told about it. */
@@ -165,10 +207,13 @@ public class StudioEntity extends Entity implements StudioBodied {
 
     /**
      * Its yaw, then its {@link #tilt}, when nothing drives it; a driving mover owns all three angles and the tilt is not
-     * asked.
+     * asked. On a ship, as the ship turns it.
      */
     @Override
     public Quaternionf esLocalOrientation(float partialTicks, Quaternionf dest) {
+        if (cargo.aboard()) {
+            return cargo.orientation(partialTicks, dest);
+        }
         StudioBodied.super.esLocalOrientation(partialTicks, dest);
         if (esDrivingMovement() == null) {
             Quaternionf tilt = entityData.get(TILT);
@@ -230,6 +275,7 @@ public class StudioEntity extends Entity implements StudioBodied {
     @Override
     public void tick() {
         super.tick();
+        cargo.tick();
         if (level().isClientSide) {
             return;
         }
@@ -321,12 +367,16 @@ public class StudioEntity extends Entity implements StudioBodied {
         return body.ridersSit();
     }
 
-    /** Nothing of its own: its mounts' saved state is an attachment ({@link MountStates}), as on any entity. */
+    /** The ship it is on; its mounts' saved state is an attachment ({@link MountStates}), as on any entity. */
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {}
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        cargo.load(tag);
+    }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {}
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        cargo.save(tag);
+    }
 
     /** Held rather than inherited: there are two studio entity classes and Java has one superclass. */
     private final StudioBody body = new StudioBody(this);

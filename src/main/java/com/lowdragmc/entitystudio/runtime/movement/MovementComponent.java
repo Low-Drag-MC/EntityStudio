@@ -45,6 +45,7 @@ import com.lowdragmc.entitystudio.runtime.entity.Rideable;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
+import com.lowdragmc.entitystudio.runtime.movement.base.ShipObstacles;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
@@ -7040,7 +7041,8 @@ public abstract class MovementComponent extends ESComponent
         }
         MovementBase held = state.liveMovementBase();
         boolean grounded = legs != null && legs.grounded;
-        MovementBase standing = based.find(entity, grounded, upDirection(baseUp), held);
+        boolean sweptHere = target instanceof EntityMovementTarget swept && swept.sweptHere();
+        MovementBase standing = based.find(entity, grounded, upDirection(baseUp), sweptHere, held);
         if (standing != null && state.isOnMovementBase(standing)) {
             if (standing != held) {
                 state.rebindMovementBase(standing);
@@ -7593,8 +7595,8 @@ public abstract class MovementComponent extends ESComponent
 
     /** Vanilla's {@code canPlayerFitWithinBlocksAndEntitiesWhen}, for a box already scaled. */
     private static boolean room(Entity entity, EntityDimensions box) {
-        return entity.level()
-                .noCollision(entity, box.makeBoundingBox(entity.position()).deflate(1.0E-7));
+        return ShipObstacles.noCollision(
+                entity, box.makeBoundingBox(entity.position()).deflate(1.0E-7));
     }
 
     /**

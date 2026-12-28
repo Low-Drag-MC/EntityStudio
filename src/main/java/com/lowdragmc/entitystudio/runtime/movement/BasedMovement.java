@@ -25,15 +25,17 @@ public final class BasedMovement implements MovementBaseResolver {
      *
      * @param grounded whether the body stands on anything at all: nothing is looked for in the air, which also keeps
      *                 every falling body off this path
+     * @param sweptHere whether its last move was not {@code Entity.move}'s ({@link BaseSearch#movedByMinecraft})
      * @param current  the base the body is already on, handed back when it is found again
      */
     @Nullable
-    public MovementBase find(@Nullable Entity body, boolean grounded, Vector3fc up, @Nullable MovementBase current) {
+    public MovementBase find(
+            @Nullable Entity body, boolean grounded, Vector3fc up, boolean sweptHere, @Nullable MovementBase current) {
         resolveIn = body == null ? null : body.level();
         if (body == null || !grounded) {
             return null;
         }
-        return search.run(body, up, current);
+        return search.run(body, up, sweptHere, current);
     }
 
     /** Which level {@link #resolve} looks in, for a caller that resolves before it finds. */

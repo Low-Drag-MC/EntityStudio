@@ -730,7 +730,7 @@ public final class RigidBaseGameTest {
     }
 
     /** A kinematic deck, still until it is given a velocity. */
-    private static Body deck(
+    static Body deck(
             GameTestHelper helper, double x, double y, double z, float hx, float hy, float hz, Quaternionf rotation) {
         LevelPhysics physics = LevelPhysics.of(helper.getLevel());
         if (physics == null) {

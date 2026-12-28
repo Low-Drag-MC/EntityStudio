@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.base.ShipObstacles;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -188,10 +189,8 @@ public final class BodyShapes {
     /** Whether {@code dims} would sit in the world where the entity stands without overlapping anything. */
     public static boolean fits(Entity entity, EntityDimensions dims) {
         float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
-        return entity.level()
-                .noCollision(
-                        entity,
-                        dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
+        return ShipObstacles.noCollision(
+                entity, dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
     }
 
     public static boolean grows(StanceShape from, StanceShape to) {

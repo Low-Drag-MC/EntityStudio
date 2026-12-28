@@ -35,7 +35,7 @@ public final class BaseSearch {
     private int axis;
 
     private boolean upPositive;
-    private boolean worldUp;
+    private boolean movedByMinecraft;
     private AABB box;
     private AABB feet;
     private final List<Entity> entities = new ArrayList<>();
@@ -44,14 +44,15 @@ public final class BaseSearch {
      * Asks every kind; {@code current}, the base the body is already on, is handed back when it is found again.
      *
      * @param up the body's up — on a wall or a ceiling, what it stands on is that way down
+     * @param sweptHere whether its last move was swept by {@code OrientedMover} ({@link #movedByMinecraft})
      */
     @Nullable
-    public MovementBase run(Entity body, Vector3fc up, @Nullable MovementBase current) {
+    public MovementBase run(Entity body, Vector3fc up, boolean sweptHere, @Nullable MovementBase current) {
         this.body = body;
         this.up = up;
         this.current = current;
         bestKind = null;
-        worldUp = MovementUtils.isWorldUp(up);
+        movedByMinecraft = !sweptHere && MovementUtils.isWorldUp(up);
         float ax = Math.abs(up.x()), ay = Math.abs(up.y()), az = Math.abs(up.z());
         axis = ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2;
         upPositive = (axis == 0 ? up.x() : axis == 1 ? up.y() : up.z()) >= 0;
@@ -70,17 +71,24 @@ public final class BaseSearch {
         return body;
     }
 
+    /** The base it stood on until now, or null. */
+    @Nullable
+    public MovementBase current() {
+        return current;
+    }
+
     /** The body's up: what it stands on is that way down. */
     public Vector3fc up() {
         return up;
     }
 
     /**
-     * Whether the body stands exactly the world's way up — the only way {@code Entity.move} moves it; tipped at all, it
-     * is moved by its own sweep ({@code OrientedMover}), and what {@code Entity.move} kept about where it stood is stale.
+     * Whether {@code Entity.move} made the body's last move, so that what it kept about where that ended holds. A body
+     * that does not stand exactly the world's way up, or is beside a ship, is moved by its mover's own sweep
+     * ({@code OrientedMover}) instead.
      */
-    public boolean standsWorldUp() {
-        return worldUp;
+    public boolean movedByMinecraft() {
+        return movedByMinecraft;
     }
 
     /** Just under the body's feet along its down, as deep as {@link #REACH}, as wide as the body. */

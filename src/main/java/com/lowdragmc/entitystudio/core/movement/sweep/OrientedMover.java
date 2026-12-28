@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
+import org.joml.Vector3d;
+import org.joml.Vector3fc;
+
 /**
  * Moves a turned body through the blocks (doc 43): what {@code Entity.move} does for a body standing the world's way
  * up, for a body standing any other way.
@@ -44,6 +47,10 @@ public final class OrientedMover {
     private static final double SAME_WALL_NUDGE = 1.0E-4;
     /** How different a part of the move has to be to count as not made — vanilla's {@code Mth.equal}. */
     private static final double MADE = 1.0E-5;
+    /** How much of a face's normal has to be along up for it to face up at all. */
+    private static final double MIN_LEAN = 1.0E-3;
+    /** How many leaning walls a step slides down on its way back to the ground. */
+    private static final int STEP_SLIDES = 2;
 
     private OrientedMover() {}
 
@@ -99,6 +106,7 @@ public final class OrientedMover {
         s.floor.reset();
         s.firstCanStepUpOn = true;
         s.obstacleSeen = false;
+        s.steepSeen = false;
         boolean floorFound = safeMoveAndSlide(box, world, dx, dy, dz, s, true);
 
         double ux = box.upX();
@@ -116,7 +124,8 @@ public final class OrientedMover {
                 && s.firstCanStepUpOn) {
             s.stepped.set(s.start);
             if (stepUp(s.stepped, world, dx, dy, dz, askedUp, stepHeight, s)
-                    && acrossSq(s.stepped, startX, startY, startZ) > acrossSq(box, startX, startY, startZ)) {
+                    && Math.sqrt(acrossSq(s.stepped, startX, startY, startZ))
+                            > Math.sqrt(acrossSq(box, startX, startY, startZ)) + (s.stepSlid ? MADE : 0.0)) {
                 box.set(s.stepped);
                 out.steppedUp = true;
                 floorFound = true;
@@ -129,7 +138,10 @@ public final class OrientedMover {
         out.mz = box.z - startZ;
         madeUp = out.mx * ux + out.my * uy + out.mz * uz;
         out.verticalCollision = Math.abs(askedUp - madeUp) > MADE;
-        out.onGround = out.verticalCollision && askedUp < 0.0;
+        // on a floor, even one that fell away as fast as the move pressed down; or held up by something else, but not
+        // while it slides down a face too steep to stand on (wedged between two of them it is held)
+        out.onGround =
+                askedUp < 0.0 && (floorFound || out.verticalCollision && (!s.steepSeen || Math.abs(madeUp) <= MADE));
         out.horizontalCollision = !madeAcross(box, startX, startY, startZ, dx, dy, dz);
         if (out.onGround && floorFound) {
             out.groundX = s.floor.nx;
@@ -152,9 +164,29 @@ public final class OrientedMover {
             return false;
         }
         floor |= recordFloor && noteHit(box, hit, dx, dy, dz, s);
+        boolean steep = !floor && tooSteep(box, hit);
+        boolean anySteep = steep;
+        double left = 1.0 - hit.time;
+        double askedX = dx;
+        double askedY = dy;
+        double askedZ = dz;
         // what is left, along the surface
         double[] slide = s.slide;
-        planeProject(dx, dy, dz, hit, 1.0 - hit.time, slide);
+        if (floor || steep) {
+            if (floor) {
+                alongFloor(box, hit, dx, dy, dz, slide);
+            } else {
+                downSteep(box, hit, dx, dy, dz, slide);
+            }
+            dx = slide[0];
+            dy = slide[1];
+            dz = slide[2];
+            slide[0] *= left;
+            slide[1] *= left;
+            slide[2] *= left;
+        } else {
+            planeProject(dx, dy, dz, hit, left, slide);
+        }
         if (slide[0] * dx + slide[1] * dy + slide[2] * dz <= 0.0 || nearlyZero(slide)) {
             return floor;
         }
@@ -167,8 +199,33 @@ public final class OrientedMover {
         if (!safeMove(box, world, slideX, slideY, slideZ, hit, s)) {
             return floor;
         }
-        floor |= recordFloor && noteHit(box, hit, slideX, slideY, slideZ, s);
-        twoWall(slideX, slideY, slideZ, hit, s.firstNormal, dx, dy, dz, slide);
+        boolean secondFloor = recordFloor && noteHit(box, hit, slideX, slideY, slideZ, s);
+        boolean secondSteep = !secondFloor && tooSteep(box, hit);
+        anySteep |= secondSteep;
+        // a floor and a face too steep to stand on: along the two, however wide they stand open. On past the crease the
+        // move would be up the steep one
+        boolean crease = floor && secondSteep || steep && secondFloor;
+        if (secondFloor && !floor) {
+            // a wall first and then the ground: the same, along both
+            floor = true;
+            if (steep) {
+                // of the move itself: what pressed it down slid it out from the wall
+                alongFloor(box, hit, askedX * left, askedY * left, askedZ * left, slide);
+            } else {
+                alongFloor(box, hit, slideX, slideY, slideZ, slide);
+                // it runs along both, and off the first a hair, or that is hit forever
+                slide[0] += s.firstNormal[0] * SAME_WALL_NUDGE;
+                slide[1] += s.firstNormal[1] * SAME_WALL_NUDGE;
+                slide[2] += s.firstNormal[2] * SAME_WALL_NUDGE;
+            }
+            dx = slideX = slide[0];
+            dy = slideY = slide[1];
+            dz = slideZ = slide[2];
+        }
+        twoWall(slideX, slideY, slideZ, hit, s.firstNormal, crease, dx, dy, dz, slide);
+        if (anySteep && !floor) {
+            limitRise(box, askedX, askedY, askedZ, left * (1.0 - hit.time), slide);
+        }
         if (nearlyZero(slide) || slide[0] * dx + slide[1] * dy + slide[2] * dz <= 0.0) {
             return floor;
         }
@@ -188,13 +245,28 @@ public final class OrientedMover {
      */
     private static boolean noteHit(OrientedBox box, SweepHit hit, double dx, double dy, double dz, Scratch s) {
         if (noteFloor(box, hit, dx, dy, dz, s)) {
-            return true;
+            // met only as the move ended, it stopped none of it: a body as far over the ground as it was asked to look
+            return (1.0 - hit.time) * Math.sqrt(dx * dx + dy * dy + dz * dz) > MADE;
         }
+        s.steepSeen |= tooSteep(box, hit);
         if (!s.obstacleSeen) {
             s.obstacleSeen = true;
             s.firstCanStepUpOn = hit.canStepUpOn;
         }
         return false;
+    }
+
+    /**
+     * Whether what was hit faces up, but not enough to stand on: a body is stopped by it and slides down it, and neither
+     * walks nor is pushed up it. The world's own blocks never are: to a body standing off their axes every face of theirs
+     * leans, and it gets over their edges by sliding.
+     */
+    private static boolean tooSteep(OrientedBox box, SweepHit hit) {
+        if (hit.turn == null && !hit.exactNormal) {
+            return false;
+        }
+        double up = hit.nx * box.upX() + hit.ny * box.upY() + hit.nz * box.upZ();
+        return up > MIN_LEAN && up < WALKABLE_COSINE;
     }
 
     /**
@@ -290,6 +362,14 @@ public final class OrientedMover {
                 touched = true;
             }
         }
+        for (TurnedBoxes turned : world.turned()) {
+            if (turned.sweep(box, dx, dy, dz, true, probe)
+                    && (!touched || probe.startPenetrating || (!out.startPenetrating && probe.time < out.time))) {
+                out.set(probe);
+                touched = true;
+            }
+        }
+        probe.turn = null;
         ObstacleSource extra = world.extra();
         if (extra != null
                 && extra.sweep(box, dx, dy, dz, true, probe)
@@ -338,20 +418,37 @@ public final class OrientedMover {
         double ay = dy - askedUp * uy;
         double az = dz - askedUp * uz;
         safeMoveAndSlide(box, world, ax, ay, az, s, false);
-        // DOWN: back as far as it rose, and as far down as the move itself asked
+        // DOWN: back as far as it rose, and as far down as the move itself asked; down a wall that leans, met on the
+        // way
         double down = risen + Math.max(0.0, -askedUp);
-        hit.reset();
-        if (!world.sweep(box, -ux * down, -uy * down, -uz * down, hit)) {
-            return false; // nothing to land on: that is a ledge, not a step
-        }
-        if (hit.startPenetrating) {
-            return false;
-        }
-        box.offset(-ux * down * hit.time, -uy * down * hit.time, -uz * down * hit.time);
-        impactNormal(hit, -ux, -uy, -uz, s.impact);
-        double walkable = s.impact[0] * ux + s.impact[1] * uy + s.impact[2] * uz;
-        if (walkable < WALKABLE_COSINE) {
-            return false;
+        double sx = -ux * down;
+        double sy = -uy * down;
+        double sz = -uz * down;
+        s.stepSlid = false;
+        for (int slides = 0; ; slides++) {
+            hit.reset();
+            if (!world.sweep(box, sx, sy, sz, hit)) {
+                return false; // nothing to land on: that is a ledge, not a step
+            }
+            if (hit.startPenetrating) {
+                return false;
+            }
+            box.offset(sx * hit.time, sy * hit.time, sz * hit.time);
+            impactNormal(hit, -ux, -uy, -uz, s.impact);
+            double walkable = s.impact[0] * ux + s.impact[1] * uy + s.impact[2] * uz;
+            if (walkable >= WALKABLE_COSINE) {
+                break;
+            }
+            if (slides == STEP_SLIDES || !tooSteep(box, hit)) {
+                return false;
+            }
+            s.stepSlid = true;
+            down *= 1.0 - hit.time;
+            double facing = hit.nx * ux + hit.ny * uy + hit.nz * uz;
+            double along = down / (1.0 - facing * facing);
+            sx = (hit.nx * facing - ux) * along;
+            sy = (hit.ny * facing - uy) * along;
+            sz = (hit.nz * facing - uz) * along;
         }
         double rise = box.x * ux + box.y * uy + box.z * uz - startUp;
         if (rise > stepHeight + MADE) {
@@ -392,15 +489,40 @@ public final class OrientedMover {
      * direction of the sweep. A box swept sideways into the top edge of a step touches the step's front face, not its
      * top; swept down onto the same edge, its top.
      */
-    static void impactNormal(SweepHit hit, double dx, double dy, double dz, double[] out) {
-        double best = Double.POSITIVE_INFINITY;
+    public static void impactNormal(SweepHit hit, double dx, double dy, double dz, double[] out) {
         out[0] = hit.nx;
         out[1] = hit.ny;
         out[2] = hit.nz;
         if (hit.exactNormal) {
             return; // a rigid body's surface is its own normal already
         }
-        double[] n = {hit.nx, hit.ny, hit.nz};
+        if (hit.turn != null) {
+            // the faces lie along the turned box's own axes: picked there
+            Vector3d normal = hit.turn.transformInverse(new Vector3d(hit.nx, hit.ny, hit.nz));
+            Vector3d along = hit.turn.transformInverse(new Vector3d(dx, dy, dz));
+            opposingFace(normal.x, normal.y, normal.z, along.x, along.y, along.z, out);
+            hit.turn.transform(normal.set(out[0], out[1], out[2]));
+            out[0] = normal.x;
+            out[1] = normal.y;
+            out[2] = normal.z;
+            return;
+        }
+        opposingFace(hit.nx, hit.ny, hit.nz, dx, dy, dz, out);
+    }
+
+    /** Whether what a sweep down {@code up} met is ground: a face it could walk on. */
+    static boolean isWalkable(SweepHit hit, Vector3fc up) {
+        double[] face = new double[3];
+        impactNormal(hit, -up.x(), -up.y(), -up.z(), face);
+        return face[0] * up.x() + face[1] * up.y() + face[2] * up.z() >= WALKABLE_COSINE;
+    }
+
+    private static void opposingFace(double nx, double ny, double nz, double dx, double dy, double dz, double[] out) {
+        double best = Double.POSITIVE_INFINITY;
+        double[] n = {nx, ny, nz};
+        out[0] = nx;
+        out[1] = ny;
+        out[2] = nz;
         for (int axis = 0; axis < 3; axis++) {
             if (Math.abs(n[axis]) <= 1.0E-4) {
                 continue;
@@ -416,6 +538,71 @@ public final class OrientedMover {
         }
     }
 
+    /**
+     * Unreal's {@code ComputeGroundMovementDelta}: on ground, a move goes as far across as it asked and up or down with
+     * the ground. What pressed it into the ground is spent there: slid along the ground instead, a body standing on a
+     * deck that leans would creep down it. The ground is the plane the two touch in, which is not the floor's own face
+     * where the body rests on the edge of one; resting on an edge that plane is too steep at, it slides over it.
+     */
+    private static void alongFloor(OrientedBox box, SweepHit hit, double dx, double dy, double dz, double[] out) {
+        double ux = box.upX();
+        double uy = box.upY();
+        double uz = box.upZ();
+        double facing = ux * hit.nx + uy * hit.ny + uz * hit.nz;
+        if (facing < WALKABLE_COSINE) {
+            planeProject(dx, dy, dz, hit, 1.0, out);
+            return;
+        }
+        double along = dx * ux + dy * uy + dz * uz;
+        double ax = dx - ux * along;
+        double ay = dy - uy * along;
+        double az = dz - uz * along;
+        double rise = -(ax * hit.nx + ay * hit.ny + az * hit.nz) / facing;
+        out[0] = ax + ux * rise;
+        out[1] = ay + uy * rise;
+        out[2] = az + uz * rise;
+    }
+
+    /**
+     * A move stopped by a face too steep to stand on ({@link #tooSteep}): what goes across is stopped as by a wall, what
+     * goes down slides down it, and none of it is turned up. Unreal's walk takes such a face for a wall
+     * ({@code SlideAlongSurface}), and its fall never slides higher than it was going ({@code HandleSlopeBoosting}).
+     */
+    private static void downSteep(OrientedBox box, SweepHit hit, double dx, double dy, double dz, double[] out) {
+        double ux = box.upX();
+        double uy = box.upY();
+        double uz = box.upZ();
+        double facing = ux * hit.nx + uy * hit.ny + uz * hit.nz;
+        double along = dx * ux + dy * uy + dz * uz;
+        double ax = dx - ux * along;
+        double ay = dy - uy * along;
+        double az = dz - uz * along;
+        // the face's normal, laid across up
+        double nx = hit.nx - ux * facing;
+        double ny = hit.ny - uy * facing;
+        double nz = hit.nz - uz * facing;
+        double into = Math.min(0.0, ax * nx + ay * ny + az * nz) / (nx * nx + ny * ny + nz * nz);
+        ax -= nx * into;
+        ay -= ny * into;
+        az -= nz * into;
+        double off = Math.min(0.0, along) * facing;
+        out[0] = ax + ux * along - hit.nx * off;
+        out[1] = ay + uy * along - hit.ny * off;
+        out[2] = az + uz * along - hit.nz * off;
+    }
+
+    /** Holds what is left of a move to rising no more than {@code fraction} of the move asked. */
+    private static void limitRise(OrientedBox box, double dx, double dy, double dz, double fraction, double[] slide) {
+        double rise = slide[0] * box.upX() + slide[1] * box.upY() + slide[2] * box.upZ();
+        double allowed = Math.max(0.0, dx * box.upX() + dy * box.upY() + dz * box.upZ()) * fraction;
+        if (rise > allowed + SMALL_MOVE) {
+            double kept = allowed / rise;
+            slide[0] *= kept;
+            slide[1] *= kept;
+            slide[2] *= kept;
+        }
+    }
+
     /** Unreal's {@code ComputeSlideDelta}: what is left of the move, in the plane of the surface. */
     private static void planeProject(double dx, double dy, double dz, SweepHit hit, double fraction, double[] out) {
         double along = dx * hit.nx + dy * hit.ny + dz * hit.nz;
@@ -426,7 +613,7 @@ public final class OrientedMover {
 
     /**
      * Unreal's {@code ComputeTwoWallAdjustedDelta}: stopped by a second surface while sliding along
-     * the first — along the crease between them when they close in, otherwise along the second.
+     * the first — along the crease between them when they close in or {@code crease} says so, otherwise along the second.
      */
     private static void twoWall(
             double dx,
@@ -434,13 +621,14 @@ public final class OrientedMover {
             double dz,
             SweepHit hit,
             double[] oldNormal,
+            boolean crease,
             double desiredX,
             double desiredY,
             double desiredZ,
             double[] out) {
         double remaining = 1.0 - hit.time;
         double dot = oldNormal[0] * hit.nx + oldNormal[1] * hit.ny + oldNormal[2] * hit.nz;
-        if (dot <= 0.0) {
+        if (crease || dot <= 0.0) {
             // a crease of ninety degrees or less: along it
             double cx = hit.ny * oldNormal[2] - hit.nz * oldNormal[1];
             double cy = hit.nz * oldNormal[0] - hit.nx * oldNormal[2];
@@ -527,5 +715,9 @@ public final class OrientedMover {
         boolean firstCanStepUpOn = true;
 
         boolean obstacleSeen;
+        /** whether something stopped the move that faces up and is too steep to stand on */
+        boolean steepSeen;
+        /** whether a step came back down along a wall, which may be to where it began: it has to have got further */
+        boolean stepSlid;
     }
 }

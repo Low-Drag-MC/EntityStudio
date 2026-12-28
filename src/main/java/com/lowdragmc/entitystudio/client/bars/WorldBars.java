@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -288,7 +289,7 @@ public final class WorldBars {
         HitResult block = camera.pick(reach, 1f, false);
         double far = block.getType() == HitResult.Type.MISS
                 ? reach
-                : block.getLocation().distanceTo(eye);
+                : Ships.inWorld(minecraft.level, block.getLocation()).distanceTo(eye);
         Vec3 along = camera.getViewVector(1f).scale(far);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(
                 camera,

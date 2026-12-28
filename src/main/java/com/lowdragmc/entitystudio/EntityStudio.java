@@ -36,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRegistries;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberTargets;
+import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.tags.TagTables;
@@ -110,6 +111,7 @@ public class EntityStudio {
                     MoveStateBlocks.bootstrap();
                     // a movement base's kind, which a BaseRef carries as its place in the sorted list
                     MovementBaseKinds.bootstrap();
+                    Ships.install();
                     // a MoveIntent block is decoded by the server, which never runs a producer and so has no
                     // reason to have touched the class at all
                     MoveIntentBlocks.bootstrap();

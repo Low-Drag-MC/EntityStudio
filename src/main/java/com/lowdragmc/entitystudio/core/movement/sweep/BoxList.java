@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -17,11 +19,23 @@ public final class BoxList {
     /** What else is in the way — a physics mod's rigid bodies — or null. */
     @Nullable
     private ObstacleSource extra;
+    /** The boxes in the way that lie turned — ships' blocks. */
+    private final List<TurnedBoxes> turned = new ArrayList<>(0);
 
     /** Empties the list, and lets go of its {@link #extra} source. */
     public void clear() {
         size = 0;
         extra = null;
+        turned.clear();
+    }
+
+    /** More boxes in the way, turned one way together, about the same point. */
+    public void add(TurnedBoxes boxes) {
+        turned.add(boxes);
+    }
+
+    public List<TurnedBoxes> turned() {
+        return turned;
     }
 
     /** What else is in the way of this move besides the boxes, swept with them: rigid bodies. */
@@ -110,6 +124,13 @@ public final class BoxList {
                 touched = true;
             }
         }
+        for (int i = 0; i < turned.size(); i++) {
+            if (turned.get(i).sweep(box, dx, dy, dz, false, probe) && (!touched || earlier(probe, out))) {
+                out.set(probe);
+                touched = true;
+            }
+        }
+        probe.turn = null;
         if (extra != null && extra.sweep(box, dx, dy, dz, false, probe) && (!touched || earlier(probe, out))) {
             out.set(probe);
             touched = true;

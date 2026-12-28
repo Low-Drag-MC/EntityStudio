@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
+import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.lang.ref.WeakReference;
 import java.util.function.BooleanSupplier;
 import net.minecraft.Util;
@@ -335,7 +336,9 @@ public final class FreeCamera {
         Vec3 to = eyes.subtract(look.scale(BACK_OFF));
         HitResult wall = level.clip(
                 new ClipContext(eyes, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()));
-        return wall.getType() == HitResult.Type.MISS ? to : wall.getLocation().add(look.scale(WALL_GAP));
+        return wall.getType() == HitResult.Type.MISS
+                ? to
+                : Ships.inWorld(level, wall.getLocation()).add(look.scale(WALL_GAP));
     }
 
     private static boolean lookingThrough() {
