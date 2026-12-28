@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.client.far;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.far.FarBodiesPayload;
+import com.lowdragmc.entitystudio.runtime.far.FarBodyWire;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -34,6 +36,8 @@ public final class FarCopies {
 
     @Nullable
     private static ClientLevel level;
+
+    private static int ticks;
 
     private FarCopies() {}
 
@@ -96,18 +100,32 @@ public final class FarCopies {
         if (event.getLevel() != level || COPIES.isEmpty()) {
             return;
         }
-        COPIES.values().removeIf(copy -> {
-            boolean done = true;
-            try {
-                done = !copy.tick();
-            } catch (RuntimeException e) {
-                WarnOnce.warn("far-copy-tick-" + e.getClass().getName(), e, "A body is no longer shown from afar");
-            }
-            if (done) {
-                copy.remove();
-            }
-            return done;
-        });
+        ticks++;
+        for (FarCopy copy : List.copyOf(COPIES.values())) {
+            tick(copy);
+        }
+    }
+
+    /** After what it rides, which has it where that is by then. */
+    private static void tick(FarCopy copy) {
+        if (!copy.beginsTick(ticks)) {
+            return;
+        }
+        FarBodyWire.Ride ride = copy.ride();
+        FarCopy vehicle = ride == null ? null : COPIES.get(ride.vehicle());
+        if (vehicle != null) {
+            tick(vehicle);
+        }
+        boolean done = true;
+        try {
+            done = !copy.tick();
+        } catch (RuntimeException e) {
+            WarnOnce.warn("far-copy-tick-" + e.getClass().getName(), e, "A body is no longer shown from afar");
+        }
+        if (done) {
+            COPIES.remove(copy.id());
+            copy.remove();
+        }
     }
 
     /** Born again: the server starts over with a player, and may have nothing to tell of the ones it told before. */

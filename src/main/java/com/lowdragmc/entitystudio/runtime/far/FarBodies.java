@@ -103,6 +103,9 @@ public final class FarBodies extends SavedData {
         int sky, block;
 
         @Nullable
+        FarBodyWire.Ride ride;
+
+        @Nullable
         Entity entity;
 
         /**
@@ -376,7 +379,7 @@ public final class FarBodies extends SavedData {
         far.block = level.getBrightness(LightLayer.BLOCK, at);
         if (!far.watching.isEmpty()) {
             makeLook(level, far);
-            move(far, FarBodyWire.Motion.of(entity, far.sky, far.block));
+            move(far, FarBodyWire.Motion.of(entity, far.sky, far.block, far.ride));
         }
         return true;
     }
@@ -389,6 +392,7 @@ public final class FarBodies extends SavedData {
         AABB box = entity.getBoundingBox();
         far.size = Mth.length(box.getXsize(), box.getYsize(), box.getZsize()) / 2;
         far.chunk = entity.getRootVehicle().chunkPosition().toLong();
+        far.ride = FarBodyWire.Ride.of(entity);
     }
 
     private void makeLook(ServerLevel level, Far far) {
@@ -606,7 +610,8 @@ public final class FarBodies extends SavedData {
             if (!unread) {
                 far.look = lookOf(level, entity);
                 far.state = stateOf(entity, trees);
-                far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block).write();
+                far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block, far.ride)
+                        .write();
             }
         }
         setDirty();
@@ -653,8 +658,8 @@ public final class FarBodies extends SavedData {
                 if (far.entity != null ? distance > SENT_ANYWAY : isSeenAway(level, distance)) {
                     far.distance = distance;
                     far.state = stateOf(entity, trees);
-                    far.motion =
-                            FarBodyWire.Motion.of(entity, far.sky, far.block).write();
+                    far.motion = FarBodyWire.Motion.of(entity, far.sky, far.block, far.ride)
+                            .write();
                     far.look = lookOf(level, entity);
                 } else {
                     stays[0] = !trees.isWhole(ESMounts.of(entity));
@@ -710,6 +715,9 @@ public final class FarBodies extends SavedData {
             each.putDouble("size", far.size);
             each.putLong("chunk", far.chunk);
             each.putByte("light", (byte) (far.sky << 4 | far.block));
+            if (far.ride != null) {
+                each.put("ride", far.ride.save());
+            }
             each.put("entity", saved);
             list.add(each);
         }
@@ -735,6 +743,7 @@ public final class FarBodies extends SavedData {
             int light = each.getByte("light") & 0xFF;
             far.sky = light >> 4;
             far.block = light & 15;
+            far.ride = FarBodyWire.Ride.load(each.getCompound("ride"));
             far.saved = each.getCompound("entity");
             far.unread = true;
             far.isInFile = true;

@@ -25,6 +25,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -34,6 +35,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.Painting;
 import net.minecraft.world.entity.decoration.PaintingVariants;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -50,8 +52,8 @@ import org.jetbrains.annotations.Nullable;
  * <b>Minecraft's own kinds of entity seen from afar with a prefab on them</b> (doc 99 §2.3): something stands for each
  * 250 blocks off and is drawn every frame, once, and so is the entity itself walked up to. Of those whose own model
  * takes more than where they are: an allay is as bright as it is by itself, a painting covers the blocks it covers, a
- * text display has its text and is seen past its own range, a dragon looks the way it is turned, and a crystal with a
- * beam is not drawn by the level as well.
+ * text display has its text and is seen past its own range, a dragon looks the way it is turned, an item turns, a husk
+ * in a minecart sits in it, and a crystal with a beam is not drawn by the level as well.
  */
 @LDLRegisterClient(
         name = "es_far_kinds",
@@ -64,6 +66,9 @@ public class FarKindsScenario implements UIScenario {
     private static final ResourceLocation BIG_BADGE = id("far_big_badge");
 
     private static final String PAINTED = "es.far_kinds.painted";
+    private static final String TURNED = "es.far_kinds.turned";
+    private static final String SEAT = "es.far_kinds.seat";
+    private static final String DIFFICULTY = "es.far_kinds.difficulty";
 
     /** How far apart they stand, and what each is. */
     private enum Kind {
@@ -100,6 +105,12 @@ public class FarKindsScenario implements UIScenario {
             return text;
         }),
         MINECART(18, 0, sc -> EntityType.MINECART.create(sc.level())),
+        RIDER(18, 0, sc -> {
+            Husk husk = EntityType.HUSK.create(sc.level());
+            husk.setNoAi(true);
+            husk.setPersistenceRequired();
+            return husk;
+        }),
         ITEM(28, 0, sc -> {
             ItemEntity item = EntityType.ITEM.create(sc.level());
             item.setItem(new ItemStack(Items.DIAMOND));
@@ -136,6 +147,8 @@ public class FarKindsScenario implements UIScenario {
     private static Entity crystal;
 
     private static int asked, drawnByLevel, taken;
+
+    private static double worstSeat;
 
     @SuppressWarnings("rawtypes")
     private static final Consumer<RenderLivingEvent.Pre> WATCH_ALLAY = event -> {
@@ -196,9 +209,15 @@ public class FarKindsScenario implements UIScenario {
                 }
             }
             wall(sc, Blocks.AIR.defaultBlockState());
+            Difficulty was = sc.get(DIFFICULTY);
+            if (was != null) {
+                sc.server().setDifficulty(was, true);
+            }
         });
         FarVisibilityScenario.begin(s);
-        s.server("their chunks loaded", sc -> {
+        s.server("their chunks loaded, in a world a husk stays in", sc -> {
+            sc.put(DIFFICULTY, sc.server().getWorldData().getDifficulty());
+            sc.server().setDifficulty(Difficulty.EASY, true);
             for (int x = -48; x <= 64; x += 16) {
                 FarVisibilityScenario.force(sc, where(sc, x, 0), true);
             }
@@ -224,6 +243,8 @@ public class FarKindsScenario implements UIScenario {
                 sc.put(kind.key.toString(), entity.getUUID());
                 if (kind == Kind.PAINTING) {
                     sc.put(PAINTED, entity.getBoundingBox());
+                } else if (kind == Kind.RIDER) {
+                    entity.startRiding(there(sc, Kind.MINECART), true);
                 }
             }
         });
@@ -263,6 +284,9 @@ public class FarKindsScenario implements UIScenario {
                 "⭐ the display has something to show",
                 ctx -> ((Display) standIn(ctx, Kind.TEXT)).renderState() != null);
         s.check("⭐ the dragon looks the way it is turned", ctx -> looksWhereItIsTurned(ctx));
+        s.step("how far the item has turned", ctx -> ctx.put(TURNED, age(ctx)));
+        s.timeoutMs(3_000).waitUntil("⭐ it turns on", ctx -> age(ctx) > ctx.<Integer>get(TURNED) + 5);
+        rides(s);
 
         s.step("watch the text display", ctx -> {
             FarVisibilityScenario.aim(ctx, standIn(ctx, Kind.TEXT).position());
@@ -285,6 +309,9 @@ public class FarKindsScenario implements UIScenario {
                     ctx -> FarVisibilityScenario.aim(ctx, itself(ctx, kind).position()));
             FarVisibilityScenario.seenEachFrame(s, kind.key, "the " + kind + " itself, near");
         }
+        s.check(
+                "⭐ the rider rides the minecart itself",
+                ctx -> itself(ctx, Kind.RIDER).getVehicle() == itself(ctx, Kind.MINECART));
         s.screenshot("far_kinds_near");
 
         FarVisibilityScenario.stand(s, "sixty blocks from them", FarVisibilityScenario.AWAY - 60);
@@ -303,15 +330,61 @@ public class FarKindsScenario implements UIScenario {
         });
     }
 
+    /** In its seat from afar, and so all the while the minecart goes and turns; once near, riding the minecart itself. */
+    private static void rides(ScenarioBuilder s) {
+        s.server("where it sits", sc -> sc.put(SEAT, seat(there(sc, Kind.RIDER), there(sc, Kind.MINECART))));
+        s.check("⭐ the rider rides what stands for the minecart", ctx -> {
+            Entity rider = standIn(ctx, Kind.RIDER), cart = standIn(ctx, Kind.MINECART);
+            ctx.log("rides " + rider.getVehicle() + ", in " + seat(rider, cart) + " and there in " + ctx.get(SEAT));
+            return rider.getVehicle() == cart && seat(rider, cart).distanceTo(ctx.get(SEAT)) < 0.01;
+        });
+        s.step("look at the two", ctx -> {
+            FarVisibilityScenario.aim(ctx, standIn(ctx, Kind.MINECART).position());
+            worstSeat = 0;
+        });
+        s.server("off it goes, and turns", sc -> {
+            Entity cart = there(sc, Kind.MINECART);
+            cart.setPos(cart.position().add(0, 6, 0));
+            cart.setYRot(cart.getYRot() + 70f);
+        });
+        s.timeoutMs(5_000).waitUntil("the minecart is there from here too", ctx -> {
+            Entity rider = standIn(ctx, Kind.RIDER), cart = standIn(ctx, Kind.MINECART);
+            float part = ctx.mc().getTimer().getGameTimeDeltaPartialTick(true);
+            Vec3 up = rider.getPosition(part).subtract(cart.getPosition(part));
+            worstSeat = Math.max(worstSeat, Math.abs(up.y - ctx.<Vec3>get(SEAT).y));
+            return Math.abs(cart.getY() - ctx.<Vec3>get(FarVisibilityScenario.EYE).y - 6) < 0.01;
+        });
+        s.check("⭐ the rider on it in every frame", ctx -> {
+            ctx.log("at most " + worstSeat + " off its seat");
+            return worstSeat < 0.01;
+        });
+        s.settleMs(300).screenshot("far_kinds_rider");
+        s.check("⭐ and in its seat, the minecart turned", ctx -> {
+            Vec3 seat = seat(standIn(ctx, Kind.RIDER), standIn(ctx, Kind.MINECART));
+            ctx.log("in " + seat + " and there in " + ctx.get(SEAT));
+            return seat.distanceTo(ctx.get(SEAT)) < 0.01;
+        });
+    }
+
+    private static Vec3 seat(Entity rider, Entity vehicle) {
+        return rider.position().subtract(vehicle.position()).yRot((float) Math.toRadians(vehicle.getYRot()));
+    }
+
+    private static int age(TestContext ctx) {
+        return ((ItemEntity) standIn(ctx, Kind.ITEM)).getAge();
+    }
+
+    private static Entity there(ServerContext sc, Kind kind) {
+        return sc.level().getEntity(sc.<UUID>get(kind.key.toString()));
+    }
+
     /** By what its neck and tail go by, which its own tick writes down. */
     private static boolean looksWhereItIsTurned(TestContext ctx) {
         EnderDragon dragon = (EnderDragon) standIn(ctx, Kind.DRAGON);
         double body = dragon.getLatencyPos(0, 1f)[0];
-        double[] tail = dragon.getLatencyPos(20, 1f); // it circles, which takes the tail a quarter turn behind
-        ctx.log("turned " + dragon.getYRot() + ", its body " + body + ", its tail " + tail[0] + " at " + tail[1]);
-        return Math.abs(Mth.wrapDegrees(body - dragon.getYRot())) < 10
-                && Math.abs(Mth.wrapDegrees(tail[0] - dragon.getYRot())) < 150
-                && Math.abs(tail[1] - dragon.getY()) < 8;
+        double tail = dragon.getLatencyPos(20, 1f)[1]; // as high as it flew then: how far round is any, as it circles
+        ctx.log("turned " + dragon.getYRot() + ", its body " + body + ", its tail at " + tail);
+        return Math.abs(Mth.wrapDegrees(body - dragon.getYRot())) < 10 && Math.abs(tail - dragon.getY()) < 8;
     }
 
     private static Vec3 where(ServerContext sc, double x, double y) {

@@ -25,6 +25,7 @@
     "FlowingFluidMixin",
     "GoalUtilsSurfaceMixin",
     "GroundPathNavigationSurfaceMixin",
+    "ItemEntityAccessor",
     "ItemFrameMixin",
     "ItemLookMixin",
     "LevelRainMixin",

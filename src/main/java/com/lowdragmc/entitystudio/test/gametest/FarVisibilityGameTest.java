@@ -1018,6 +1018,13 @@ public final class FarVisibilityGameTest {
                 .thenSucceed();
     }
 
+    private static void assertRides(
+            GameTestHelper helper, String what, Watcher watcher, UUID rider, Entity vehicle, Vec3 sat) {
+        FarBodyWire.Ride ride = watcher.motion(rider).ride();
+        assertTrue(helper, what + ": " + ride, ride != null && ride.vehicle().equals(vehicle.getUUID()));
+        assertEq(helper, what + ", where it sat", 0.0, ride.on(vehicle).distanceTo(sat), 1e-3);
+    }
+
     /** Minecraft saves one that rides in the middle of what it rides; from afar it is where it sat. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
@@ -1052,6 +1059,7 @@ public final class FarVisibilityGameTest {
                             helper,
                             "it sits aside of the middle: " + sat[0].subtract(boat[0].position()),
                             Math.abs(sat[0].z - boat[0].getZ()) > 0.3);
+                    assertRides(helper, "⭐ told what it rides", watcher[0], body[0].getUUID(), boat[0], sat[0]);
                     ground.force(false);
                 })
                 .thenWaitUntil(() -> assertTrue(
@@ -1063,6 +1071,7 @@ public final class FarVisibilityGameTest {
                             sat[0].z,
                             watcher[0].motion(body[0].getUUID()).z(),
                             1e-6);
+                    assertRides(helper, "⭐ riding it still", watcher[0], body[0].getUUID(), boat[0], sat[0]);
                     look[0] = watcher[0].of(body[0].getUUID()).look();
                     FarBodies.reloaded(level);
                 })
@@ -1077,13 +1086,21 @@ public final class FarVisibilityGameTest {
                             sat[0].z,
                             watcher[0].motion(body[0].getUUID()).z(),
                             1e-6);
+                    assertRides(helper, "⭐ made from its save too", watcher[0], body[0].getUUID(), boat[0], sat[0]);
                     ground.force(true);
                 })
                 .thenWaitUntil(() -> assertTrue(
                         helper,
                         "back",
                         level.getEntity(body[0].getUUID()) != null && level.getEntity(boat[0].getUUID()) != null))
+                .thenExecute(() -> level.getEntity(body[0].getUUID()).stopRiding())
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "⭐ told that it got off",
+                        watcher[0].isLive(level.getEntity(body[0].getUUID()))
+                                && watcher[0].motion(body[0].getUUID()).ride() == null))
                 .thenExecute(() -> {
+                    level.getEntity(body[0].getUUID()).discard();
                     Entity back = level.getEntity(boat[0].getUUID());
                     List.copyOf(back.getPassengers()).forEach(Entity::discard);
                     back.discard();

@@ -5,6 +5,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
@@ -86,4 +87,8 @@ public interface EntityInvoker {
     /** The block whose friction a walk feels: under the block the body stands on, not under its middle. */
     @Invoker("getBlockPosBelowThatAffectsMyMovement")
     BlockPos entitystudio$getBlockPosBelowThatAffectsMyMovement();
+
+    /** Has it ride {@code vehicle} without that having it among its riders: what stands for a rider from afar is not one. */
+    @Accessor("vehicle")
+    void entitystudio$setVehicle(@Nullable Entity vehicle);
 }

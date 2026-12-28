@@ -10,9 +10,11 @@ import com.mojang.datafixers.util.Pair;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -58,11 +60,73 @@ public final class FarBodyWire {
     }
 
     /**
+     * What a body rides, and where on it. That goes from place to place on its own timeline, and its rider with it.
+     *
+     * @param vehicleId the server's number for it, for one the client has itself
+     * @param x         how far to its left the rider is, and up and ahead of it: as it is turned, not as the level is
+     */
+    public record Ride(UUID vehicle, int vehicleId, float x, float y, float z) {
+
+        @Nullable
+        static Ride of(Entity rider) {
+            Entity vehicle = rider.getVehicle();
+            if (vehicle == null) {
+                return null;
+            }
+            Vec3 seat = rider.position().subtract(vehicle.position()).yRot((float) Math.toRadians(vehicle.getYRot()));
+            return new Ride(vehicle.getUUID(), vehicle.getId(), (float) seat.x, (float) seat.y, (float) seat.z);
+        }
+
+        /** Where the rider is, {@code vehicle} being where it is. */
+        public Vec3 on(Entity vehicle) {
+            return new Vec3(x, y, z)
+                    .yRot((float) -Math.toRadians(vehicle.getYRot()))
+                    .add(vehicle.position());
+        }
+
+        private void write(ESStateBytes out) {
+            out.varLong(vehicle.getMostSignificantBits());
+            out.varLong(vehicle.getLeastSignificantBits());
+            out.varInt(vehicleId);
+            out.f32(x);
+            out.f32(y);
+            out.f32(z);
+        }
+
+        private static Ride read(ESStateBytes in) {
+            return new Ride(new UUID(in.varLong(), in.varLong()), in.varInt(), in.f32(), in.f32(), in.f32());
+        }
+
+        CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putUUID("vehicle", vehicle);
+            tag.putFloat("x", x);
+            tag.putFloat("y", y);
+            tag.putFloat("z", z);
+            return tag;
+        }
+
+        /** Of a vehicle that is away as its rider is, and has no number. */
+        @Nullable
+        static Ride load(CompoundTag tag) {
+            return tag.hasUUID("vehicle")
+                    ? new Ride(
+                            tag.getUUID("vehicle"),
+                            FarBodiesPayload.Body.NOT_LOADED,
+                            tag.getFloat("x"),
+                            tag.getFloat("y"),
+                            tag.getFloat("z"))
+                    : null;
+        }
+    }
+
+    /**
      * Where a body is ({@link #placeOf}) and how it is turned.
      *
      * @param sky   the sky light where it is, as its own level has it: the chunk it is in is not on the client
      * @param block the light of blocks there
      * @param turn  how the physics has turned it, while that moves it ({@link RigidBodyComponent#turnOf})
+     * @param ride  what it rides, null for nothing
      */
     public record Motion(
             double x,
@@ -74,17 +138,19 @@ public final class FarBodyWire {
             float bodyYaw,
             int sky,
             int block,
-            @Nullable Quaternionf turn) {
+            @Nullable Quaternionf turn,
+            @Nullable Ride ride) {
 
         static Motion of(Entity entity) {
             BlockPos at = BlockPos.containing(entity.getLightProbePosition(1f));
             return of(
                     entity,
                     entity.level().getBrightness(LightLayer.SKY, at),
-                    entity.level().getBrightness(LightLayer.BLOCK, at));
+                    entity.level().getBrightness(LightLayer.BLOCK, at),
+                    Ride.of(entity));
         }
 
-        static Motion of(Entity entity, int sky, int block) {
+        static Motion of(Entity entity, int sky, int block, @Nullable Ride ride) {
             ESEntityRuntime trees = ESEntityRuntime.of(entity);
             Vec3 at = placeOf(entity);
             return new Motion(
@@ -97,7 +163,8 @@ public final class FarBodyWire {
                     entity instanceof LivingEntity living ? living.yBodyRot : entity.getYRot(),
                     sky,
                     block,
-                    trees == null ? null : RigidBodyComponent.turnOf(trees));
+                    trees == null ? null : RigidBodyComponent.turnOf(trees),
+                    ride);
         }
 
         byte[] write() {
@@ -117,6 +184,10 @@ public final class FarBodyWire {
                 out.f32(turn.z);
                 out.f32(turn.w);
             }
+            out.bool(ride != null);
+            if (ride != null) {
+                ride.write(out);
+            }
             return out.toByteArray();
         }
 
@@ -126,7 +197,8 @@ public final class FarBodyWire {
             float yRot = in.f32(), xRot = in.f32(), headYaw = in.f32(), bodyYaw = in.f32();
             int light = in.i8() & 0xFF;
             Quaternionf turn = in.bool() ? new Quaternionf(in.f32(), in.f32(), in.f32(), in.f32()) : null;
-            return new Motion(x, y, z, yRot, xRot, headYaw, bodyYaw, light >> 4, light & 15, turn);
+            Ride ride = in.bool() ? Ride.read(in) : null;
+            return new Motion(x, y, z, yRot, xRot, headYaw, bodyYaw, light >> 4, light & 15, turn, ride);
         }
     }
 

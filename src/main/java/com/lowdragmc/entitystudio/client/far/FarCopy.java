@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.far;
 
+import com.lowdragmc.entitystudio.mixin.EntityInvoker;
+import com.lowdragmc.entitystudio.mixin.ItemEntityAccessor;
 import com.lowdragmc.entitystudio.mixin.client.EntityRendererInvoker;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -29,6 +31,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -68,6 +71,8 @@ final class FarCopy {
 
     private int motionSteps;
 
+    private int lastTick;
+
     /** How the physics has turned it by now, on its way to what {@link #motion} says; null while that does not move it. */
     @Nullable
     private Quaternionf turn;
@@ -98,6 +103,22 @@ final class FarCopy {
     @Nullable
     Entity entity() {
         return entity;
+    }
+
+    UUID id() {
+        return id;
+    }
+
+    @Nullable
+    FarBodyWire.Ride ride() {
+        return motion == null ? null : motion.ride();
+    }
+
+    /** @return false when it had this one already */
+    boolean beginsTick(int tick) {
+        boolean begins = tick != lastTick;
+        lastTick = tick;
+        return begins;
     }
 
     boolean standsInFor(Entity body) {
@@ -186,6 +207,9 @@ final class FarCopy {
                 move(entity);
                 setOld(entity);
             }
+            if (sit(entity)) {
+                setOld(entity);
+            }
             if (ESEntityRuntime.waitsToBeBuilt(entity)) {
                 ESEntityTicker.tickTrees(entity);
             }
@@ -195,6 +219,7 @@ final class FarCopy {
         }
         entity.tickCount++;
         move(entity);
+        sit(entity);
         ESEntityTicker.tickTrees(entity);
         giveState();
         applyTurn();
@@ -219,6 +244,8 @@ final class FarCopy {
             flap(dragon);
         } else if (entity instanceof Display) {
             entity.tick(); // what it draws is made there, and nothing else
+        } else if (entity instanceof ItemEntity item) {
+            ((ItemEntityAccessor) item).entitystudio$setAge(item.getAge() + 1);
         }
     }
 
@@ -247,6 +274,7 @@ final class FarCopy {
     void remove() {
         if (entity != null) {
             ESLevelRuntime.standInGone(entity);
+            ((EntityInvoker) entity).entitystudio$setVehicle(null);
             // its trees go as those of any body whose chunk went, by the level's next sweep
             entity.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
             entity = null;
@@ -275,6 +303,7 @@ final class FarCopy {
         turn = motion.turn();
         ESLevelRuntime.standIn(made, serverId);
         // now, not with the level's next tick: the body itself may have gone just before this, and its state comes next
+        sit(made);
         setOld(made);
         ESEntityTicker.tickTrees(made);
         applyTurn();
@@ -349,6 +378,25 @@ final class FarCopy {
     }
 
     /**
+     * Where its seat is on what it rides, the body itself or what stands for it: no one the client is told nothing of.
+     *
+     * @return false when it rides nothing here
+     */
+    private boolean sit(Entity entity) {
+        FarBodyWire.Ride ride = ride();
+        Entity vehicle = ride == null ? null : FarCopies.of(ride.vehicle());
+        if (ride != null && vehicle == null) {
+            vehicle = level.getEntity(ride.vehicleId());
+        }
+        ((EntityInvoker) entity).entitystudio$setVehicle(vehicle);
+        if (vehicle == null) {
+            return false;
+        }
+        entity.setPos(ride.on(vehicle));
+        return true;
+    }
+
+    /**
      * On towards where the body was last said to be. One a mover drives is where its state has it, turned as it says;
      * only where it looks is taken from here, as from Minecraft's own packets of one nearby.
      */
@@ -356,7 +404,7 @@ final class FarCopy {
         if (motion == null || motionSteps <= 0) {
             return;
         }
-        boolean driven = ESEntityRuntime.drivingMover(entity) != null;
+        boolean driven = !entity.isPassenger() && ESEntityRuntime.drivingMover(entity) != null;
         Vec3 to = new Vec3(motion.x(), motion.y(), motion.z());
         boolean teleported = !driven && entity.position().distanceToSqr(to) > TELEPORT_BLOCKS * TELEPORT_BLOCKS;
         if (teleported) {
