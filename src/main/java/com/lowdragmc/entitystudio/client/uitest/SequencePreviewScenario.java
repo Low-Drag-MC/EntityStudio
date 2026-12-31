@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
+import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
@@ -45,11 +46,13 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -102,8 +105,13 @@ public class SequencePreviewScenario implements UIScenario {
     private static final float CLIP_AT = 1f;
     private static final String[] BONES = {"Head", "Hand_R", "Hand_L"};
 
+    private static final String CAMERA = "camera";
+
     /** What one picture has of the preview. */
     private record Picture(long tick, int playback, boolean hasBrazier, int[] effects, int brazier) {}
+
+    /** What one picture was looked at through, and from where. */
+    private record View(Entity through, Vec3 from, float yaw, float pitch) {}
 
     private final List<Picture> pictures = new ArrayList<>();
     private int requests;
@@ -152,6 +160,7 @@ public class SequencePreviewScenario implements UIScenario {
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         s.setGameMode(GameType.CREATIVE);
         effects(s);
+        throughItsCamera(s);
         poses(s);
         s.step("the preview over", ctx -> PacketDistributor.sendToServer(new SequencePreviews.Close()))
                 .timeoutMs(15_000)
@@ -270,6 +279,59 @@ public class SequencePreviewScenario implements UIScenario {
                         "⭐ nothing of it is left, once its sparks have died away",
                         ctx -> shown(ctx.mc()) == null && drawn(ctx.mc()).isEmpty()));
     }
+
+    // ------------------------------------------------------------------------------------------- the view
+
+    /** Given back to the player between two playings, even for no picture, the view begins anew: a cut to a shader pack. */
+    private void throughItsCamera(ScenarioBuilder s) {
+        List<View> views = new ArrayList<>();
+        Consumer<RenderFrameEvent.Post> watch = event -> {
+            Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+            views.add(new View(camera.getEntity(), camera.getPosition(), camera.getYRot(), camera.getXRot()));
+        };
+        s.group("changed as it is held and looked through its camera", g -> {
+            g.step("show it", ctx -> show(filmed(0), HELD_AT, false));
+            g.timeoutMs(30_000)
+                    .waitUntil(
+                            "looked at through it",
+                            ctx -> SequencePreviews.answered() == requests
+                                    && isHeldAt(ctx, HELD_AT)
+                                    && SequenceEye.isHeld())
+                    .waitMs(500)
+                    .screenshot("15_through_its_camera")
+                    .step("look at every view", ctx -> NeoForge.EVENT_BUS.addListener(watch));
+            g.teardown("look at them no more", ctx -> NeoForge.EVENT_BUS.unregister(watch));
+            meanwhile(g, "change what the gate does", 2_000, 200, i -> show(filmed(i), HELD_AT, false));
+            g.check("⭐ every picture is through one and the same eye, from where the camera is", ctx -> {
+                long different = views.stream().distinct().count();
+                ctx.log(different + " views in " + views.size() + " pictures, the first " + views.getFirst());
+                ctx.require("not the player's own", views.stream().noneMatch(view -> view.through == ctx.mc().player));
+                return different == 1;
+            });
+            g.step("close it", ctx -> PacketDistributor.sendToServer(new SequencePreviews.Close()))
+                    .timeoutMs(15_000)
+                    .waitUntil(
+                            "⭐ the view is the player's again",
+                            ctx -> !SequenceEye.isHeld() && ctx.mc().getCameraEntity() == ctx.mc().player);
+        });
+    }
+
+    private static Sequence filmed(int change) {
+        return Sequence.builder()
+                .duration(DURATION)
+                .role(
+                        GATE,
+                        LOOK.toString(),
+                        body -> body.transform(keys -> keys.at(0f, -1.5f, 0f, 3f + 0.02f * (change % 10))))
+                .camera(
+                        CAMERA,
+                        camera -> camera.transform(
+                                keys -> keys.at(0f, 2f, 1.6f, 0f).facing(0f, 30f, 5f)))
+                .cameraCut(shots -> shots.shot(CAMERA, 0f, DURATION))
+                .build();
+    }
+
+    // ------------------------------------------------------------------------------------------- what is shown
 
     /** The sequence after its {@code change}-th change: the gate stands somewhere else. */
     private static Sequence changed(int change, boolean withBrazier) {
