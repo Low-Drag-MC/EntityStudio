@@ -35,7 +35,6 @@ final class SavedClips {
         return unlessSame(library.getKnown(ESAssetKinds.CLIP, ref), held, ClipCodec::write);
     }
 
-    /** As the clip's. */
     @Nullable
     static BlendSpace savedSince(ESAssets library, String ref, @Nullable BlendSpace held) {
         return unlessSame(library.getKnown(ESAssetKinds.BLEND_SPACE, ref), held, BlendSpaceCodec::write);

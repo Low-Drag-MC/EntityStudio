@@ -465,7 +465,6 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         /** Seconds into the animation when it was last seen playing; NaN once it has ended. */
         private float reached = Float.NaN;
 
-        /** The prediction key it plays under. */
         private int key;
 
         /**

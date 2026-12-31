@@ -59,7 +59,6 @@ public final class SequencePayloads {
             List<Origin> origins)
             implements CustomPacketPayload {
 
-        /** No playback's id. */
         public static final int NONE = -1;
 
         /** Decoding cap: more than any sequence has bindings is no server's start. */

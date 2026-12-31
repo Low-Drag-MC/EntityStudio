@@ -150,7 +150,6 @@ public final class SequencePlayer {
     @Nullable
     private SequenceHandover handover;
 
-    /** What random ranges are picked by. */
     private int seed;
 
     /** While the director's tree is put into the level and its Begin Play runs ({@link #direct}). */
