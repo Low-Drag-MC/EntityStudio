@@ -248,6 +248,12 @@ public record TransformTrack(
             return target.isAuthority(context.isClient()) ? new Runtime(track, context) : new Copy(track, context);
         }
 
+        /** Whoever seeks may have moved the body first (an editor's preview stands it back where it starts). */
+        @Override
+        public void sought(float time) {
+            lastPosition = null;
+        }
+
         @Override
         public void evaluate(float time, float previous, boolean played) {
             SequenceTarget target = context.target();

@@ -195,6 +195,35 @@ public final class SequencePreviewGameTest {
         helper.succeed();
     }
 
+    /**
+     * The playhead moved, a body is stood back where it was cast first, facing as it faced there; its keys turn it again
+     * even where they say what they said before.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyFacesAsItsKeysSayAfterThePlayheadIsMoved(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Pig body = pig(helper, 1, 1);
+        float faced = body.getYRot();
+        // turned where it stands: put where it is already, only its facing tells whether it was put again
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("body", tracks -> tracks.transform(keys -> keys.facing(0f, faced + 90f, 0f)))
+                .build();
+        Map<UUID, UUID> cast = Map.of(sequence.binding("body").id(), body.getUUID());
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0.5f, false, cast);
+        assertTrue(helper, "cast", shown != null && shown.entity("body") == body);
+        float keyed = shown.origin().yaw() + faced + 90f;
+        assertEq(helper, "turned as its keys say", 0f, Mth.wrapDegrees(Simulations.yawOf(body) - keyed), 0.01f);
+
+        SequencePreviews.steer(player, new SequencePreviews.Steer(1f, false, true));
+        assertEq(helper, "the playhead there", 1f, shown.time(), 1e-4f);
+        assertEq(helper, "⭐ turned so still", 0f, Mth.wrapDegrees(Simulations.yawOf(body) - keyed), 0.01f);
+        SequencePreviews.close(player);
+        leave(helper, player, body);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBodyCastNoLongerIsPutBackWhileThePreviewGoesOn(GameTestHelper helper) {
