@@ -332,7 +332,7 @@ public class IrisSceneColorScenario implements UIScenario {
             double overlay = apart(ctx, where, "overlay", "plain", OVERLAID);
             return judge(
                     ctx,
-                    plain > 20 && overlay < apart(ctx, where, "again", "bare", OVERLAID) + 8,
+                    plain > 20 && overlay < apart(ctx, where, "again", "bare", OVERLAID) + GLOW,
                     "%s: the colour is %.1f from nothing, laid over another surface %.1f from that",
                     where,
                     plain,
@@ -390,10 +390,9 @@ public class IrisSceneColorScenario implements UIScenario {
         }
         boolean right = alone > 20
                 && switch (meeting.seen) {
-                    // its own colour is a little another before other things, by the pack's glow and exposure; and a
-                    // particle's by all of what is behind it, where a pack blends them
+                    // a particle's colour is another by all of what is behind it, where a pack blends them
                     case WHOLE ->
-                        fromAlone < Math.max(drift + 18, fromWithout / 5)
+                        fromAlone < Math.max(drift + GLOW, fromWithout / 5)
                                 || meeting.thing == Thing.PARTICLE && fromWithout > drift + 40;
                     case NOT -> fromWithout < drift + 10;
                     case THROUGH -> fromAlone > drift + 10 && fromWithout > drift + 10;
@@ -451,6 +450,8 @@ public class IrisSceneColorScenario implements UIScenario {
     }
 
     private static final Vector3f OVERLAID = place(Kind.BLENDED, false);
+    /** How much another a thing's colour may be before other things, by the pack's glow and exposure. */
+    private static final double GLOW = 18;
 
     private static Vector3f place(Kind kind, boolean sky) {
         return at(kind.ordinal(), sky, true);

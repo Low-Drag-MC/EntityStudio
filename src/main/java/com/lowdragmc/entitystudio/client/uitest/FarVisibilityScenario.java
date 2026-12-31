@@ -54,6 +54,7 @@ public class FarVisibilityScenario implements UIScenario {
     static final String EYE = "es.far.eye";
     private static final String RENDER_DISTANCE = "es.far.render_distance";
     private static final String CLOUDS = "es.far.clouds";
+    private static final String DAYLIGHT_WAS = "es.far.daylight_was";
     private static final String PICTURE = "es.far.picture";
     private static final String WALKED = "es.far.walked";
 
@@ -135,7 +136,10 @@ public class FarVisibilityScenario implements UIScenario {
             Vec3 eye = new Vec3(Math.floor(player.getX()) + 1200.5, HEIGHT, Math.floor(player.getZ()) + 900.5);
             sc.put(EYE, eye);
             sc.level().setDayTime(6000);
-            daylight(sc, false);
+            if (sc.get(DAYLIGHT_WAS) == null) {
+                sc.put(DAYLIGHT_WAS, daylight(sc).get());
+            }
+            daylight(sc).set(false, sc.server());
             player.connection.teleport(eye.x, eye.y, eye.z, 0f, 0f);
             player.setDeltaMovement(0, 0, 0);
             force(sc, towerAt(eye), true);
@@ -330,7 +334,9 @@ public class FarVisibilityScenario implements UIScenario {
         for (long chunk : sc.level().getForcedChunks().toLongArray()) {
             sc.level().setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false);
         }
-        daylight(sc, true);
+        if (sc.get(DAYLIGHT_WAS) != null) {
+            daylight(sc).set(sc.<Boolean>get(DAYLIGHT_WAS), sc.server());
+        }
     }
 
     /** It is drawn, by whatever stands for it, in each of thirty frames. */
@@ -398,11 +404,8 @@ public class FarVisibilityScenario implements UIScenario {
         return body;
     }
 
-    private static void daylight(ServerContext sc, boolean goesOn) {
-        sc.level()
-                .getGameRules()
-                .getRule(GameRules.RULE_DAYLIGHT)
-                .set(goesOn, sc.level().getServer());
+    private static GameRules.BooleanValue daylight(ServerContext sc) {
+        return sc.level().getGameRules().getRule(GameRules.RULE_DAYLIGHT);
     }
 
     static void force(ServerContext sc, Vec3 at, boolean on) {
