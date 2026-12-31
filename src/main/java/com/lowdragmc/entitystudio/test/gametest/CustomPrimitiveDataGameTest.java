@@ -34,8 +34,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
+import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
@@ -191,6 +193,36 @@ public final class CustomPrimitiveDataGameTest {
                 helper,
                 "a texel's last float and the next one's first",
                 source.contains("vec2(es_customData(es_customDataRow, 0).w, es_customData(es_customDataRow, 1).x)"));
+        helper.succeed();
+    }
+
+    /**
+     * A script graph's vector, whose name in Java differs from a shader graph's by its class alone, is refused where a
+     * graph is built: it has no GLSL, and what read it drew with 0 whatever the object's data held.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptGraphsVectorIsRefused(GameTestHelper helper) {
+        assertTrue(helper, "it has no GLSL", GlslType.of(KGTypeHandles.VEC4) == null);
+        ESShaderGraph graph = emptyGraph();
+        IllegalArgumentException refused = null;
+        try {
+            exposed(graph, "Tint", KGTypeHandles.VEC4, new Vector4f());
+        } catch (IllegalArgumentException e) {
+            refused = e;
+        }
+        assertTrue(
+                helper,
+                "refused, by the variable's name: " + refused,
+                refused != null && refused.getMessage().contains("'Tint'"));
+        assertTrue(
+                helper,
+                "and nothing of it is left on the blackboard",
+                graph.exposedVariables().isEmpty()
+                        && graph.graphModel.getGraphVariableModels().isEmpty());
+
+        flagged(exposed(graph, "Tint", RenderTypeGraphTypes.VEC4, new Vector4f()), 0);
+        assertEq(helper, "a shader graph's own is read", 1, graph.customPrimitiveDataTexels());
         helper.succeed();
     }
 

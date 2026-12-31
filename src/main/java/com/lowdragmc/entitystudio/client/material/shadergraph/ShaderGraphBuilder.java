@@ -89,9 +89,18 @@ public final class ShaderGraphBuilder {
         return block;
     }
 
-    /** A blackboard variable a material can set. */
+    /**
+     * A blackboard variable a material can set.
+     *
+     * @param type one the editor's blackboard offers. The vectors are {@code RenderTypeGraphTypes}': a script graph's of
+     *             the same names ({@code KGTypeHandles}) have no GLSL, and are refused
+     */
     public static VariableDeclarationModelBase exposed(
             ESShaderGraph graph, String name, TypeHandle type, Object defaultValue) {
+        if (!graph.getVariableSupportTypes().contains(type)) {
+            throw new IllegalArgumentException(
+                    "a shader graph has no variable of type " + type.getIdentification() + ": '" + name + "'");
+        }
         var variable = (VariableDeclarationModelBase)
                 graph.graphModel.createVariable(name, type, defaultValue, VariableKind.INPUT);
         variable.setScope(VariableScope.EXPOSED);
