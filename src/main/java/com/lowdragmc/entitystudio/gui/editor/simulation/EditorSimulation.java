@@ -71,6 +71,17 @@ public final class EditorSimulation {
     public static final List<SimulationStage> PREFAB_STAGES =
             List.of(SimulationStage.FLAT, SimulationStage.WORLD, SimulationStage.SCENE_FILE);
 
+    /** The scene the author has just put prefabs on, until the server has answered for it. */
+    @Nullable
+    private static ResourceLocation justPicked;
+
+    /**
+     * The scene picked earlier that this world's server has no file of: prefabs are on the default stage meanwhile. Not
+     * unpicked, as what is picked is kept for every world.
+     */
+    @Nullable
+    private static ResourceLocation missing;
+
     private final ESEditor editor;
     /** The document {@link #picked} is for. */
     @Nullable
@@ -137,7 +148,10 @@ public final class EditorSimulation {
         String name = EditorPrefs.compound(STAGE_PREF).getString("last");
         for (SimulationStage candidate : PREFAB_STAGES) {
             if (candidate.getSerializedName().equals(name)) {
-                return candidate;
+                boolean isMissing = candidate == SimulationStage.SCENE_FILE
+                        && missing != null
+                        && missing.equals(scene().orElse(null));
+                return isMissing ? SimulationStage.FLAT : candidate;
             }
         }
         return SimulationStage.FLAT;
@@ -147,6 +161,8 @@ public final class EditorSimulation {
         CompoundTag last = new CompoundTag();
         last.putString("last", stage.getSerializedName());
         EditorPrefs.setCompound(STAGE_PREF, last);
+        justPicked = stage == SimulationStage.SCENE_FILE ? scene().orElse(null) : null;
+        missing = null;
     }
 
     /** The scene the Scene stage is made of: the last one picked, for every prefab. */
@@ -161,6 +177,36 @@ public final class EditorSimulation {
             last.putString("last", scene.toString());
         }
         EditorPrefs.setCompound(SCENE_PREF, last);
+        justPicked = scene;
+        missing = null;
+    }
+
+    /** The server shows the scene wanted, or none is: whatever is refused from here on was picked before. */
+    public static void sceneShown() {
+        justPicked = null;
+    }
+
+    public static void leftWorld() {
+        justPicked = null;
+        missing = null;
+    }
+
+    /**
+     * The server has no file of {@code scene}. One only remembered is done without: prefabs are on the default stage
+     * until the author picks a stage or a scene, or joins another world. One the author has just picked stays theirs.
+     *
+     * @return whether it was done without; otherwise the author is to be told
+     */
+    public boolean doesWithout(ResourceLocation scene) {
+        if (scene.equals(justPicked)) {
+            justPicked = null;
+            return false;
+        }
+        if (!scene.equals(scene().orElse(null))) {
+            return false; // another picked since it was asked for
+        }
+        missing = scene;
+        return true;
     }
 
     /** The last one picked, for every scene; the spawn anchor at first. */

@@ -710,6 +710,7 @@
   "es.simulation.scene_start.spawn": "从出生点开始",
   "es.simulation.scene_start.camera": "从相机位置开始",
   "es.simulation.refused.scene": "服务端读不到场景 %s。",
+  "es.simulation.refused.scene_missing": "服务端没有场景 %s。",
   "es.simulation.save.title": "仿真前先保存",
   "es.simulation.save.info": "仿真用的是保存过的预制体。保存并开始吗？",
   "es.simulation.save.confirm": "保存并开始",

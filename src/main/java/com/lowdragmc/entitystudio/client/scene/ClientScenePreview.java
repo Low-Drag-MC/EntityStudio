@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
@@ -39,6 +41,9 @@ public final class ClientScenePreview {
     /** What was refused (a preview, or none), not asked again till something else is wanted; null for nothing. */
     @Nullable
     private static Optional<ResourceLocation> refused;
+
+    /** The editor that wanted {@link #asked}: put away meanwhile, maybe, with another in use ({@link #askedBy}). */
+    private static WeakReference<ESEditor> wantedBy = new WeakReference<>(null);
 
     private static WeakReference<ESEditor> askedBy = new WeakReference<>(null);
     private static int seen;
@@ -90,6 +95,7 @@ public final class ClientScenePreview {
         }
         if (wanted.equals(SimulationState.previewing())) {
             refused = null;
+            EditorSimulation.sceneShown();
             return;
         }
         // the trip home would take another editor off the game's screen as soon as it is docked there: it waits
@@ -99,6 +105,7 @@ public final class ClientScenePreview {
         asking = true;
         askedFor = 0;
         asked = wanted;
+        wantedBy = new WeakReference<>(by);
         ESEditor on = by != null && by.isInUse() ? by : ESEditor.inUse();
         askedBy = new WeakReference<>(on);
         ClientSimulation.parkForTrip(on);
@@ -113,7 +120,9 @@ public final class ClientScenePreview {
             refused = asked;
             // no trip made: the editor back where the player still is
             ClientSimulation.cameHome();
-            refused(editor, state);
+            if (!doneWithout(wantedBy.get(), state)) {
+                refused(editor, state);
+            }
             return;
         }
         if (!answered) {
@@ -125,6 +134,21 @@ public final class ClientScenePreview {
         } else {
             ClientSimulation.cameHome();
         }
+    }
+
+    /** Whether it was only the scene remembered from before, which this world has not: nothing to bother the author with. */
+    private static boolean doneWithout(@Nullable ESEditor by, SimulationPayloads.Previewing state) {
+        if (by == null
+                || asked.isEmpty()
+                || !state.refusal().equals(SimulationPayloads.REFUSED_SCENE_MISSING)
+                // a sequence's preview scene is in its file, and stays wanted
+                || SequenceEditorView.sceneWanted(by).equals(asked)
+                || !by.simulation.doesWithout(asked.get())) {
+            return false;
+        }
+        EntityStudio.LOGGER.info(
+                "[es] the scene {} last simulated on is not here: prefabs are on the flat stage", asked.get());
+        return true;
     }
 
     private static void refused(@Nullable ESEditor editor, SimulationPayloads.Previewing state) {
@@ -142,7 +166,9 @@ public final class ClientScenePreview {
         asking = false;
         asked = Optional.empty();
         refused = null;
+        wantedBy = new WeakReference<>(null);
         askedBy = new WeakReference<>(null);
         seen = SimulationState.previewGeneration();
+        EditorSimulation.leftWorld();
     }
 }

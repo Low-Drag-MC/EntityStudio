@@ -16,6 +16,9 @@ public final class SimulationPayloads {
     /** The prefab of a request about the running simulation. */
     public static final ResourceLocation NO_PREFAB = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "none");
 
+    /** The refusal of a scene the server has no file of, by lang key; its argument is the scene. */
+    public static final String REFUSED_SCENE_MISSING = "es.simulation.refused.scene_missing";
+
     private SimulationPayloads() {}
 
     public enum Action {

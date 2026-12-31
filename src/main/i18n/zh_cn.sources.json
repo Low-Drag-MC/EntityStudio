@@ -710,6 +710,7 @@
   "es.simulation.scene_start.spawn": "1d5833c0cec4/99a69d936f51",
   "es.simulation.scene_start.camera": "234f6dd93f9d/896f058093cc",
   "es.simulation.refused.scene": "e2592f2d4b44/0d56e94eeb68",
+  "es.simulation.refused.scene_missing": "9ac95e83def3/aadb692ddde8",
   "es.simulation.save.title": "23293357dd3b/fe3e12eba51e",
   "es.simulation.save.info": "3812166062b9/be8151278d5e",
   "es.simulation.save.confirm": "d9cc6aa731c4/4972659a0773",

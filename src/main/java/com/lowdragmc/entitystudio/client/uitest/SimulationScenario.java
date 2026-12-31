@@ -83,6 +83,9 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -2192,6 +2195,7 @@ public class SimulationScenario implements UIScenario {
 
         sceneStage(s);
         pausedStopIntoAFrozenLevel(s);
+        sceneGone(s);
 
         // ---- worn, and what is worn moves them (doc 63 §11.21): this client predicts the player's body, the server
         // runs
@@ -2643,6 +2647,91 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the editor back, home, after the paused stop",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && ESEditor.current() != null);
+    }
+
+    /**
+     * The scene simulated on in an earlier session is not here (gone since, or this is another world): prefabs are on the
+     * flat stage with nothing said, the scene still picked. Picked now, it is refused out loud, as one that does not
+     * read always is.
+     */
+    private static void sceneGone(ScenarioBuilder s) {
+        s.step("the scene's file gone, and prefabs on it as an earlier session left them", ctx -> {
+                    File scene = SceneLoader.fileFor(STAGE_SCENE);
+                    ctx.require("the scene is deleted", scene.delete());
+                    asAnEarlierSessionLeftIt(ctx);
+                })
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "⭐ on the flat stage, both picks kept",
+                        ctx -> ESEditor.current() != null
+                                && EsUiTest.editor(ctx).simulation.stage() == SimulationStage.FLAT
+                                && isOnTheScenePicked(ctx))
+                .step("how often the server was asked", ctx -> ctx.put(ASKED, SimulationState.previewGeneration()))
+                .waitUntil(
+                        "the editor there, its bar saying so",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited")
+                                && stage(ctx).getValue() == SimulationStage.FLAT)
+                .waitMs(500)
+                .check(
+                        "⭐ with nothing said, nobody sent anywhere",
+                        ctx -> ctx.query().type(Dialog.class).count() == 0 && !inPreview(ctx) && !inSandbox(ctx))
+                .check(
+                        "⭐ and the server not asked again",
+                        ctx -> SimulationState.previewGeneration() == ctx.<Integer>get(ASKED)
+                                && EsUiTest.editor(ctx)
+                                        .simulation
+                                        .previewWanted()
+                                        .isEmpty())
+                .step("choose Scene", ctx -> stage(ctx).setValue(SimulationStage.SCENE_FILE, true));
+        toldAndClosed(s, "⭐ picked now, the author is told");
+        s.check(
+                        "and it stays picked",
+                        ctx -> EsUiTest.editor(ctx).simulation.stage() == SimulationStage.SCENE_FILE
+                                && isOnTheScenePicked(ctx))
+                .step("This World again, as it was", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true))
+                .waitMs(200)
+                .step("a file of it that does not read, and prefabs on it as an earlier session left them", ctx -> {
+                    try {
+                        Files.writeString(SceneLoader.fileFor(STAGE_SCENE).toPath(), "no scene");
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    asAnEarlierSessionLeftIt(ctx);
+                });
+        toldAndClosed(s, "⭐ the author is told of that");
+        s.step("This World again, and the file away", ctx -> {
+            stage(ctx).setValue(SimulationStage.WORLD, true);
+            ctx.require("deleted", SceneLoader.fileFor(STAGE_SCENE).delete());
+        });
+    }
+
+    private static final String ASKED = "es.simulation_previews_asked";
+
+    /** Prefabs on {@link #STAGE_SCENE}, not by a pick of this session. */
+    private static void asAnEarlierSessionLeftIt(TestContext ctx) {
+        CompoundTag last = new CompoundTag();
+        last.putString("last", SimulationStage.SCENE_FILE.getSerializedName());
+        EditorPrefs.setCompound(STAGE_PREF, last);
+        ctx.require("the scene is remembered", isOnTheScenePicked(ctx));
+    }
+
+    private static boolean isOnTheScenePicked(TestContext ctx) {
+        return STAGE_SCENE.equals(EsUiTest.editor(ctx).simulation.scene().orElse(null))
+                && SimulationStage.SCENE_FILE
+                        .getSerializedName()
+                        .equals(EditorPrefs.compound(STAGE_PREF).getString("last"));
+    }
+
+    private static void toldAndClosed(ScenarioBuilder s, String what) {
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        what,
+                        ctx -> sameEditorBack(ctx, "Wearable Edited")
+                                && ctx.query().type(Dialog.class).count() > 0)
+                .step("close it", ctx -> ctx.query().type(Dialog.class).list().forEach(found -> ((Dialog)
+                                found.element())
+                        .close()))
+                .waitUntil("closed", ctx -> ctx.query().type(Dialog.class).count() == 0);
     }
 
     /** This client's level frozen as a frozen sandbox is: nothing in it ticked here, the frame driver stood still. */

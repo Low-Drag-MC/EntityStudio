@@ -79,7 +79,7 @@ public final class SimulationNetwork {
             return;
         }
         if (!SceneStage.exists(scene)) {
-            refusePreview(player, "es.simulation.refused.scene", scene.toString());
+            refusePreview(player, SimulationPayloads.REFUSED_SCENE_MISSING, scene.toString());
         } else if (SceneEditing.isEditing(player)) {
             refusePreview(player, "es.simulation.refused.editing_scene", "");
         } else if (Simulations.isSimulating(player)) {
@@ -238,7 +238,7 @@ public final class SimulationNetwork {
                 } else if (playedAs != null && !Simulations.canRead(playedAs)) {
                     refuse(player, "es.simulation.refused.prefab", playedAs.toString());
                 } else if (file && !options.scene().map(SceneStage::exists).orElse(false)) {
-                    refuse(player, "es.simulation.refused.scene", scene);
+                    refuse(player, SimulationPayloads.REFUSED_SCENE_MISSING, scene);
                 } else if (!edited && SceneEditing.isEditing(player)) {
                     refuse(player, "es.simulation.refused.editing_scene", "");
                 } else {

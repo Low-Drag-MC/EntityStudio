@@ -722,6 +722,7 @@
   "es.simulation.scene_start.spawn": "From Spawn",
   "es.simulation.scene_start.camera": "From Camera",
   "es.simulation.refused.scene": "The server cannot read the scene %s.",
+  "es.simulation.refused.scene_missing": "The server has no scene %s.",
   "es.simulation.save.title": "Save Before Simulating",
   "es.simulation.save.info": "A simulation runs the prefab as it is saved. Save it and start?",
   "es.simulation.save.confirm": "Save and Start",
