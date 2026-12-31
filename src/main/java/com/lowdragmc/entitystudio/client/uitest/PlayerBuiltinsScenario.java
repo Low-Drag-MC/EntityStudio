@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.importer.CacheResourceProvider;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -480,14 +481,19 @@ public class PlayerBuiltinsScenario implements UIScenario {
         ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
     }
 
-    /** Where {@code kind}'s player assets are listed in {@code resource} other than its registered folder. */
+    /**
+     * Where {@code kind}'s player assets are listed in {@code resource} other than its registered folder. A model the
+     * project imported may be of the same name, and is another asset.
+     */
     private static List<String> outsideRegistered(Resource<?> resource, ESAssetKind<?> kind) {
         List<String> names = kind == ESAssetKinds.BLUEPRINT
                 ? List.of(PlayerModelAssets.BLUEPRINT)
                 : PlayerModelAssets.INSTANCE.refs(kind);
         List<String> found = new ArrayList<>();
         for (var entry : AssetLookup.listResourceEntries(resource)) {
-            if (!(entry.provider() instanceof RegisteredFolders.Folder<?>) && names.contains(entry.getResourceName())) {
+            boolean registered = entry.provider() instanceof RegisteredFolders.Folder<?>;
+            boolean imported = entry.provider() instanceof CacheResourceProvider<?>;
+            if (!registered && !imported && names.contains(entry.getResourceName())) {
                 found.add(entry.provider().getName() + "/" + entry.getResourceName());
             }
         }
