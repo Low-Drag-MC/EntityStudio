@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.core.retarget;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -64,6 +67,7 @@ public final class IKRetargetSolver {
     private final Vector3f scratchV1 = new Vector3f();
     private final Vector3f scratchV2 = new Vector3f();
     private final Vector3f scratchV3 = new Vector3f();
+    private final Matrix4f scratchM = new Matrix4f();
 
     private IKRetargetSolver(
             Skeleton sourceSkeleton,
@@ -210,7 +214,7 @@ public final class IKRetargetSolver {
         // Compute source model-space transforms & pure rotations
         srcModelScratch.computeFrom(sourceSkeleton, sourcePose);
         for (int i = 0; i < sourceSkeleton.jointCount(); i++) {
-            srcModelScratch.matrix(i).getNormalizedRotation(srcModelRotScratch[i]);
+            Rotations.of(srcModelScratch.matrix(i), srcModelRotScratch[i]);
         }
 
         // 2. Retarget root rotation + scaled translation
@@ -239,14 +243,12 @@ public final class IKRetargetSolver {
             scratchV1.x *= rootScale * strideScale;
             scratchV1.y *= rootScale;
             scratchV1.z *= rootScale * strideScale;
-            // Convert model-space delta into tgtRoot's parent space
+            // Convert model-space delta into tgtRoot's parent space, its scale too: an armature exported in
+            // centimetres is a parent scaled to 0.01
             if (tgtRootParent >= 0) {
                 tgtModelScratch.computeFrom(targetSkeleton, targetOut);
-                tgtModelScratch
-                        .matrix(tgtRootParent)
-                        .getNormalizedRotation(scratchQ1)
-                        .conjugate();
-                scratchQ1.transform(scratchV1);
+                AffineInverse.of(tgtModelScratch.matrix(tgtRootParent), scratchM)
+                        .transformDirection(scratchV1);
             }
             targetOut.setTranslation(
                     tgtRoot,
@@ -376,7 +378,7 @@ public final class IKRetargetSolver {
             curDir.normalize();
             wantedDir.normalize();
             swing.rotationTo(curDir, wantedDir).normalize();
-            tgtModelScratch.matrix(j).getNormalizedRotation(scratchQ1);
+            Rotations.of(tgtModelScratch.matrix(j), scratchQ1);
             scratchQ2.set(swing).mul(scratchQ1).normalize();
             writeModelRotationToLocal(targetOut, j, scratchQ2);
             tgtModelScratch.computeFrom(targetSkeleton, targetOut);
@@ -389,7 +391,7 @@ public final class IKRetargetSolver {
             targetOut.setRotation(joint, desiredModelRot.x, desiredModelRot.y, desiredModelRot.z, desiredModelRot.w);
             return;
         }
-        tgtModelScratch.matrix(parent).getNormalizedRotation(scratchQ1).conjugate();
+        Rotations.of(tgtModelScratch.matrix(parent), scratchQ1).conjugate();
         scratchQ1.mul(desiredModelRot).normalize();
         targetOut.setRotation(joint, scratchQ1.x, scratchQ1.y, scratchQ1.z, scratchQ1.w);
     }
@@ -447,7 +449,7 @@ public final class IKRetargetSolver {
         int n = model.size();
         Quaternionf[] rots = new Quaternionf[n];
         for (int i = 0; i < n; i++) {
-            rots[i] = model.matrix(i).getNormalizedRotation(new Quaternionf());
+            rots[i] = Rotations.of(model.matrix(i), new Quaternionf());
         }
         return rots;
     }

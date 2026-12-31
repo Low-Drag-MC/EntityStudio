@@ -358,6 +358,99 @@ class IKRetargetSolverTest {
         assertEquals(1f, Math.abs(a.dot(b)), 1e-5f, "and the second call agrees");
     }
 
+    /** An arm under a pelvis under an armature turned about X and scaled by {@code scale}, the same size in all. */
+    private static Skeleton armUnderAnArmature(float scale) {
+        Joint[] joints = {
+            new Joint("Armature", -1),
+            new Joint("Pelvis", 0),
+            new Joint("Sh", 1),
+            new Joint("El", 2),
+            new Joint("Ha", 3)
+        };
+        LocalPose bind = new LocalPose(5);
+        float[][] at = {{0f, 0f, 0f}, {0f, 0f, 2f}, {0f, 0f, 0f}, {1.2f, 0f, 0f}, {0.8f, 0f, 0f}};
+        for (int i = 0; i < 5; i++) {
+            bind.setTranslation(i, at[i][0] / scale, at[i][1] / scale, at[i][2] / scale);
+            bind.setRotation(i, 0f, 0f, 0f, 1f);
+            bind.setScale(i, 1f, 1f, 1f);
+        }
+        Quaternionf upright = new Quaternionf().rotationX((float) -Math.PI / 2f);
+        bind.setRotation(0, upright.x, upright.y, upright.z, upright.w);
+        bind.setScale(0, scale, scale, scale);
+        return new Skeleton(joints, bind);
+    }
+
+    private static ModelPose retargeted(Skeleton src, LocalPose srcPose, Skeleton tgt) {
+        IKRetargetSolver solver = IKRetargetSolver.compile(
+                new IKRetargeter(
+                        "src",
+                        "tgt",
+                        List.of(new IKRetargeter.ChainMapping("Arm", "Arm", true, true, 1f)),
+                        Map.of(),
+                        1f,
+                        1f),
+                new IKRig("src", "Pelvis", List.of(new IKRig.Chain("Arm", "Sh", "Ha", "hand_goal"))),
+                src,
+                new IKRig("tgt", "Pelvis", List.of(new IKRig.Chain("Arm", "Sh", "Ha", "hand_goal"))),
+                tgt);
+        LocalPose out = new LocalPose(tgt.jointCount());
+        solver.retarget(srcPose, out);
+        ModelPose model = new ModelPose(tgt.jointCount());
+        model.computeFrom(tgt, out);
+        return model;
+    }
+
+    /** An armature in centimetres (its root scaled to 0.01), as the source, as the target and as both. */
+    @Test
+    void aScaledArmatureRetargetsAsTheSameOneAtFullSize() {
+        ModelPose expected = null;
+        for (float[] scales : new float[][] {{1f, 1f}, {0.01f, 1f}, {1f, 0.01f}, {0.01f, 0.01f}, {30f, 0.01f}}) {
+            Skeleton src = armUnderAnArmature(scales[0]);
+            LocalPose pose = new LocalPose(5);
+            src.copyBindPoseTo(pose);
+            pose.setTranslation(1, 0.5f / scales[0], -0.25f / scales[0], 1.7f / scales[0]);
+            Quaternionf turn = new Quaternionf().rotationXYZ(0.3f, -0.5f, 0.7f);
+            Quaternionf bend = new Quaternionf().rotationXYZ(-0.2f, 0.9f, 0.4f);
+            pose.setRotation(1, turn.x, turn.y, turn.z, turn.w);
+            pose.setRotation(2, bend.x, bend.y, bend.z, bend.w);
+            pose.setRotation(3, bend.x, bend.y, bend.z, bend.w);
+            ModelPose got = retargeted(src, pose, armUnderAnArmature(scales[1]));
+            if (expected == null) {
+                expected = got;
+                assertEquals(
+                        0f,
+                        got.matrix(1).getTranslation(new Vector3f()).distance(new Vector3f(0.5f, 1.7f, 0.25f)),
+                        1e-4f,
+                        "the pelvis went where the source's did");
+                continue;
+            }
+            String what = "source at " + scales[0] + ", target at " + scales[1] + ", joint ";
+            for (int i = 1; i < 5; i++) {
+                float off = got.matrix(i)
+                        .getTranslation(new Vector3f())
+                        .distance(expected.matrix(i).getTranslation(new Vector3f()));
+                assertEquals(0f, off, 2e-3f, what + i + " stands where it does at full size");
+                float turned = got.matrix(i)
+                        .getUnnormalizedRotation(new Quaternionf())
+                        .dot(expected.matrix(i).getUnnormalizedRotation(new Quaternionf()));
+                assertEquals(1f, Math.abs(turned), 1e-3f, what + i + " is turned as at full size");
+            }
+        }
+    }
+
+    /** Scaled to nothing, an armature hides what hangs under it: no NaN reaches the pose. */
+    @Test
+    void anArmatureScaledAwayLeavesNoNaN() {
+        Skeleton src = armUnderAnArmature(1f);
+        LocalPose pose = new LocalPose(5);
+        src.copyBindPoseTo(pose);
+        pose.setScale(0, 0f, 0f, 0f);
+        ModelPose model = retargeted(src, pose, armUnderAnArmature(0.01f));
+        for (int i = 0; i < 5; i++) {
+            assertTrue(model.matrix(i).isFinite(), "joint " + i);
+        }
+    }
+
     @Test
     void bakedRotationKeysStayOnOneHemisphereAsTrackRequires() {
         Skeleton src = chainSkeleton(new String[] {"Hips", "Spine"}, 1f, 1f);
