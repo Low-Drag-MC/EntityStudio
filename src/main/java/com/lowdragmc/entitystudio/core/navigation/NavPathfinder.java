@@ -388,7 +388,8 @@ public final class NavPathfinder {
 
     /**
      * Whether a path exists, by {@code mode} — Unreal's {@code TestPathSync} with its {@code EPathFindingMode}.
-     * {@link NavPathfindingMode#HIERARCHICAL} with the default filter answers from the region graph alone, as
+     * {@link NavPathfindingMode#HIERARCHICAL} with a filter that {@linkplain NavQueryFilter#walksAsDefault walks as the
+     * default one} answers from the region graph alone, as
      * {@code ARecastNavMesh::TestHierarchicalPath} does from its clusters: some way through the regions within
      * {@link #HIERARCHICAL_NODES} of them, cell-by-cell steps unchecked (doc 50 §5.12). With any other filter it is the
      * regular test — Unreal's fallback; ours also falls back with the region graph turned off, for a body it does not
@@ -402,7 +403,7 @@ public final class NavPathfinder {
     public TestResult test(NavSectionSource source, NavPathQuery query, NavPathfindingMode mode) {
         if (mode == NavPathfindingMode.HIERARCHICAL
                 && useRegions
-                && query.filter() == NavQueryFilter.defaults()
+                && query.filter().walksAsDefault()
                 && NavRegionSearch.eligible(query.agent())) {
             try {
                 begin(source, query.agent(), query.filter());
@@ -801,7 +802,7 @@ public final class NavPathfinder {
         if (corridorFlat
                 || hierarchy == null
                 || !NavRegionHierarchy.walksAsReference(agent)
-                || filter != NavQueryFilter.defaults()) {
+                || !filter.walksAsDefault()) {
             return 1;
         }
         double dx = goalX - (columnX(start) + 0.5);
@@ -1194,7 +1195,7 @@ public final class NavPathfinder {
         boolean aim = whole
                 && (level == 1
                         ? NavRegionBuilder.groupedFor(agent, allowedAreas())
-                        : NavRegionHierarchy.walksAsReference(agent) && filter == NavQueryFilter.defaults());
+                        : NavRegionHierarchy.walksAsReference(agent) && filter.walksAsDefault());
         double radius = whole ? NEAREST_RADIUS : BOUND_RADIUS;
         boundBest = radius;
         boundFound = false;

@@ -524,9 +524,9 @@ class NavRegionsTest {
                 world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0, 30.5), NavPathfindingMode.HIERARCHICAL);
         assertTrue(along.exists());
         assertTrue(along.visited() < 64, "regions, not cells: " + along.visited());
-        // another filter: the regular test, as Unreal's falls back to its own
+        // a filter with a cost of its own: the regular test, as Unreal's falls back to its own
         NavQueryFilter other =
-                NavQueryFilter.defaults().toBuilder().maxSearchNodes(4096).build();
+                NavQueryFilter.defaults().toBuilder().cost(NavAreas.WATER, 2f).build();
         NavPathfinder.TestResult regular = pathfinder.test(
                 world,
                 NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0, 30.5).withFilter(other),

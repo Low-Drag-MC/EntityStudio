@@ -804,5 +804,14 @@ class NavRegionHierarchyTest {
                 .test(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 38.5, 1.0, 38.5), NavPathfindingMode.HIERARCHICAL);
         assertTrue(far.exists());
         assertEquals(1, far.visited(), "one group of the coarsest level holds both ends");
+
+        NavPathQuery patient = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 38.5, 1.0, 38.5)
+                .withFilter(NavQueryFilter.defaults().toBuilder()
+                        .maxSearchNodes(1 << 16)
+                        .build());
+        assertEquals(
+                far,
+                new NavPathfinder().test(world, patient, NavPathfindingMode.HIERARCHICAL),
+                "a larger budget asks the same question");
     }
 }

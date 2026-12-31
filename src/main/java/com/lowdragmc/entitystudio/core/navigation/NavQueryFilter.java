@@ -21,12 +21,7 @@ import java.util.Arrays;
 public final class NavQueryFilter {
 
     private static final NavQueryFilter DEFAULTS =
-            new NavQueryFilter(new float[NavAreas.MAX], new float[NavAreas.MAX], 0L, -1, 0, 4096, 1f);
-
-    static {
-        Arrays.fill(DEFAULTS.cost, Float.NaN);
-        Arrays.fill(DEFAULTS.entering, Float.NaN);
-    }
+            new NavQueryFilter(noOverrides(), noOverrides(), 0L, -1, 0, 4096, 1f);
 
     /** Per area number: an overriding cost, or NaN for the area's own. */
     private final float[] cost;
@@ -39,6 +34,7 @@ public final class NavQueryFilter {
     private final int excludeFlags;
     private final int maxSearchNodes;
     private final float heuristicScale;
+    private final boolean walksAsDefault;
 
     private NavQueryFilter(
             float[] cost,
@@ -55,6 +51,23 @@ public final class NavQueryFilter {
         this.excludeFlags = excludeFlags;
         this.maxSearchNodes = maxSearchNodes;
         this.heuristicScale = heuristicScale;
+        this.walksAsDefault =
+                excluded == 0L && includeFlags == -1 && excludeFlags == 0 && allNaN(cost) && allNaN(entering);
+    }
+
+    private static float[] noOverrides() {
+        float[] none = new float[NavAreas.MAX];
+        Arrays.fill(none, Float.NaN);
+        return none;
+    }
+
+    private static boolean allNaN(float[] overrides) {
+        for (float override : overrides) {
+            if (!Float.isNaN(override)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Every area at its own costs, every flag included: Unreal's {@code DefaultQueryFilter}. */
@@ -135,6 +148,14 @@ public final class NavQueryFilter {
     /** The estimate's weight: 1 is optimal, above it faster and up to that much longer. */
     public float heuristicScale() {
         return heuristicScale;
+    }
+
+    /**
+     * Whether this filter goes everywhere the default one does, at the same costs: they differ at most in how long they
+     * search and how they estimate, which what is joined where (a coarse level's groups) does not depend on.
+     */
+    public boolean walksAsDefault() {
+        return walksAsDefault;
     }
 
     /** The cheapest ground can be by this filter: what the estimate may assume every block costs. */

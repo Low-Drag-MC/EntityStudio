@@ -217,6 +217,31 @@ class NavAreasTest {
     }
 
     @Test
+    void onlyHowLongAndHowBoldlyItSearchesLeavesAFilterWalkingAsTheDefaultOne() {
+        NavQueryFilter defaults = NavQueryFilter.defaults();
+        assertTrue(defaults.walksAsDefault());
+        assertTrue(defaults.toBuilder()
+                .maxSearchNodes(1 << 20)
+                .heuristicScale(1.5f)
+                .build()
+                .walksAsDefault());
+
+        assertFalse(defaults.toBuilder().cost(NavAreas.WATER, 1f).build().walksAsDefault());
+        assertFalse(defaults.toBuilder().entering(NavAreas.SWIM, 20f).build().walksAsDefault());
+        assertFalse(defaults.toBuilder().exclude(NavAreas.JUMP).build().walksAsDefault());
+        assertFalse(defaults.toBuilder().includeFlags(1).build().walksAsDefault());
+        assertFalse(defaults.toBuilder().excludeFlags(2).build().walksAsDefault());
+
+        assertTrue(
+                defaults.toBuilder()
+                        .cost(NavAreas.WATER, 1f)
+                        .cost(NavAreas.WATER, Float.NaN)
+                        .build()
+                        .walksAsDefault(),
+                "an override taken away again");
+    }
+
+    @Test
     void whatAnAreaNeedsIsHardWhateverTheFilter() {
         NavQueryFilter defaults = NavQueryFilter.defaults();
         NavQueryFilter free = defaults.toBuilder().cost(SKY, 1f).build();
