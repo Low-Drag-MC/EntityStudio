@@ -77,12 +77,20 @@ public final class ClientSequences {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level != null
+        boolean ran = minecraft.level != null
                 && !minecraft.isPaused()
-                && minecraft.level.tickRateManager().runsNormally()) {
+                && minecraft.level.tickRateManager().runsNormally();
+        if (ran) {
             ticks++;
         }
+        if (ran || minecraft.level == null) {
+            ClientSequenceTracks.removeReplaced();
+        }
         notePlayedOn(minecraft);
+    }
+
+    static long ticks() {
+        return ticks;
     }
 
     /**

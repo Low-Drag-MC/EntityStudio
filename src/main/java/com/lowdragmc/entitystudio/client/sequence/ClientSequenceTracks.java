@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -142,6 +143,18 @@ final class ClientSequenceTracks {
         }
     }
 
+    /**
+     * Effects another has just been started in place of. The particle engine draws one from the tick that takes it in,
+     * so they stay until that tick is through: removed as the other starts, they would leave pictures with neither.
+     */
+    private static final List<FxHandle> REPLACED = new ArrayList<>();
+
+    /** After each tick the particle engine ran in, and with no level left. */
+    static void removeReplaced() {
+        REPLACED.forEach(handle -> handle.stop(true));
+        REPLACED.clear();
+    }
+
     /** Photon effects on a body: held for a section's length, or spawned as one-shot bursts. */
     private static final class Effects implements TrackRuntime {
 
@@ -172,6 +185,9 @@ final class ClientSequenceTracks {
 
         /** Set by a seek: the effects alive now belong to another moment and are dropped. */
         private boolean landed;
+
+        /** The tick the effects alive were put in or after: none of them has been drawn while it is still that one. */
+        private long putAt = ClientSequences.ticks();
 
         /** {@link FXHelper#generation} when the effects alive were last known to show their FX as it is now. */
         private int seenFx = FXHelper.generation();
@@ -209,9 +225,45 @@ final class ClientSequenceTracks {
             if (savedSince()) {
                 put = true;
             }
-            if (put) {
-                drop();
+            if (!put) {
+                show(time, played, false);
+                return;
             }
+            Map<FxHandle, FxTrack.Section> before = setAside();
+            try {
+                show(time, played, true);
+            } finally {
+                before.forEach((handle, section) -> {
+                    if (open.containsKey(section) || bursts.containsValue(section)) {
+                        REPLACED.add(handle);
+                    } else {
+                        handle.stop(true);
+                    }
+                });
+            }
+        }
+
+        /**
+         * Takes everything alive off this track: it belongs to a moment the sequence is no longer at. Removed at once,
+         * but for what a held sequence has drawn, which is returned: it may be shown again at the moment put.
+         */
+        private Map<FxHandle, FxTrack.Section> setAside() {
+            Map<FxHandle, FxTrack.Section> alive = new IdentityHashMap<>(bursts);
+            open.forEach((section, handle) -> alive.put(handle, section));
+            open.clear();
+            bursts.clear();
+            failed.clear();
+            boolean drawn = ClientSequences.ticks() != putAt;
+            putAt = ClientSequences.ticks();
+            if (paused && drawn) {
+                return alive;
+            }
+            alive.keySet().forEach(handle -> handle.stop(true));
+            return Map.of();
+        }
+
+        /** @param put whether the moment was arrived at, not played to: what is under way there is caught up */
+        private void show(float time, boolean played, boolean put) {
             List<FxTrack.Section> sections = track.sections();
             for (int i = 0; i < sections.size(); i++) {
                 FxTrack.Section section = sections.get(i);
@@ -279,15 +331,6 @@ final class ClientSequenceTracks {
 
         private static boolean isSuperseded(FxHandle handle) {
             return handle instanceof PhotonFxInstance effect && effect.isSuperseded();
-        }
-
-        /** Removes everything at once: it belongs to a moment the sequence is no longer at. */
-        private void drop() {
-            open.values().forEach(handle -> handle.stop(true));
-            bursts.keySet().forEach(handle -> handle.stop(true));
-            open.clear();
-            bursts.clear();
-            failed.clear();
         }
 
         /**
