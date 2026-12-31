@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigWalkUnits;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigDebugSession;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigRunView;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigEditorGraph;
@@ -22,6 +24,9 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphPanel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -422,6 +427,24 @@ public class SpiderRigScenario implements UIScenario {
             g.check("and it walks on unwatched", ctx -> !rig(EsUiTest.studioBlueprint(ctx))
                     .hasFailed());
         });
+        s.group("the Details of the debugger's graphs", g -> {
+            openDebuggerGraph(g);
+            g.check("a blueprint opened after it has them open, as before", ctx -> {
+                ESAnimGraphView edited = new ESAnimGraphView();
+                edited.loadGraph(new AnimGraph(true));
+                return !edited.isInspectorCollapsed();
+            });
+            g.step(
+                    "open them by their arrow",
+                    ctx -> EsUiTest.descendantsOfType(debuggerGraph(ctx), GraphPanel.class).stream()
+                            .filter(panel -> panel.getSelectedTool() == debuggerGraph(ctx).inspector)
+                            .forEach(panel -> panel.collapseToggle.setOn(false, true)));
+            g.settleMs(200).step("let it be remembered", SpiderRigScenario::tickDebugger);
+            g.check("open", ctx -> !debuggerGraph(ctx).isInspectorCollapsed());
+            g.step("close the debugger", ctx -> DebuggerWindow.closeAll());
+            g.settleMs(200);
+            openDebuggerGraph(g);
+        });
         EsUiTest.clearSubjects(s);
     }
 
@@ -468,6 +491,36 @@ public class SpiderRigScenario implements UIScenario {
         for (DebugSection section : window.sectionsForTests(ComponentAddress.of(blueprint))) {
             if (section instanceof ControlRigDebugSection<?> rig) {
                 return rig;
+            }
+        }
+        return null;
+    }
+
+    /** Opens the debugger on the spider's blueprint, up to a graph of it that has its Details folded. */
+    private static void openDebuggerGraph(ScenarioBuilder g) {
+        g.step("open the debugger window", ctx -> ctx.log("opened " + DebuggerWindow.open()));
+        EsUiTest.openInDebugger(g, "the spider's blueprint", EsUiTest::studioBlueprint);
+        g.timeoutMs(8_000).waitUntil("a graph of it is shown", ctx -> {
+            tickDebugger(ctx);
+            return debuggerGraph(ctx) != null;
+        });
+        g.settleMs(200).step("let it settle", SpiderRigScenario::tickDebugger);
+        g.check("its Details are folded", ctx -> debuggerGraph(ctx).isInspectorCollapsed());
+    }
+
+    /** By hand: a second window is never presented in a run with no screen, and it is presenting that ticks it. */
+    private static void tickDebugger(TestContext ctx) {
+        ModularUI ui = DebuggerWindow.openDebuggers().getFirst().getModularUI();
+        DebuggerWindow.openDebuggers().getFirst().refreshForTests();
+        ui.tick();
+    }
+
+    @Nullable
+    private static ESAnimGraphView debuggerGraph(TestContext ctx) {
+        UIElement root = DebuggerWindow.openDebuggers().getFirst().getModularUI().ui.rootElement;
+        for (ESAnimGraphView view : EsUiTest.descendantsOfType(root, ESAnimGraphView.class)) {
+            if (view.getGraph() != null) {
+                return view;
             }
         }
         return null;

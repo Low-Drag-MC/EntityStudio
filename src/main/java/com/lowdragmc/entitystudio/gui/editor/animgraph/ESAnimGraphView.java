@@ -154,11 +154,14 @@ public class ESAnimGraphView extends GraphView {
         return stateMachineCanvas;
     }
 
-    /** Folds the Details panel down to its title bar, or opens it, as its own arrow does. */
+    /**
+     * Folds the Details panel down to its title bar, or opens it. Not through its arrow: what that does is remembered
+     * for every graph of the type.
+     */
     public void setInspectorCollapsed(boolean collapsed) {
         GraphPanel panel = dockManager.getCornerPanel(DockSlot.TOP_RIGHT);
         if (panel != null) {
-            panel.collapseToggle.setOn(collapsed, true);
+            panel.setCollapsed(collapsed);
         }
     }
 

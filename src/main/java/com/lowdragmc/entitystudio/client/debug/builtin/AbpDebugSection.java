@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -370,10 +371,18 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     private AbpGraphEditorView open(Graph graph, Supplier<Component> name) {
         // Details folded at every level: a debugger is for watching the graph, and the panel would cover a
         // third of it — one click on its arrow opens it (read only, like the rest)
-        AbpGraphEditorView view = new AbpGraphEditorView(document, name, () -> {
-            ESAnimGraphView level = new ESAnimGraphView();
-            level.setInspectorCollapsed(true);
-            return level;
+        AbpGraphEditorView view = new AbpGraphEditorView(document, name, () -> new ESAnimGraphView() {
+            @Override
+            public GraphView loadGraph(@Nullable Graph graph) {
+                boolean first = getGraph() == null;
+                super.loadGraph(graph);
+                // After the load, which puts the panels as they were left in the editor. Once: docked anew, the graph
+                // loads again.
+                if (first) {
+                    setInspectorCollapsed(true);
+                }
+                return this;
+            }
         });
         // before loadGraph: the inline editors are built as the graph loads and read the flag as
         // they go, so set afterwards it would leave the ones already on screen editable
