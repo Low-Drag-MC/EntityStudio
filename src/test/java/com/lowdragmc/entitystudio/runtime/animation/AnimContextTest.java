@@ -23,6 +23,7 @@ class AnimContextTest {
     private static final class RecordingSink implements AnimContext.ParameterSink {
         private final Map<String, Integer> indices = new LinkedHashMap<>();
         private final Map<String, Integer> refIndices = new LinkedHashMap<>();
+        private final Map<String, Integer> widths = new LinkedHashMap<>();
         final Map<String, Object> written = new LinkedHashMap<>();
 
         RecordingSink(String... params) {
@@ -39,6 +40,19 @@ class AnimContextTest {
             return this;
         }
 
+        /** Makes {@code name}, the last declared, a variable of {@code width} slots: its second is {@code name[1]}. */
+        RecordingSink wide(String name, int width, String... after) {
+            widths.put(name, width);
+            int next = indices.get(name) + 1;
+            for (int i = 1; i < width; i++) {
+                indices.put(name + "[" + i + "]", next++);
+            }
+            for (String each : after) {
+                indices.put(each, next++);
+            }
+            return this;
+        }
+
         private String nameOf(int index) {
             return indices.entrySet().stream()
                     .filter(e -> e.getValue() == index)
@@ -50,6 +64,11 @@ class AnimContextTest {
         @Override
         public int paramIndex(String name) {
             return indices.getOrDefault(name, -1);
+        }
+
+        @Override
+        public int paramWidth(String name) {
+            return widths.getOrDefault(name, 1);
         }
 
         @Override
@@ -94,6 +113,31 @@ class AnimContextTest {
         assertEquals(4.5f, sink.written.get("Charge"));
         assertEquals(true, sink.written.get("IsRolling"));
         assertEquals(2, sink.written.get("WeaponIndex"));
+    }
+
+    private static AnimContext.Value vector(float x, float y, float z) {
+        return new AnimContext.Value(VarType.VECTOR, new float[] {x, y, z}, null);
+    }
+
+    @Test
+    void aVectorReachesEveryComponentOfAVector() {
+        AnimContext context = new AnimContext().set("Aim", vector(1f, 2f, 3f));
+        RecordingSink sink = new RecordingSink("Aim").wide("Aim", 3, "Speed");
+
+        assertEquals(1, context.applyTo(sink));
+        assertEquals(Map.of("Aim", 1f, "Aim[1]", 2f, "Aim[2]", 3f), sink.written);
+    }
+
+    /** A blueprint may declare the name narrower or wider than gameplay sends it. */
+    @Test
+    void aVectorNeverRunsIntoTheNextVariable() {
+        RecordingSink narrow = new RecordingSink("Aim", "Speed");
+        assertEquals(1, new AnimContext().set("Aim", vector(1f, 2f, 3f)).applyTo(narrow));
+        assertEquals(Map.of("Aim", 1f), narrow.written);
+
+        RecordingSink wide = new RecordingSink("Aim").wide("Aim", 3, "Speed");
+        assertEquals(1, new AnimContext().setFloat("Aim", 4f).applyTo(wide));
+        assertEquals(Map.of("Aim", 4f), wide.written);
     }
 
     /**

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -249,6 +250,12 @@ public final class EntityAnimator {
         @Override
         public int paramIndex(String name) {
             return instance.paramIndex(name);
+        }
+
+        @Override
+        public int paramWidth(String name) {
+            ParameterTable params = instance.binding().graph().params();
+            return params.type(params.indexOf(name)).width();
         }
 
         @Override

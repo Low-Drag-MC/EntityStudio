@@ -322,6 +322,14 @@ public final class AnimContext {
                 instance.setInt(index, (int) value.number());
             } else {
                 instance.setFloat(index, value.number());
+                int components = value.numbers().length;
+                if (components > 1) {
+                    // no further than the variable's own: the slot after it is the next variable's
+                    components = Math.min(components, instance.paramWidth(entry.getKey()));
+                    for (int i = 1; i < components; i++) {
+                        instance.setFloat(index + i, value.numbers()[i]);
+                    }
+                }
             }
             written++;
         }
@@ -335,7 +343,13 @@ public final class AnimContext {
      * the animation graph — and so tests can assert on writes without compiling a graph.
      */
     public interface ParameterSink {
+        /** The first slot of the named variable, or {@code -1}. */
         int paramIndex(String name);
+
+        /** How many slots the named variable has: three for a vector. Asked only of one {@link #paramIndex} found. */
+        default int paramWidth(String name) {
+            return 1;
+        }
 
         void setFloat(int index, float value);
 
