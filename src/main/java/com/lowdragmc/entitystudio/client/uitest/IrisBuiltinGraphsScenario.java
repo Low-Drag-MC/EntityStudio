@@ -23,7 +23,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.CloudStatus;
@@ -87,6 +86,11 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
     private static final String DRAWN = "es.iris_builtin.drawn";
 
     private static final float RADIUS = 0.75f;
+    /** From where to where a sphere's rim is, in shares of its radius: to a little past its edge, which is smoothed. */
+    private static final double RIM = 0.82;
+
+    private static final double RIM_END = 1.008;
+
     private static final float APART = 2.1f;
     private static final int AHEAD = 9;
     /** One more rim light, on a white body, between the two rows. */
@@ -210,9 +214,9 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
             boolean white = body.equals("on white");
             int row = body.equals("before the sky") ? 0 : 1;
             Vec3 centre = origin.add(new Vec3(white ? WHITE_AT : at(COLUMNS.indexOf(RIM_LIGHT), row)));
-            double middle = PackScenes.luminance(drawn, ring(ctx, drawn.length, centre, 0, 0.15));
-            double half = PackScenes.luminance(drawn, ring(ctx, drawn.length, centre, 0.4, 0.55));
-            double rim = PackScenes.luminance(drawn, ring(ctx, drawn.length, centre, 0.6, 0.75));
+            double middle = PackScenes.luminance(drawn, ring(ctx, drawn, centre, 0, 0.25));
+            double half = PackScenes.luminance(drawn, ring(ctx, drawn, centre, 0.57, 0.75));
+            double rim = PackScenes.luminance(drawn, ring(ctx, drawn, centre, RIM, RIM_END));
             // at night next to nothing is lit
             boolean ok = middle < 12 || half > middle * 0.85 && rim > middle * (white ? 0.6 : 0.85);
             ctx.log(String.format(
@@ -223,25 +227,16 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
         return adds;
     }
 
-    /** What is between two shares of a sphere's radius, which are a quarter more on the screen. */
-    private static boolean[] ring(TestContext ctx, int pixels, Vec3 centre, double from, double to) {
-        boolean[] all = new boolean[pixels];
-        Arrays.fill(all, true);
-        boolean[] ring = PackScenes.within(ctx, all, centre, RADIUS * to);
-        if (from > 0) {
-            boolean[] inside = PackScenes.within(ctx, all, centre, RADIUS * from);
-            for (int i = 0; i < ring.length; i++) {
-                ring[i] &= !inside[i];
-            }
-        }
-        return ring;
+    /** What is between two shares of a sphere's radius. */
+    private static boolean[] ring(TestContext ctx, int[] frame, Vec3 centre, double from, double to) {
+        return PackScenes.between(ctx, frame.length, centre, RADIUS * from, RADIUS * to);
     }
 
     /** The rim of the white one glows in the rim light's colour, not in the body's. */
     private static boolean glowKeepsItsColor(TestContext ctx) {
         int[] drawn = ctx.get(DRAWN);
         Vec3 centre = ctx.<PrefabInstance>get(PLACED).root().levelPosition(1f).add(new Vec3(WHITE_AT));
-        boolean[] ring = ring(ctx, drawn.length, centre, 0.6, 0.75);
+        boolean[] ring = ring(ctx, drawn, centre, RIM, RIM_END);
         double blueOverRed = 0;
         for (int i = 0; i < ring.length; i++) {
             if (ring[i]) {

@@ -397,28 +397,62 @@ final class PackScenes {
      * the clouds drifting or the sky brightening elsewhere in the frame.
      */
     static boolean[] within(TestContext ctx, boolean[] mask, Vec3 centre, double radius) {
-        Camera camera = ctx.mc().gameRenderer.getMainCamera();
-        Vec3 to = centre.subtract(camera.getPosition());
-        double depth = dot(to, camera.getLookVector());
-        RenderTarget target = ctx.mc().getMainRenderTarget();
-        int width = target.width;
-        int height = target.height;
-        // flying widens the view, and being under water narrows it
-        double fov = ctx.mc().options.fov().get() * ctx.mc().player.getFieldOfViewModifier();
-        if (camera.getFluidInCamera() == FogType.WATER) {
-            fov *= Mth.lerp(ctx.mc().options.fovEffectScale().get(), 1.0, 0.85714287f);
-        }
-        double focal = height / 2.0 / Math.tan(Math.toRadians(fov) / 2);
-        double x = width / 2.0 - dot(to, camera.getLeftVector()) / depth * focal;
-        double y = height / 2.0 - dot(to, camera.getUpVector()) / depth * focal;
-        double reach = radius / depth * focal * 1.25 + 4;
+        OnScreen seen = OnScreen.of(ctx, centre);
+        double reach = radius * seen.block * 1.25 + 4;
         boolean[] kept = new boolean[mask.length];
-        for (int i = 0; i < mask.length && depth > radius; i++) {
-            double dx = i % width + 0.5 - x;
-            double dy = i / width + 0.5 - y;
-            kept[i] = mask[i] && dx * dx + dy * dy <= reach * reach;
+        for (int i = 0; i < mask.length && seen.depth > radius; i++) {
+            kept[i] = mask[i] && seen.awaySquared(i) <= reach * reach;
         }
         return kept;
+    }
+
+    /**
+     * What is between two circles around a place in the level, both in blocks: with no margin, whose pixels would make it
+     * another part of the subject at another size of the screen.
+     */
+    static boolean[] between(TestContext ctx, int pixels, Vec3 centre, double from, double to) {
+        OnScreen seen = OnScreen.of(ctx, centre);
+        double inner = from * seen.block;
+        double outer = to * seen.block;
+        boolean[] kept = new boolean[pixels];
+        for (int i = 0; i < pixels && seen.depth > to; i++) {
+            double away = seen.awaySquared(i);
+            kept[i] = away >= inner * inner && away < outer * outer;
+        }
+        return kept;
+    }
+
+    /**
+     * Where the camera has a place in the level.
+     *
+     * @param block how many pixels a block is there
+     */
+    private record OnScreen(double x, double y, int width, double depth, double block) {
+
+        static OnScreen of(TestContext ctx, Vec3 place) {
+            Camera camera = ctx.mc().gameRenderer.getMainCamera();
+            Vec3 to = place.subtract(camera.getPosition());
+            double depth = dot(to, camera.getLookVector());
+            RenderTarget target = ctx.mc().getMainRenderTarget();
+            // flying widens the view, and being under water narrows it
+            double fov = ctx.mc().options.fov().get() * ctx.mc().player.getFieldOfViewModifier();
+            if (camera.getFluidInCamera() == FogType.WATER) {
+                fov *= Mth.lerp(ctx.mc().options.fovEffectScale().get(), 1.0, 0.85714287f);
+            }
+            double block = target.height / 2.0 / Math.tan(Math.toRadians(fov) / 2) / depth;
+            return new OnScreen(
+                    target.width / 2.0 - dot(to, camera.getLeftVector()) * block,
+                    target.height / 2.0 - dot(to, camera.getUpVector()) * block,
+                    target.width,
+                    depth,
+                    block);
+        }
+
+        double awaySquared(int pixel) {
+            double dx = pixel % width + 0.5 - x;
+            double dy = pixel / width + 0.5 - y;
+            return dx * dx + dy * dy;
+        }
     }
 
     /**
