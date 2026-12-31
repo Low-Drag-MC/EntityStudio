@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
@@ -234,6 +235,10 @@ public record TransformTrack(
         private float lastYaw = Float.NaN;
         private float lastPitch = Float.NaN;
 
+        /** What it was put by: the one of a prefab saved meanwhile stands there level, whatever pitch is keyed. */
+        @Nullable
+        private MovementComponent lastMover;
+
         private Runtime(TransformTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
@@ -347,13 +352,16 @@ public record TransformTrack(
         }
 
         private void put(Entity entity, Vec3 position, float yaw, float pitch) {
+            MovementComponent mover = ESEntityRuntime.drivingMover(entity);
             if (lastPosition != null
+                    && (mover == null || mover == lastMover)
                     && lastPosition.distanceToSqr(position) < MOVED * MOVED
                     && Math.abs(Mth.wrapDegrees(yaw - lastYaw)) < MOVED
                     && Math.abs(pitch - lastPitch) < MOVED
                     && entity.position().distanceToSqr(position) < MOVED * MOVED) {
                 return;
             }
+            lastMover = mover;
             lastPosition = position;
             lastYaw = yaw;
             lastPitch = pitch;

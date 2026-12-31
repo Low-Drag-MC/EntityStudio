@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
@@ -21,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -463,6 +465,52 @@ public final class SequenceGameTest {
         helper.runAfterDelay(6, () -> {
             assertEq(helper, "⭐ once", List.of("start"), said);
             playing.stop();
+            helper.succeed();
+        });
+    }
+
+    /** The mover of a prefab saved meanwhile stands where the last one did, but level. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyKeyedToLookUpOrDownStillDoesOnceItsPrefabIsSaved(GameTestHelper helper) {
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("body", tracks -> tracks.transform(keys -> keys.key(0f, 0f, 0f, 0f, 0f, 30f)))
+                .build();
+        List<SequencePlayer> playing = new ArrayList<>();
+        List<Pig> bodies = List.of(pig(helper, new BlockPos(1, 2, 1)), pig(helper, new BlockPos(3, 2, 3)));
+        for (Pig body : bodies) {
+            MoverPrefabs.giveBody(body, () -> {
+                CharacterMovementComponent mover = new CharacterMovementComponent();
+                mover.settings().get(CharacterMovementSettings.TYPE).shouldRemainVertical = false;
+                ESObject root = new ESObject();
+                root.addComponent(mover);
+                return root;
+            });
+            playing.add(Sequences.play(helper.getLevel(), sequence)
+                    .bind("body", body)
+                    .origin(body)
+                    .start());
+        }
+        Pig saved = bodies.getFirst();
+        MovementComponent was = ESEntityRuntime.drivingMover(saved);
+        assertEq(helper, "pitched as it is keyed", 30f, was.state().pitch, 1e-2f);
+        buildAnew(saved);
+        assertTrue(helper, "another mover", ESEntityRuntime.drivingMover(saved) != was);
+        helper.runAfterDelay(4, () -> {
+            assertEq(
+                    helper,
+                    "one let be keeps it",
+                    30f,
+                    ESEntityRuntime.drivingMover(bodies.getLast()).state().pitch,
+                    1e-2f);
+            assertEq(
+                    helper,
+                    "⭐ and so does the one saved",
+                    30f,
+                    ESEntityRuntime.drivingMover(saved).state().pitch,
+                    1e-2f);
+            playing.forEach(SequencePlayer::stop);
             helper.succeed();
         });
     }
