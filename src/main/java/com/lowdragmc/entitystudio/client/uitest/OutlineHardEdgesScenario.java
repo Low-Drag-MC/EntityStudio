@@ -58,6 +58,7 @@ public class OutlineHardEdgesScenario implements UIScenario {
     private static final String SHAPED = "Shaped";
     private static final String SKINNED = "Skinned";
     private static final String BONE = "OutlineEdgesBone";
+    private static final Quaternionf BOUND = new Quaternionf().rotationZ((float) Math.toRadians(-30));
     private static final String TURNED = "turned";
     private static final String TIPPED = "tipped";
 
@@ -68,6 +69,7 @@ public class OutlineHardEdgesScenario implements UIScenario {
     private static final String BARE = "es.outline_edges.bare";
     private static final String OUTLINED = "es.outline_edges.outlined";
     private static final String CUBE = "es.outline_edges.cube";
+    private static final String FLAT = "es.outline_edges.flat";
 
     private static final float WIDTH = 0.06f;
     private static final float AHEAD = 4f;
@@ -140,6 +142,28 @@ public class OutlineHardEdgesScenario implements UIScenario {
         around(s, SKINNED, "a cube on a bone", false, RenderPath.VERTEX_SKINNED);
         if (GlCaps.canDeformOnGpu()) {
             around(s, SKINNED, "a cube on a bone, in the pool", true, RenderPath.COMPUTE_DEFORMED);
+        }
+        s.step("the bone scaled to nothing along one axis", ctx -> {
+            PrefabInstance tree = ctx.get(PLACED);
+            tree.root().findAllByName(BONE).get(0).transform().localScale(0f, 1f, 1f);
+        });
+        around(s, SKINNED, "a cube its bone flattens", false, RenderPath.VERTEX_SKINNED);
+        if (GlCaps.canDeformOnGpu()) {
+            s.step("keep it bare", ctx -> ctx.put(FLAT, ctx.get(BARE)));
+            around(s, SKINNED, "a cube its bone flattens, in the pool", true, RenderPath.COMPUTE_DEFORMED);
+            s.check("what is left of it is lit as it was", ctx -> {
+                if (IrisCompat.isUsingShaderPack()) {
+                    ctx.log("not looked at: a pack lights the one in the pool, our programs the other");
+                    return true;
+                }
+                int[] flat = ctx.get(FLAT), pooled = ctx.get(BARE);
+                boolean[] seen = PackScenes.mask(pooled, ctx.get(NONE));
+                int differ = PackScenes.count(PackScenes.mask(flat, pooled));
+                ctx.log(String.format(
+                        "%d pixel(s) differ; luminance %.1f, in the pool %.1f",
+                        differ, PackScenes.luminance(flat, seen), PackScenes.luminance(pooled, seen)));
+                return differ < PackScenes.count(seen) * 0.01;
+            });
         }
     }
 
@@ -267,6 +291,7 @@ public class OutlineHardEdgesScenario implements UIScenario {
         ESObject body = add(
                 root, SKINNED, skinned, IrisGraphSurfaceScenario.mesh(ctx, "OutlineEdgesBoneCube", boneCube()), grey);
         ESObject bone = new ESObject(BONE);
+        bone.transform().localRotation(BOUND);
         body.addChild(bone);
         skinned.setBones(new ESObject[] {bone});
         Vec3 eye = ctx.mc().player.getEyePosition();
@@ -382,29 +407,39 @@ public class OutlineHardEdgesScenario implements UIScenario {
     }
 
     private static float[] deltas(float[] vectors, Quaternionf turn) {
-        float[] deltas = new float[vectors.length];
-        Vector3f vector = new Vector3f();
-        for (int i = 0; i < vectors.length; i += 3) {
-            vector.set(vectors[i], vectors[i + 1], vectors[i + 2]).rotate(turn);
-            deltas[i] = vector.x - vectors[i];
-            deltas[i + 1] = vector.y - vectors[i + 1];
-            deltas[i + 2] = vector.z - vectors[i + 2];
+        float[] deltas = turned(vectors, turn);
+        for (int i = 0; i < vectors.length; i++) {
+            deltas[i] -= vectors[i];
         }
         return deltas;
     }
 
+    private static float[] turned(float[] vectors, Quaternionf turn) {
+        float[] turned = new float[vectors.length];
+        Vector3f vector = new Vector3f();
+        for (int i = 0; i < vectors.length; i += 3) {
+            vector.set(vectors[i], vectors[i + 1], vectors[i + 2]).rotate(turn);
+            turned[i] = vector.x;
+            turned[i + 1] = vector.y;
+            turned[i + 2] = vector.z;
+        }
+        return turned;
+    }
+
+    /** The cube and its bone bound both turned: no normal along the bone is one that 8 bits hold as it is. */
     private static Mesh boneCube() {
         SubMesh cube = EsFixtures.propCube().submesh(0);
+        Matrix4f inverseBind = new Matrix4f().rotation(BOUND).invert();
         int vertices = cube.vertexCount();
         float[] weights = new float[vertices * 4];
         for (int v = 0; v < vertices; v++) {
             weights[v * 4] = 1f;
         }
-        return new Mesh("OutlineEdgesBoneCube", new String[] {BONE}, new Matrix4f[] {new Matrix4f()}, new SubMesh[] {
+        return new Mesh("OutlineEdgesBoneCube", new String[] {BONE}, new Matrix4f[] {inverseBind}, new SubMesh[] {
             new SubMesh(
                     0,
-                    cube.positions(),
-                    cube.normals(),
+                    turned(cube.positions(), BOUND),
+                    turned(cube.normals(), BOUND),
                     cube.uv0(),
                     null,
                     new byte[vertices * 4],

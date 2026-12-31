@@ -151,7 +151,7 @@ ESVertexData getESVertexData() {
 #endif
     vec4 bind = vec4(Position, 1.0);
     vec4 local = vec4(dot(r0, bind), dot(r1, bind), dot(r2, bind), 1.0);
-    vec3 localNormal = vec3(dot(r0.xyz, Normal), dot(r1.xyz, Normal), dot(r2.xyz, Normal));
+    vec3 localNormal = esPosedNormal(mat3(r0.xyz, r1.xyz, r2.xyz), Normal);
 #else
     vec4 local = vec4(Position, 1.0);
     vec3 localNormal = Normal;

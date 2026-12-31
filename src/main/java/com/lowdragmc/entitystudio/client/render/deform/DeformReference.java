@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
+import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import java.nio.ByteBuffer;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * The same skinning as {@code es_skin.comp}, in Java.
@@ -69,16 +72,13 @@ public final class DeformReference {
             out[v * 4 + 1] = row1[0] * px + row1[1] * py + row1[2] * pz + row1[3];
             out[v * 4 + 2] = row2[0] * px + row2[1] * py + row2[2] * pz + row2[3];
 
-            float tx = row0[0] * nx + row0[1] * ny + row0[2] * nz;
-            float ty = row1[0] * nx + row1[1] * ny + row1[2] * nz;
-            float tz = row2[0] * nx + row2[1] * ny + row2[2] * nz;
-            float length = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
-            if (length > 0f) {
-                tx /= length;
-                ty /= length;
-                tz /= length;
-            }
-            int packed = (packSnorm(tx) & 0xFF) | ((packSnorm(ty) & 0xFF) << 8) | ((packSnorm(tz) & 0xFF) << 16);
+            Matrix4f pose = new Matrix4f(
+                    row0[0], row1[0], row2[0], 0, row0[1], row1[1], row2[1], 0, row0[2], row1[2], row2[2], 0, 0, 0, 0,
+                    1);
+            Vector3f normal = CpuSkinner.poseNormal(pose, nx, ny, nz, new Vector3f());
+            int packed = (packSnorm(normal.x) & 0xFF)
+                    | ((packSnorm(normal.y) & 0xFF) << 8)
+                    | ((packSnorm(normal.z) & 0xFF) << 16);
             out[v * 4 + 3] = Float.intBitsToFloat(packed);
         }
         return out;

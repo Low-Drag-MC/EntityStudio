@@ -41,12 +41,45 @@ class CpuSkinnerTest {
         assertTrue(skinned.length() < 1e-6f, "as on the GPU: " + skinned);
     }
 
+    @Test
+    void aFaceFlattenedAlongItsNormalFacesTheWayTheFlatSurfaceDoes() {
+        Vector3f east = new Vector3f(1, 0, 0);
+        Matrix4f flat = new Matrix4f().scaling(0, 1, 1);
+        Vector3f skinned = normal(east, flat, flat);
+        assertTrue(skinned.distance(1, 0, 0) < 1e-5f, "as on the GPU, and not up: " + skinned);
+        Vector3f half = normal(east, flat, new Matrix4f().scaling(0.001f, 1, 1));
+        assertTrue(half.distance(1, 0, 0) < 1e-5f, "blended of two bones as well: " + half);
+        Vector3f point = normal(east, new Matrix4f().scaling(0), new Matrix4f().scaling(0));
+        assertTrue(point.distance(0, 1, 0) < 1e-5f, "a point faces no way: up, " + point);
+    }
+
+    @Test
+    void anyOtherNormalIsTheBonesBlendedTransformOfIt() {
+        Matrix4f turned = new Matrix4f().rotationZ((float) Math.PI / 2).translate(3, 0, 0);
+        Matrix4f stretched = new Matrix4f().scaling(4, 1, 1);
+        Vector3f skinned = normal(new Vector3f(0.6f, 0.8f, 0), turned, stretched);
+        // half of (-0.8, 0.6) and half of (2.4, 0.8)
+        Vector3f expected = new Vector3f(0.8f, 0.7f, 0).normalize();
+        assertTrue(skinned.distance(expected) < 1e-5f, "of unit length, and no translation in it: " + skinned);
+    }
+
+    /** That normal, skinned half by each. */
+    private static Vector3f normal(Vector3f of, Matrix4f first, Matrix4f second) {
+        float[] n = skin(new float[] {0.5f, 0.5f, 0f, 0f}, of, first, second).normals();
+        return new Vector3f(n[0], n[1], n[2]);
+    }
+
     /** One vertex at (1, 0, 0) on joints 0 and 1 with these weights, skinned by {@link #BONES}. */
     private static Vector3f skin(float[] weights) {
+        float[] p = skin(weights, new Vector3f(0, 0, 1), BONES).positions();
+        return new Vector3f(p[0], p[1], p[2]);
+    }
+
+    private static CpuSkinner skin(float[] weights, Vector3f normal, Matrix4f... bones) {
         SubMesh submesh = new SubMesh(
                 0,
                 new float[] {1, 0, 0, 1, 0, 0, 1, 0, 0},
-                new float[] {0, 0, 1, 0, 0, 1, 0, 0, 1},
+                new float[] {normal.x, normal.y, normal.z, normal.x, normal.y, normal.z, normal.x, normal.y, normal.z},
                 new float[6],
                 null,
                 new byte[] {0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0},
@@ -60,10 +93,9 @@ class CpuSkinnerTest {
                 "one", new String[] {"A", "B"}, new Matrix4f[] {new Matrix4f(), new Matrix4f()}, new SubMesh[] {submesh
                 });
         SkinPalette palette = new SkinPalette(mesh);
-        palette.update(BONES);
+        palette.update(bones);
         CpuSkinner skinner = new CpuSkinner();
         skinner.skin(submesh, palette);
-        float[] p = skinner.positions();
-        return new Vector3f(p[0], p[1], p[2]);
+        return skinner;
     }
 }

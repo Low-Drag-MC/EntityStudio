@@ -60,6 +60,8 @@ uniform int InputBase;
 /** Where this mesh's subjects start in the subject table. */
 uniform int SubjectBase;
 
+#moj_import <es:es_posed_normal.glsl>
+
 void main() {
     uint vertex = gl_GlobalInvocationID.x;
     if (vertex >= uint(VertexCount)) {
@@ -94,7 +96,7 @@ void main() {
     vec3 skinnedPosition = vec3(dot(r0, position), dot(r1, position), dot(r2, position));
     // the palette is affine but not orthonormal — bones may be scaled — so the normal is
     // renormalised here rather than in every draw that later reads this buffer
-    vec3 skinnedNormal = normalize(vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)));
+    vec3 skinnedNormal = esPosedNormal(mat3(r0.xyz, r1.xyz, r2.xyz), normal);
 
     deformed[outputBase + vertex] = uvec4(
             floatBitsToUint(skinnedPosition.x),

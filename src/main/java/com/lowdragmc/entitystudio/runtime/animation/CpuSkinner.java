@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 /**
@@ -22,6 +24,7 @@ public final class CpuSkinner {
     private float[] positions = new float[0];
     private float[] normals = new float[0];
     private final Vector3f scratch = new Vector3f();
+    private final Matrix4f blend = new Matrix4f();
 
     /** Skinned positions for the last {@link #skin} call, xyz per vertex. */
     public float[] positions() {
@@ -61,43 +64,47 @@ public final class CpuSkinner {
         for (int v = 0; v < count; v++) {
             int p = v * 3;
             int j = v * 4;
-            float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
             float total = 0f;
             for (int c = 0; c < 4; c++) {
                 total += Math.max(0f, weights[j + c]);
             }
             float share = total > 0f ? 1f / total : 0f;
+            blend.zero();
             for (int c = 0; c < 4; c++) {
                 float weight = Math.max(0f, weights[j + c]) * share;
                 if (weight == 0) {
                     continue;
                 }
-                Matrix4f matrix = palette.matrix(joints[j + c] & 0xFF);
-                matrix.transformPosition(srcPositions[p], srcPositions[p + 1], srcPositions[p + 2], scratch);
-                px += scratch.x * weight;
-                py += scratch.y * weight;
-                pz += scratch.z * weight;
-                matrix.transformDirection(srcNormals[p], srcNormals[p + 1], srcNormals[p + 2], scratch);
-                nx += scratch.x * weight;
-                ny += scratch.y * weight;
-                nz += scratch.z * weight;
+                blend.fma4x3(palette.matrix(joints[j + c] & 0xFF), weight);
             }
-            positions[p] = px;
-            positions[p + 1] = py;
-            positions[p + 2] = pz;
-            // weights sum to 1 but the blended normals do not, and a non-unit normal reads as a
-            // lighting bug rather than a skinning one
-            float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (length > 1e-8f) {
-                nx /= length;
-                ny /= length;
-                nz /= length;
-            } else {
-                ny = 1;
-            }
-            normals[p] = nx;
-            normals[p + 1] = ny;
-            normals[p + 2] = nz;
+            blend.transformPosition(srcPositions[p], srcPositions[p + 1], srcPositions[p + 2], scratch);
+            positions[p] = scratch.x;
+            positions[p + 1] = scratch.y;
+            positions[p + 2] = scratch.z;
+            poseNormal(blend, srcNormals[p], srcNormals[p + 1], srcNormals[p + 2], scratch);
+            normals[p] = scratch.x;
+            normals[p + 1] = scratch.y;
+            normals[p + 2] = scratch.z;
         }
+    }
+
+    /** A normal posed by bones' blended transform, of unit length: {@code es_posed_normal.glsl}, which says why. */
+    public static Vector3f poseNormal(Matrix4fc pose, float x, float y, float z, Vector3f dest) {
+        float size2 = Vector3f.lengthSquared(pose.m00(), pose.m01(), pose.m02())
+                + Vector3f.lengthSquared(pose.m10(), pose.m11(), pose.m12())
+                + Vector3f.lengthSquared(pose.m20(), pose.m21(), pose.m22());
+        float most2 = size2 * Vector3f.lengthSquared(x, y, z);
+        pose.transformDirection(x, y, z, dest);
+        float length2 = dest.lengthSquared();
+        if (length2 > 4.8e-5f * most2) {
+            return dest.div((float) Math.sqrt(length2));
+        }
+        Vector3f facing = pose.cofactor3x3(new Matrix3f()).transform(x, y, z, new Vector3f());
+        float facing2 = facing.lengthSquared();
+        if (facing2 <= 1e-12f * size2 * most2) {
+            return dest.set(0, 1, 0);
+        }
+        facing.div((float) Math.sqrt(facing2));
+        return dest.dot(facing) < -1e-5f * Math.sqrt(most2) ? facing.negate(dest) : dest.set(facing);
     }
 }

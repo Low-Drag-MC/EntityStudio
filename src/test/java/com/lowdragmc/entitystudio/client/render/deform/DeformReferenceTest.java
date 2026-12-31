@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -132,6 +135,88 @@ class DeformReferenceTest {
                 "a bone may be scaled, so the transformed normal is not a unit vector any more — "
                         + "left that way it lights the surface brighter the more the bone stretches");
         assertTrue(nx > ny, "and it leans towards the stretched axis, which is what the geometry did");
+    }
+
+    @Test
+    void aFaceFlattenedAlongItsNormalFacesTheWayTheFlatSurfaceDoes() {
+        assertEquals(127, normalOf(scale(0f, 1f, 1f), 1, 0, 0));
+        assertEquals(127 << 8, normalOf(scale(0f, 1f, 1f), 0, 1, 0), "the others as they are");
+        // flat in the plane of z and of x = y, that plane's normal
+        float[] slanted = {0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0, 0, 1, 0};
+        assertEquals(90 | (-90 & 0xFF) << 8, normalOf(slanted, 1, -1, 0));
+        assertEquals(127 << 8, normalOf(scale(0f, 0f, 0f), 1, 0, 0), "a point faces no way: up");
+    }
+
+    /** Bound any way round, the 8 bits of a normal are off its bone's axis, which is all that is left of it then. */
+    @Test
+    void aFlattenedFaceDoesSoHoweverItsBoneIsTurned() {
+        for (int degrees = 0; degrees < 360; degrees += 5) {
+            Quaternionf bound = turned(degrees);
+            Vector3f normal = bound.transform(new Vector3f(1, 0, 0));
+
+            assertFaces(normal, alongBound(bound, 0f), normal, "flat, bound at " + degrees);
+            assertFaces(normal, alongBound(bound, 0.001f), normal, "nearly flat, bound at " + degrees);
+            assertFaces(
+                    normal.negate(new Vector3f()),
+                    alongBound(bound, -0.001f),
+                    normal,
+                    "nearly flat and mirrored, bound at " + degrees);
+        }
+    }
+
+    @Test
+    void aThinBoneIsNotAFlatOne() {
+        for (int degrees = 0; degrees < 360; degrees += 5) {
+            Quaternionf bound = turned(degrees);
+            Matrix4f thin = alongBound(bound, 0.01f);
+            Vector3f normal = bound.transform(new Vector3f(1, 0, 0));
+            Vector3f stored = new Vector3f(stored(normal.x), stored(normal.y), stored(normal.z));
+
+            assertFaces(thin.transformDirection(stored).normalize(), thin, normal, "bound at " + degrees);
+        }
+    }
+
+    @Test
+    void whatIsLeftOfABoneFlattenedAlongTwoAxesFacesNoWay() {
+        for (int degrees = 0; degrees < 360; degrees += 5) {
+            Quaternionf bound = turned(degrees);
+            Matrix4f line = new Matrix4f().rotate(bound).scale(0f, 0f, 1f).rotate(bound.conjugate(new Quaternionf()));
+            Vector3f normal = bound.transform(new Vector3f(1, 0, 0));
+
+            assertEquals(127 << 8, normalOf(rows(line), normal.x, normal.y, normal.z), "bound at " + degrees);
+        }
+    }
+
+    private static Quaternionf turned(int degrees) {
+        return new Quaternionf().rotationXYZ((float) Math.toRadians(degrees), 0.4f, (float) Math.toRadians(30));
+    }
+
+    /** Scaled along the x axis of a bone bound that way round. */
+    private static Matrix4f alongBound(Quaternionf bound, float scale) {
+        return new Matrix4f().rotate(bound).scale(scale, 1f, 1f).rotate(bound.conjugate(new Quaternionf()));
+    }
+
+    private static float[] rows(Matrix4f m) {
+        return new float[] {
+            m.m00(), m.m10(), m.m20(), m.m30(), m.m01(), m.m11(), m.m21(), m.m31(), m.m02(), m.m12(), m.m22(), m.m32()
+        };
+    }
+
+    private static float stored(float component) {
+        return DeformReference.unpackSnorm(MeshStreams.packNormal(component));
+    }
+
+    private static void assertFaces(Vector3f expected, Matrix4f pose, Vector3f normal, String what) {
+        int packed = normalOf(rows(pose), normal.x, normal.y, normal.z);
+        for (int axis = 0; axis < 3; axis++) {
+            assertEquals(expected.get(axis) * 127, (byte) (packed >> axis * 8), 1.5f, what + ", axis " + axis);
+        }
+    }
+
+    private static int normalOf(float[] palette, float x, float y, float z) {
+        float[] out = DeformReference.skin(
+                geometry(0, 0, 0, x, y, z), skin(new int[] {0, 0, 0, 0}, new int[] {255, 0, 0, 0}), palette, 1);
+        return Float.floatToRawIntBits(out[3]);
     }
 
     @Test
