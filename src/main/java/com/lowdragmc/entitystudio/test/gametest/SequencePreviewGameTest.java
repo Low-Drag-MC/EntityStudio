@@ -1031,6 +1031,10 @@ public final class SequencePreviewGameTest {
         SandboxLevel[] preview = new SandboxLevel[1];
         SequencePlayer[] shown = new SequencePlayer[1];
         int[] pigTicks = new int[1];
+        List<ChunkPos> chunks = ChunkPos.rangeClosed(
+                        new ChunkPos(new BlockPos(bounds.minX(), 0, bounds.minZ())),
+                        new ChunkPos(new BlockPos(bounds.maxX(), 0, bounds.maxZ())))
+                .toList();
         helper.startSequence()
                 .thenExecute(() -> {
                     preview[0] = ScenePreviews.open(player[0], scene);
@@ -1039,12 +1043,15 @@ public final class SequencePreviewGameTest {
                             helper,
                             "frozen as made",
                             preview[0].tickRateManager().isFrozen());
+                    // the hero's mark can be in the chunk beside, and no body is found in one not loaded
+                    chunks.forEach(pos -> preview[0].setChunkForced(pos.x, pos.z, true));
                 })
                 // its chunks made, their entities are in once the level has seen to them
                 .thenWaitUntil(() -> assertTrue(
                         helper,
                         "the scene's objects in its preview",
-                        preview[0].getEntity(hero.getUUID()) != null
+                        chunks.stream().allMatch(pos -> preview[0].areEntitiesLoaded(pos.toLong()))
+                                && preview[0].getEntity(hero.getUUID()) != null
                                 && preview[0].getEntity(pig.getUUID()) != null
                                 && preview[0].getEntity(anchor.getUUID()) != null))
                 .thenExecute(() -> {
@@ -1065,7 +1072,6 @@ public final class SequencePreviewGameTest {
                     Entity heroIn = preview[0].getEntity(hero.getUUID());
                     Entity bossIn = preview[0].getEntity(boss.getUUID());
                     Entity pigIn = preview[0].getEntity(pig.getUUID());
-                    // what plays it named: this failed now and then, with no more said (2026-12-15, -19)
                     assertTrue(
                             helper,
                             "the scene's armor stand plays the hero: " + shown[0].entity("hero") + " for " + heroIn,
