@@ -70,6 +70,38 @@ public final class PlayerSkinDetection {
         };
     }
 
+    /** The material in {@code slot} when it is the wearer's skin; null for any other. */
+    @Nullable
+    private static MaterialData skinIn(MeshRendererBase renderer, int slot) {
+        Material material = renderer.materialForSlot(slot);
+        if (material == null) {
+            // the engine's player material is the editor's built-in, which a server has no copy of: known by name, so
+            // the answer does not depend on the side asking
+            String[] assigned = renderer.materials();
+            if (slot >= 0
+                    && slot < assigned.length
+                    && MaterialData.PLAYER.equals(PlayerModelAssets.name(assigned[slot]))) {
+                return MaterialData.player();
+            }
+        }
+        return material instanceof MaterialData data && data.usesPlayerSkin() ? data : null;
+    }
+
+    /** Whether any of what {@code object} draws is the wearer's skin, rather than a texture of its own. */
+    static boolean drawsSkin(ESObject object) {
+        MeshRendererBase renderer = object.getComponent(MeshRendererBase.class);
+        Mesh mesh = renderer == null ? null : renderer.mesh();
+        if (mesh == null) {
+            return false;
+        }
+        for (int i = 0; i < mesh.submeshCount(); i++) {
+            if (skinIn(renderer, mesh.submesh(i).materialSlot()) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Every mesh under {@code root} drawn with the wearer's skin, and what it is. */
     public static List<Found> scan(ESObject root) {
         List<Found> out = new ArrayList<>();
@@ -81,20 +113,10 @@ public final class PlayerSkinDetection {
             }
             boolean base = false;
             boolean layer = false;
-            String[] assigned = renderer.materials();
             for (int i = 0; i < mesh.submeshCount(); i++) {
-                int slot = mesh.submesh(i).materialSlot();
-                Material material = renderer.materialForSlot(slot);
-                if (material == null
-                        && slot >= 0
-                        && slot < assigned.length
-                        // the engine's player material is the editor's built-in, which a server has no copy of: known
-                        // by name, so the answer does not depend on the side asking
-                        && MaterialData.PLAYER.equals(PlayerModelAssets.name(assigned[slot]))) {
-                    material = MaterialData.player();
-                }
-                if (material instanceof MaterialData data && data.usesPlayerSkin()) {
-                    if (data.blend() == BlendMode.TRANSLUCENT) {
+                MaterialData skin = skinIn(renderer, mesh.submesh(i).materialSlot());
+                if (skin != null) {
+                    if (skin.blend() == BlendMode.TRANSLUCENT) {
                         layer = true;
                     } else {
                         base = true;

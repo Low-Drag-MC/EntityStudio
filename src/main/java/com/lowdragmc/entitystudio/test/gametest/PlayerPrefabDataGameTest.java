@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,6 +53,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -271,6 +275,71 @@ public final class PlayerPrefabDataGameTest {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * A mob is drawn in the skin of whoever is looking, and has that skin's arms with it; its arms dressed in a
+     * material of their own, it has the wide ones whoever looks.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMobInTheLookersSkinHasTheLookersArms(GameTestHelper helper) {
+        if (!FMLEnvironment.dist.isDedicatedServer()) {
+            helper.succeed(); // the client's own viewer is installed
+            return;
+        }
+        Zombie mob = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 1));
+        PrefabInstance tree = PrefabInstance.forEntity(mob, () -> false).instantiate(PlayerPrefab.ID);
+        PlayerSkinComponent.setViewer(slimFor(mob));
+        try {
+            PlayerSkinComponent skin = tree.root().getComponent(PlayerSkinComponent.class);
+            List<ESObject> wide = resolved(tree.root(), skin.wideArms());
+            List<ESObject> slim = resolved(tree.root(), skin.slimArms());
+            assertTrue(helper, "it has arms of both widths", !wide.isEmpty() && !slim.isEmpty());
+
+            skin.updateFrame(0f);
+            assertTrue(helper, "a slim skin: the slim arms", slim.stream().allMatch(ESObject::isVisible));
+            assertTrue(helper, "and none of the wide", wide.stream().noneMatch(ESObject::isVisible));
+
+            Map<MeshRendererBase, String[]> own = new LinkedHashMap<>();
+            for (ESObject arm : wide) {
+                MeshRendererBase renderer = arm.getComponent(MeshRendererBase.class);
+                own.put(renderer, renderer.materials());
+                renderer.setMaterials(new String[] {"es_test:cloth", "es_test:cloth"});
+            }
+            skin.updateFrame(0f);
+            assertTrue(
+                    helper,
+                    "a material of their own: the wide arms",
+                    wide.stream().allMatch(ESObject::isVisible));
+            assertTrue(helper, "and none of the slim", slim.stream().noneMatch(ESObject::isVisible));
+
+            own.forEach(MeshRendererBase::setMaterials);
+            skin.updateFrame(0f);
+            assertTrue(helper, "the skin again: the slim arms", slim.stream().allMatch(ESObject::isVisible));
+
+            skin.slimArms().clear();
+            skin.onEnable();
+            skin.updateFrame(0f);
+            assertTrue(
+                    helper, "no slim arms to show: the wide ones", wide.stream().allMatch(ESObject::isVisible));
+        } finally {
+            PlayerSkinComponent.setViewer(headless());
+            tree.destroy();
+            mob.discard();
+        }
+        helper.succeed();
+    }
+
+    private static List<ESObject> resolved(ESObject root, List<ESObjectRef> refs) {
+        List<ESObject> out = new ArrayList<>();
+        for (ESObjectRef ref : refs) {
+            ESObject object = ref.resolve(root);
+            if (object != null) {
+                out.add(object);
+            }
+        }
+        return out;
     }
 
     /** The parts switched on in Skin Customisation, as a client sends them. */

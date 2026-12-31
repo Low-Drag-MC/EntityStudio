@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
+import com.lowdragmc.entitystudio.client.render.PlayerSkinTexture;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -16,7 +16,8 @@ public final class ClientPlayerSkins implements PlayerSkinComponent.Viewer {
 
     @Override
     public boolean slimArms(Entity wearer) {
-        return wearer instanceof AbstractClientPlayer player && player.getSkin().model() == PlayerSkin.Model.SLIM;
+        PlayerSkin worn = PlayerSkinTexture.skinOn(wearer);
+        return worn != null && worn.model() == PlayerSkin.Model.SLIM;
     }
 
     /**

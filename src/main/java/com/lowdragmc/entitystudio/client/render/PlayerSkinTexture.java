@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -65,10 +65,14 @@ public final class PlayerSkinTexture {
      * @return a texture the texture manager already owns; never the missing texture
      */
     public static ResourceLocation resolve(@Nullable Entity host) {
-        if (host instanceof AbstractClientPlayer player) {
-            return player.getSkin().texture();
-        }
-        LocalPlayer local = Minecraft.getInstance().player;
-        return local != null ? local.getSkin().texture() : DefaultPlayerSkin.getDefaultTexture();
+        PlayerSkin skin = skinOn(host);
+        return skin != null ? skin.texture() : DefaultPlayerSkin.getDefaultTexture();
+    }
+
+    /** Whose skin {@code host} is drawn in, the arms to go with it included; null with no player here at all. */
+    @Nullable
+    public static PlayerSkin skinOn(@Nullable Entity host) {
+        AbstractClientPlayer player = host instanceof AbstractClientPlayer own ? own : Minecraft.getInstance().player;
+        return player == null ? null : player.getSkin();
     }
 }

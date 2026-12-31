@@ -26,8 +26,8 @@ import org.jetbrains.annotations.Nullable;
  * while the wearer is not invisible to whoever is looking (armour and held items stay, as vanilla's do).
  *
  * <p>An object in several lists is shown only when all their conditions hold (a slim left sleeve needs slim arms and
- * the left sleeve); objects in none are left alone. On a host that is not a player every part is on and the arms are
- * the wide ones.
+ * the left sleeve); objects in none are left alone. On a host that is not a player every part is on, and the arms are
+ * the wide ones unless those are drawn in the skin of whoever is looking and that skin is a slim one.
  *
  * <p>Drawing only ({@link ESObject#setVisible}): the tree's behaviour does not change, and the server never looks.
  */
@@ -51,6 +51,7 @@ public class PlayerSkinComponent extends ESComponent {
 
     /** What only the client knows about a player: the skin's arm width, and who is looking. */
     public interface Viewer {
+        /** Whether the skin drawn on {@code wearer} has slim arms: its own, or for no player that of who is looking. */
         boolean slimArms(Entity wearer);
 
         /** Whether the wearer's own body is hidden from the person looking (invisible, and not a teammate's). */
@@ -272,6 +273,9 @@ public class PlayerSkinComponent extends ESComponent {
         if (owner() == null) {
             return;
         }
+        if (needs == null) {
+            needs = resolve();
+        }
         Entity wearer = hostEntity();
         int shown;
         if (wearer != null) {
@@ -281,11 +285,8 @@ public class PlayerSkinComponent extends ESComponent {
         } else {
             return;
         }
-        if (shown == lastShown && needs != null) {
+        if (shown == lastShown) {
             return;
-        }
-        if (needs == null) {
-            needs = resolve();
         }
         lastShown = shown;
         needs.forEach((object, mask) -> object.setVisible((mask & ~shown) == 0));
@@ -326,8 +327,8 @@ public class PlayerSkinComponent extends ESComponent {
     }
 
     /** Which lists' conditions hold now, as bits in {@link #lists()} order. */
-    private static int conditions(Entity wearer) {
-        boolean slim = viewer.slimArms(wearer);
+    private int conditions(Entity wearer) {
+        boolean slim = viewer.slimArms(wearer) && (wearer instanceof Player || armsFollowSkin());
         int bits = 0;
         bits |= viewer.bodyHidden(wearer) ? 0 : 1;
         bits |= slim ? 0 : 1 << 1;
@@ -337,6 +338,21 @@ public class PlayerSkinComponent extends ESComponent {
             bits |= on ? 1 << (3 + i) : 0;
         }
         return bits;
+    }
+
+    /**
+     * Whether what is no player has arms of its own to change: wide ones drawn in the looker's skin, and slim ones to
+     * show instead. Asked every frame, not kept: a script may dress the arms in another material at any time.
+     */
+    private boolean armsFollowSkin() {
+        boolean wide = false;
+        boolean slim = false;
+        for (var entry : needs.entrySet()) {
+            int lists = entry.getValue();
+            wide |= (lists & 1 << 1) != 0 && PlayerSkinDetection.drawsSkin(entry.getKey());
+            slim |= (lists & 1 << 2) != 0;
+        }
+        return wide && slim;
     }
 
     private Map<ESObject, Integer> resolve() {
