@@ -225,6 +225,9 @@ public final class CharacterExample {
 
     static final float RUN_SPEED = 4.317f;
     static final float SPRINT_SPEED = 5.6f;
+    /** From here a body on the ground travels: well under the slowest gait, {@link #CROUCH_SPEED}. */
+    private static final float TRAVEL_SPEED = 0.5f;
+
     private static final float CROUCH_SPEED = 1.3f;
     private static final float SWIM_SPEED = 3.0f;
 
@@ -1117,6 +1120,15 @@ public final class CharacterExample {
         boolBranch(sm, crouch, jumpStart, GROUNDED, false, VERTICAL_SPEED, 0.1f, 0.05f);
         boolRule(sm, ground, inAir, GROUNDED, false, 0.15f);
         boolRule(sm, crouch, inAir, GROUNDED, false, 0.15f);
+        if (land != null) {
+            boolBranch(sm, land, jumpStart, GROUNDED, false, VERTICAL_SPEED, 0.1f, 0.05f);
+            boolRule(sm, land, inAir, GROUNDED, false, 0.15f);
+            // The landing stands in place, and slides under a body that travels: that one walks on, whether it came
+            // down at speed or sets off before the landing is over. Before each rule into the landing.
+            boolBranch(sm, jumpStart, ground, GROUNDED, true, SPEED, TRAVEL_SPEED, 0.15f);
+            boolBranch(sm, inAir, ground, GROUNDED, true, SPEED, TRAVEL_SPEED, 0.2f);
+            boolBranch(sm, land, ground, GROUNDED, true, SPEED, TRAVEL_SPEED, 0.15f);
+        }
 
         boolRule(sm, ground, crouch, CROUCHING, true, 0.15f);
         boolRule(sm, crouch, ground, CROUCHING, false, 0.15f);

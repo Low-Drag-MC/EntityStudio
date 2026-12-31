@@ -11,11 +11,15 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -71,6 +75,8 @@ public class CharacterScenario implements UIScenario {
     private static final String MOUNT = "body";
 
     private static final String BUILT = "es.character_built";
+    /** The graph {@link #landings} steps. */
+    private static final String LANDING = "es.character_landing";
     /** Every block this scenario overwrote, as it was, so teardown can fill the shaft back in. */
     private static final String WORLD_SAVED = "es.character.world_saved";
 
@@ -199,6 +205,8 @@ public class CharacterScenario implements UIScenario {
                 .check("and a climbing state", ctx -> built(ctx).climbState())
                 .check("and it is honest that this model has no elytra pose", ctx -> !built(ctx)
                         .glideState()));
+
+        landings(s);
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -1003,6 +1011,95 @@ public class CharacterScenario implements UIScenario {
             GameType.CREATIVE.updatePlayerAbilities(sc.player().getAbilities());
             sc.player().onUpdateAbilities();
         });
+    }
+
+    /**
+     * The state machine of a set with a landing clip, which mc_man's has not: its crouch stands in. Stepped by hand
+     * with the variables the mover would write.
+     */
+    private static void landings(ScenarioBuilder s) {
+        s.group("a landing is for a body that stands still", g -> g.step("build a character with one", ctx -> {
+                    ClipSet set = ClipSet.MC_MAN;
+                    ClipSet landing = new ClipSet(
+                            set.idle(),
+                            set.walk(),
+                            set.run(),
+                            set.sprint(),
+                            set.crouchIdle(),
+                            set.crouchWalk(),
+                            set.jumpStart(),
+                            set.jumpLoop(),
+                            set.crouchIdle(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            List.of());
+                    var built = CharacterExample.install(SOURCE, landing, NAME + "Landing", true);
+                    ESObject root = new ESObject();
+                    AnimationBlueprintComponent blueprint = root.addComponent(new AnimationBlueprintComponent());
+                    blueprint.setSkeletonRef(EsUiTest.firstRef(SkeletonResource.INSTANCE, SOURCE));
+                    blueprint.setBlueprintRef(built.blueprintRef());
+                    PrefabInstance.in(ESAssets.client()).adopt(root);
+                    blueprint.resolveNow();
+                    AnimGraphInstance graph = blueprint.instance();
+                    // its Event Graph runs this once and then never: the variables are the test's
+                    graph.setEventUpdateInterval(Integer.MAX_VALUE);
+                    graph.update(0f);
+                    ctx.put(LANDING, graph);
+                })
+                .check("standing, it plays", ctx -> CharacterExample.LAND.equals(landed(ctx, 0f)))
+                .check("and hands over to the ground once played", ctx -> {
+                    graphStep(ctx, true, 0f, 0f, 5f);
+                    return CharacterExample.GROUND.equals(
+                            ctx.<AnimGraphInstance>get(LANDING).activeStateName());
+                })
+                .check("travelling, it is left out", ctx -> CharacterExample.GROUND.equals(landed(ctx, 4.3f)))
+                .check("at a sneak too", ctx -> CharacterExample.GROUND.equals(landed(ctx, 1.3f)))
+                .check("setting off ends it", ctx -> {
+                    boolean landed = CharacterExample.LAND.equals(landed(ctx, 0f));
+                    return landed && CharacterExample.GROUND.equals(graphStep(ctx, true, 4.3f, 0f, 0.05f));
+                })
+                .check("and so does the next jump", ctx -> {
+                    boolean landed = CharacterExample.LAND.equals(landed(ctx, 0f));
+                    return landed && CharacterExample.JUMP_START.equals(graphStep(ctx, false, 0f, 5f, 0.05f));
+                }));
+    }
+
+    /** The state a body comes down into, at {@code speed}, out of the airborne loop. */
+    private static String landed(TestContext ctx, float speed) {
+        graphStep(ctx, true, 0f, 0f, 5f);
+        String airborne = graphStep(ctx, false, speed, -5f, 1f);
+        if (!CharacterExample.IN_AIR.equals(airborne)) {
+            throw new IllegalStateException("not in the air but in " + airborne);
+        }
+        return graphStep(ctx, true, speed, 0f, 0.05f);
+    }
+
+    /** Runs the graph for {@code seconds} with these variables and says where it is. */
+    private static String graphStep(
+            TestContext ctx, boolean grounded, float speed, float verticalSpeed, float seconds) {
+        AnimGraphInstance graph = ctx.get(LANDING);
+        graph.setBool(graph.paramIndex(CharacterExample.GROUNDED), grounded);
+        graph.setFloat(graph.paramIndex(CharacterExample.SPEED), speed);
+        graph.setFloat(graph.paramIndex(CharacterExample.VERTICAL_SPEED), verticalSpeed);
+        for (int i = Math.round(seconds / 0.05f); i > 0; i--) {
+            graph.update(0.05f);
+        }
+        String state = graph.activeStateName();
+        ctx.log("grounded " + grounded + ", speed " + speed + ": " + state);
+        return state;
     }
 
     // ---- reading the subject ----
