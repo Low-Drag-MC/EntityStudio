@@ -423,6 +423,31 @@ public final class ComposableExtensionGameTest {
         helper.succeed();
     }
 
+    /** A clip only a worn overlay plays is saved again: the overlay plays the new one, the body's own graph runs on. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipOfAWornOverlaySavedAgainIsPlayed(GameTestHelper helper) {
+        Clip[] high = {constX("high", "spine", 9f)};
+        withLayerFixture(high, () -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(host).addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            IESEntity.of(host).addESMount(new ESMount("weapon", HIGH, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent body = bodyBlueprint(host);
+            assertEq(helper, "the overlay plays", 9f, poseX(host, body, SPINE), EPS);
+            AnimGraphInstance running = body.instance();
+
+            high[0] = constX("high", "spine", 4f);
+            // a binding everybody shares is looked at twice a second at most, by the clock
+            long until = System.nanoTime() + 5_000_000_000L;
+            while (poseX(host, body, SPINE) == 9f && System.nanoTime() < until) {
+                Thread.onSpinWait();
+            }
+            assertEq(helper, "⭐ saved again, the new one", 4f, poseX(host, body, SPINE), EPS);
+            assertTrue(helper, "⭐ and the body's own graph was not started over", body.instance() == running);
+        });
+        helper.succeed();
+    }
+
     /**
      * A worn overlay pointed elsewhere or switched off by the server says so, and a copy sent its state follows: the
      * other blueprint linked, then nothing.
@@ -1954,6 +1979,11 @@ public final class ComposableExtensionGameTest {
 
     /** Runs {@code body} with the layer fixture's assets installed and its prefabs registered, then takes them away. */
     private static void withLayerFixture(Runnable body) {
+        withLayerFixture(new Clip[] {constX("high", "spine", 9f)}, body);
+    }
+
+    /** The same, with the clip {@link #HIGH_BP} plays in {@code high}: another put there is that clip saved again. */
+    private static void withLayerFixture(Clip[] high, Runnable body) {
         Skeleton skeleton = skeleton();
         BlueprintJavaUpdates.register(
                 MAIN_UPDATE,
@@ -1986,7 +2016,7 @@ public final class ComposableExtensionGameTest {
                     .put(ESAssetKinds.SKELETON, "estest:cx_skeleton", skeleton)
                     .put(ESAssetKinds.CLIP, "walk", constX("walk", "root", 5f))
                     .put(ESAssetKinds.CLIP, "low", constX("low", "spine", 2f))
-                    .put(ESAssetKinds.CLIP, "high", constX("high", "spine", 9f))
+                    .source(AssetSource.of(ESAssetKinds.CLIP, ref -> "high".equals(ref) ? high[0] : null))
                     .put(ESAssetKinds.CLIP, "trail", trail())
                     .put(ESAssetKinds.BLUEPRINT, MAIN_BP, blueprintAsset(mainIr(), List.of(MAIN_UPDATE.toString())))
                     .put(ESAssetKinds.BLUEPRINT, LOW_BP, blueprintAsset(overlayIr("low", false), List.of()))

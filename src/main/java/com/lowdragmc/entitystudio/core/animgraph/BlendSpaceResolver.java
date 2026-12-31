@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Resolves a blend space asset name to a {@link BlendSpace} at bind time — {@link ClipResolver}'s counterpart for the
@@ -13,4 +14,9 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 public interface BlendSpaceResolver {
     /** @return the blend space for the given asset name, or {@code null} (recorded as a diagnostic). */
     BlendSpace resolve(String name);
+
+    /** As {@link ClipResolver#savedAgain}. */
+    default boolean savedAgain(String name, @Nullable BlendSpace held) {
+        return false;
+    }
 }

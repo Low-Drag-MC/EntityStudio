@@ -64,6 +64,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -208,13 +209,22 @@ public final class ESGameTestHelpers {
         return new Skeleton(joints, new LocalPose(3));
     }
 
-    /** Constant translation-x clip on one joint. */
+    private record ConstX(String name, String joint, float value, float duration, boolean loop) {}
+
+    private static final Map<ConstX, Clip> CONST_X = new ConcurrentHashMap<>();
+
+    /**
+     * Constant translation-x clip on one joint. The same object for the same values, so a library may answer with a
+     * call of this: to what plays a clip, another object under its name is that clip saved again ({@link AssetSource}).
+     */
     public static Clip constX(String name, String joint, float value, float duration, boolean loop) {
-        Track track =
-                new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
-                    value, 0, 0, value, 0, 0
-                });
-        return new Clip(name, duration, loop, new Track[] {track}, Clip.NO_NOTIFIES, null);
+        return CONST_X.computeIfAbsent(new ConstX(name, joint, value, duration, loop), key -> {
+            Track track = new Track(
+                    joint, TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+                        value, 0, 0, value, 0, 0
+                    });
+            return new Clip(name, duration, loop, new Track[] {track}, Clip.NO_NOTIFIES, null);
+        });
     }
 
     /**

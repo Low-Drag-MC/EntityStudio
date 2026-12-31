@@ -1005,6 +1005,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private transient boolean liveOverlayStale;
     private transient int liveOverlayCheckCooldown;
+    /**
+     * The outdated binding a live document was last built anew in place of: one that does not compile is tried again
+     * when it is edited, not at every look.
+     */
+    @Nullable
+    private transient AnimGraphBinding triedInPlaceOf;
+    /** The same for {@link #setLiveOverlay}'s. */
+    @Nullable
+    private transient AnimGraphBinding overlayTriedInPlaceOf;
     /** A Java blueprint this host handed over directly; see {@link #setBlueprintSource}. */
     @Nullable
     private transient AnimBlueprintSource explicitSource;
@@ -2083,8 +2092,50 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * holds the binding. The library is safe to hold: the binding already refers to its assets.
      */
     private ClipResolver libraryResolvers() {
-        ESAssets library = assets();
-        return ref -> library.get(ESAssetKinds.CLIP, ref);
+        return new LibraryClips(assets());
+    }
+
+    private static class LibraryClips implements ClipResolver {
+        private final ESAssets library;
+
+        LibraryClips(ESAssets library) {
+            this.library = library;
+        }
+
+        @Override
+        public Clip resolve(String ref) {
+            return library.get(ESAssetKinds.CLIP, ref);
+        }
+
+        @Override
+        public boolean savedAgain(String ref, @Nullable Clip held) {
+            return SavedClips.savedSince(library, ref, held) != null;
+        }
+    }
+
+    /** With {@code live} asked first: the blend space editor's own preview, which never shares a binding. */
+    private static class LibraryBlendSpaces implements BlendSpaceResolver {
+        private final ESAssets library;
+
+        @Nullable
+        private final Function<String, BlendSpace> live;
+
+        LibraryBlendSpaces(ESAssets library, @Nullable Function<String, BlendSpace> live) {
+            this.library = library;
+            this.live = live;
+        }
+
+        @Override
+        public BlendSpace resolve(String ref) {
+            BlendSpace edited = live == null ? null : live.apply(ref);
+            return edited != null ? edited : library.get(ESAssetKinds.BLEND_SPACE, ref);
+        }
+
+        @Override
+        public boolean savedAgain(String ref, @Nullable BlendSpace held) {
+            // one being edited is followed by the editor (setLiveBlendSpaces), not by its saves
+            return (live == null || live.apply(ref) == null) && SavedClips.savedSince(library, ref, held) != null;
+        }
     }
 
     private SkeletonResolver skeletonResolver() {
@@ -2108,19 +2159,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     private BlendSpaceResolver blendSpaceResolver() {
-        ESAssets library = assets();
-        // the live hook belongs to the blend space editor's own preview, which never shares a
-        // binding — so capturing it cannot outlive the component either
-        Function<String, BlendSpace> live = liveBlendSpaces;
-        return ref -> {
-            if (live != null) {
-                BlendSpace edited = live.apply(ref);
-                if (edited != null) {
-                    return edited;
-                }
-            }
-            return library.get(ESAssetKinds.BLEND_SPACE, ref);
-        };
+        return new LibraryBlendSpaces(assets(), liveBlendSpaces);
     }
 
     // ---- frame update ----
@@ -3028,14 +3067,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean same =
                 blueprint.ref().equals(resolvedBlueprint) && skeleton.ref().equals(resolvedSkeleton);
         if (same && animator != null) {
-            // A Java blueprint has no file behind it, so nothing to poll. Remembered from the rebuild rather than
-            // looked up again: this runs every tick for every entity, and the lookup parses a resource location.
-            if (activeSource != null) {
-                return;
-            }
-            // cheap periodic check: was the blueprint asset re-saved? (identity changes on save)
+            // cheap periodic check: was the blueprint, or a clip it plays, saved again? (identity changes on save)
             if (--assetCheckCooldown <= 0) {
                 assetCheckCooldown = 60;
+                boolean clipsMoved =
+                        SharedBindings.isOutdated(animator.instance().binding());
+                // A Java blueprint has no file behind it: only what it plays does. Remembered from the rebuild rather
+                // than looked up again, as the lookup parses a resource location.
+                if (activeSource != null) {
+                    if (clipsMoved) {
+                        rebuild();
+                    }
+                    return;
+                }
                 // Both halves are checked and neither returns early: saving rebuilds the whole asset tag, so a
                 // pose-graph edit moves the event tag too, and an early return on the event check skipped the only
                 // production call to invalidateIfChanged — the entity visibly restarted but kept the binding from the
@@ -3049,7 +3093,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     // them may drop the shared binding, or one edit costs N compiles
                     SharedBindings.invalidateIfChanged(effectiveBlueprintRef(), resolvedSkeletonKey, current);
                 }
-                if (eventMoved || irMoved) {
+                if (eventMoved || irMoved || clipsMoved) {
                     rebuild();
                 }
             }
@@ -3081,7 +3125,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             CompoundTag event = liveEventGraph == null ? null : liveEventGraph.get();
             boolean irMoved = ir != null && !ir.equals(lastLiveIr);
             boolean eventMoved = !Objects.equals(event, lastLiveEventGraph);
-            if (irMoved || eventMoved) {
+            AnimGraphBinding playing = animator.instance().binding();
+            boolean clipsMoved = ir != null && playing != triedInPlaceOf && SharedBindings.isOutdated(playing);
+            if (irMoved || eventMoved || clipsMoved) {
+                if (ir != null) {
+                    triedInPlaceOf = playing;
+                }
                 rebuild();
             }
         }
@@ -3534,20 +3583,27 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Drops a cached overlay instance whose asset was re-saved, so the next pass rebuilds it — as the base blueprint's
-     * re-save check does; without it, saving an edited weapon layer changed nothing on entities already wearing it.
+     * Drops a cached overlay instance whose asset, or a clip it plays, was re-saved, so the next pass rebuilds it — as
+     * the base blueprint's re-save check does; without it, saving an edited weapon layer changed nothing on entities
+     * already wearing it.
      */
     private void refreshLayerAssets() {
         for (var entry : layerIr.entrySet()) {
             CompoundTag current = assets().get(ESAssetKinds.BLUEPRINT_IR, entry.getKey());
             if (current != null && current != entry.getValue()) {
                 SharedBindings.invalidateIfChanged(entry.getKey(), resolvedSkeletonKey, current);
-                AnimGraphInstance dropped = layerInstances.remove(entry.getKey());
-                if (dropped != null) {
-                    dropLayer(dropped);
-                }
-                layersDirty = true;
-                layerRetryCooldown = 0;
+                buildLayerAgain(entry.getKey());
+            }
+        }
+        for (var entry : List.copyOf(layerInstances.entrySet())) {
+            AnimGraphBinding playing = entry.getValue().binding();
+            if (!SharedBindings.isOutdated(playing)) {
+                continue;
+            }
+            if (!entry.getKey().equals(LIVE_OVERLAY)) {
+                buildLayerAgain(entry.getKey());
+            } else if (playing != overlayTriedInPlaceOf) {
+                liveOverlayStale = true;
             }
         }
         // Keyed on the current reference set, not on which of them built: an overlay whose IR failed to compile has no
@@ -3555,6 +3611,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         List<String> refs = linkableLayerRefs();
         layerIr.keySet().removeIf(ref -> !refs.contains(ref));
         layerBlueprints.keySet().removeIf(ref -> !refs.contains(ref));
+    }
+
+    /** Drops an overlay's instance, for the next pass to build another. */
+    private void buildLayerAgain(String ref) {
+        AnimGraphInstance dropped = layerInstances.remove(ref);
+        if (dropped != null) {
+            dropLayer(dropped);
+        }
+        layersDirty = true;
+        layerRetryCooldown = 0;
     }
 
     /**
@@ -3581,6 +3647,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         lastLiveOverlayIr = ir;
         lastLiveOverlayEventGraph = event;
+        AnimGraphInstance playing = layerInstances.get(LIVE_OVERLAY);
+        overlayTriedInPlaceOf = playing == null ? null : playing.binding();
         AnimGraphBinding binding =
                 buildLayerBinding(LIVE_OVERLAY, ir, base.binding().skeleton());
         if (binding == null) {
@@ -3741,13 +3809,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             binding = AnimGraphBinding.bind(
                     result.graph(),
                     rig,
-                    ref -> {
-                        context.asset(ESAssetKinds.CLIP, ref);
-                        return library.get(ESAssetKinds.CLIP, ref);
+                    new LibraryClips(library) {
+                        @Override
+                        public Clip resolve(String ref) {
+                            context.asset(ESAssetKinds.CLIP, ref);
+                            return super.resolve(ref);
+                        }
                     },
-                    ref -> {
-                        context.asset(ESAssetKinds.BLEND_SPACE, ref);
-                        return library.get(ESAssetKinds.BLEND_SPACE, ref);
+                    new LibraryBlendSpaces(library, null) {
+                        @Override
+                        public BlendSpace resolve(String ref) {
+                            context.asset(ESAssetKinds.BLEND_SPACE, ref);
+                            return super.resolve(ref);
+                        }
                     },
                     ref -> {
                         context.asset(ESAssetKinds.SKELETON, ref);
@@ -3775,9 +3849,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             SharedEventGraphs.get(eventTag, binding.graph().params());
         }
         context.onGameThread(() -> {
-            // saved again while this was being built: what was built is of a blueprint the reference no longer
-            // names, and handing it over would take the place of a binding somebody has built from the new one
-            if (library.get(ESAssetKinds.BLUEPRINT_IR, blueprintRef) != irTag) {
+            // saved again while this was being built, or a clip of it: what was built is of assets the references no
+            // longer name, and handing it over would take the place of a binding somebody has built from the new ones
+            if (library.get(ESAssetKinds.BLUEPRINT_IR, blueprintRef) != irTag || SharedBindings.isOutdated(binding)) {
                 return;
             }
             if (SharedBindings.get(blueprintRef, skeletonRef, irTag, () -> binding) == binding) {

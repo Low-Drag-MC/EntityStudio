@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
@@ -56,6 +57,7 @@ public final class MontageFiles {
             // the panel's provider polls lastModified, but the instance memoises by path and would
             // otherwise keep handing out the montage as it was before this save
             MontageResource.INSTANCE.getResourceInstance().clearCache();
+            AssetLookup.invalidate(MontageResource.INSTANCE);
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write montage to {}", file, e);

@@ -5,7 +5,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -14,11 +19,13 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -41,6 +48,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -531,6 +541,159 @@ public final class EventGraphGameTest {
                         && third.instance().binding() == after.instance().binding());
         SharedBindings.invalidateAll();
         helper.succeed();
+    }
+
+    /**
+     * A clip saved again reaches everyone playing it: an entity made after the save at once, one made before when it
+     * next looks, the two sharing one new binding; and with nothing saved since, neither is started over.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipSavedAgainReachesTheEntitiesPlayingIt(GameTestHelper helper) {
+        String ref = "test:clip_saved_again";
+        SharedBindings.invalidateAll();
+        CompoundTag blueprint = AnimationBlueprintResource.INSTANCE.serializeBlueprint(clipBlueprint("walk"));
+        Clip[] walk = {constX("walk", "arm", 1f, 1f, true)};
+        ESAssets library = clipAssets(clip -> "walk".equals(clip) ? walk[0] : null, script -> null, montage -> null)
+                .source(AssetSource.of(ESAssetKinds.BLUEPRINT, asked -> ref.equals(asked) ? blueprint : null))
+                .build();
+        AnimationBlueprintComponent before = adoptPlaying(library, ref);
+        assertEq(helper, "it plays the clip", 1f, armX(before), EPS);
+
+        walk[0] = constX("walk", "arm", 3f, 1f, true);
+        AnimationBlueprintComponent after = adoptPlaying(library, ref);
+        assertEq(helper, "made after the save, it plays the new one", 3f, armX(after), EPS);
+        look(before);
+        assertEq(helper, "made before, it plays the new one once it looked", 3f, armX(before), EPS);
+        assertTrue(
+                helper,
+                "on the same binding",
+                before.instance().binding() == after.instance().binding());
+
+        AnimGraphInstance settled = before.instance();
+        look(before);
+        assertTrue(helper, "nothing saved since: it plays on", before.instance() == settled);
+        walk[0] = readAnew(helper, walk[0]);
+        lookAnew(before);
+        assertTrue(helper, "the unchanged file read anew: it plays on", before.instance() == settled);
+        SharedBindings.invalidateAll();
+        helper.succeed();
+    }
+
+    /**
+     * The same for a graph that is being edited: what it plays is kept while the graph is half way through an edit or
+     * does not compile, and a clip saved meanwhile is played once the graph is whole again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipSavedAgainReachesTheGraphBeingEdited(GameTestHelper helper) {
+        CompoundTag whole = AnimGraphIRCodec.write(AnimGraphFrontend.translate(clipBlueprint("walk")));
+        CompoundTag[] document = {whole};
+        Clip[] walk = {constX("walk", "arm", 1f, 1f, true)};
+        AnimationBlueprintComponent preview = new AnimationBlueprintComponent();
+        preview.setSkeletonRef("s");
+        ESObject root = new ESObject();
+        root.addComponent(preview);
+        PrefabInstance.in(clipLibrary(clip -> "walk".equals(clip) ? walk[0] : null))
+                .adopt(root);
+        preview.setLiveIr(() -> document[0]);
+        preview.resolveNow();
+        assertEq(helper, "it plays the clip", 1f, armX(preview), EPS);
+
+        walk[0] = constX("walk", "arm", 2f, 1f, true);
+        lookAnew(preview);
+        assertEq(helper, "saved again: the new one", 2f, armX(preview), EPS);
+
+        float saved = 2f;
+        for (CompoundTag unfinished : new CompoundTag[] {null, AnimGraphIRCodec.write(doesNotCompile())}) {
+            AnimGraphInstance last = preview.instance();
+            saved++;
+            document[0] = unfinished;
+            walk[0] = constX("walk", "arm", saved, 1f, true);
+            lookAnew(preview);
+            assertTrue(helper, "nothing to build: the last one plays on", preview.instance() == last);
+            document[0] = whole;
+            lookAnew(preview);
+            assertEq(helper, "whole again: the clip as it was saved meanwhile", saved, armX(preview), EPS);
+        }
+        SharedBindings.invalidateAll();
+        helper.succeed();
+    }
+
+    /** {@link #look}, with what is remembered of the last look forgotten. */
+    private static void lookAnew(AnimationBlueprintComponent player) {
+        SharedBindings.invalidateAll();
+        look(player);
+    }
+
+    private static IRGraph doesNotCompile() {
+        IRNode unknown = new IRNode(UUID.randomUUID(), "es_test:no_such_node", Map.of());
+        IRNode out = new IRNode(UUID.randomUUID(), NodeTypeIds.OUTPUT_POSE, Map.of());
+        return new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                List.of(unknown, out),
+                List.of(new IRWire(unknown.id(), "pose", out.id(), "result")),
+                List.of(),
+                Map.of());
+    }
+
+    /** The same for a component playing one clip, which plays the new one on from where it was. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipSavedAgainReachesTheComponentPlayingItAlone(GameTestHelper helper) {
+        Clip[] walk = {constX("walk", "arm", 1f, 1f, true)};
+        ESAssets library = clipLibrary(clip -> "walk".equals(clip) ? walk[0] : null);
+        ESObject root = new ESObject();
+        AnimationComponent player = root.addComponent(new AnimationComponent());
+        player.setSkeletonRef("s");
+        player.setClipName("walk");
+        PrefabInstance.in(library).adopt(root);
+        player.play();
+        player.advance(0.25f);
+        assertEq(helper, "it plays the clip", 1f, player.animationPose().tx(ARM), EPS);
+
+        walk[0] = constX("walk", "arm", 3f, 1f, true);
+        for (int i = 0; i < 60; i++) {
+            player.clip();
+        }
+        assertTrue(helper, "it took the new one", player.resolvedClip() == walk[0]);
+        assertEq(helper, "and poses it", 3f, player.animationPose().tx(ARM), EPS);
+        assertEq(helper, "from where the old one was", 0.25f, player.getTime(), EPS);
+
+        Clip last = walk[0];
+        walk[0] = readAnew(helper, last);
+        for (int i = 0; i < 60; i++) {
+            player.clip();
+        }
+        assertTrue(helper, "the unchanged file read anew, it plays on", player.resolvedClip() == last);
+        walk[0] = null;
+        for (int i = 0; i < 60; i++) {
+            player.clip();
+        }
+        assertTrue(helper, "deleted, it plays on", player.resolvedClip() == last);
+        helper.succeed();
+    }
+
+    /** The clip as the library hands it out after it let go of what it had read: another object of the same content. */
+    private static Clip readAnew(GameTestHelper helper, Clip clip) {
+        Clip again = ClipCodec.read(ClipCodec.write(clip));
+        assertTrue(helper, "another object", again != clip);
+        return again;
+    }
+
+    private static final int ARM = 2;
+
+    private static float armX(AnimationBlueprintComponent player) {
+        player.advance(0.05f);
+        return player.animationPose().tx(ARM);
+    }
+
+    /** As many calls as a component lets pass between two looks at what it plays. */
+    private static void look(AnimationBlueprintComponent player) {
+        for (int i = 0; i < 60; i++) {
+            player.resolveNow();
+        }
     }
 
     /** A component playing the blueprint a reference names in a library, on the fixture's skeleton. */

@@ -86,6 +86,8 @@ public class AnimationComponent extends PoseSourceComponent {
     private ClipBinding rootBinding;
 
     private final AssetRetry retry = new AssetRetry();
+    /** Calls left until the clip is looked at again for a save, as {@link AnimationBlueprintComponent} looks at its own. */
+    private int clipCheckCooldown = 60;
 
     /** Editor-only; see {@link #setLiveClip}. Never serialized — a document is not an asset. */
     @Nullable
@@ -722,9 +724,19 @@ public class AnimationComponent extends PoseSourceComponent {
             return;
         }
         boolean same = clip.ref().equals(resolvedFor);
-        if (same
-                && ((resolvedClip != null && resolvedSkeleton != null)
-                        || (clip.isEmpty() && (pose != null || !posesRestPose())))) {
+        if (same && resolvedClip != null && resolvedSkeleton != null) {
+            if (--clipCheckCooldown <= 0) {
+                clipCheckCooldown = 60;
+                Clip saved = SavedClips.savedSince(assets(), clip.ref(), resolvedClip);
+                if (saved != null) {
+                    // played on from where it is; an import writes the skeleton anew with its clips
+                    Skeleton bones = assets().get(ESAssetKinds.SKELETON, skeleton.ref());
+                    rebind(saved, bones == null ? resolvedSkeleton : bones);
+                }
+            }
+            return;
+        }
+        if (same && clip.isEmpty() && (pose != null || !posesRestPose())) {
             return;
         }
         if (same && retry.waiting()) {

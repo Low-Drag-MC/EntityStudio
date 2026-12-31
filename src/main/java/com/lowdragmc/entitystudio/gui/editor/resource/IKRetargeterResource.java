@@ -93,9 +93,6 @@ public class IKRetargeterResource extends Resource<IKRetargeter> {
         String safeName = (baked.name() == null || baked.name().isBlank() ? "retargeted" : baked.name())
                 .replaceAll("[^a-zA-Z0-9._-]", "_");
         File out = new File(dir, safeName + "_retargeted.es_animation.nbt");
-        if (ClipFiles.write(out, baked)) {
-            ClipResource.INSTANCE.getResourceInstance().clearCache();
-            AssetLookup.invalidate();
-        }
+        ClipFiles.write(out, baked);
     }
 }

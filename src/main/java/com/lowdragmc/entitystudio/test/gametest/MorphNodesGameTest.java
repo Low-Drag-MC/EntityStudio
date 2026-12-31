@@ -86,6 +86,8 @@ public final class MorphNodesGameTest {
         return new Clip("a", 1f, true, new Track[] {plain.track(0)}, Clip.NO_NOTIFIES, new ClipCurve[] {curve}, null);
     }
 
+    private static final Clip CLIP_WITH_CURVE = clipWithCurve();
+
     /** The same clip with no curve at all — the "nothing is animating this face" case. */
     private static Clip clipWithoutCurve() {
         return ESGameTestHelpers.constX("a", "spine", 1f, 1f, true);
@@ -206,7 +208,7 @@ public final class MorphNodesGameTest {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(1, 2, 1));
         var blueprint =
-                giveBlueprint(pig, clipBlueprint("a"), meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()), root -> {
+                giveBlueprint(pig, clipBlueprint("a"), meshLibrary(ref -> CLIP_WITH_CURVE, ref -> faceMesh()), root -> {
                     var renderer = new SkinnedMeshRendererComponent();
                     renderer.setMeshName(MESH_REF);
                     root.addComponent(renderer);
@@ -248,7 +250,7 @@ public final class MorphNodesGameTest {
         var blueprint = giveBlueprint(
                 pig,
                 clipBlueprint("a"),
-                meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()),
+                meshLibrary(ref -> CLIP_WITH_CURVE, ref -> faceMesh()),
                 root -> PrefabUtility.instantiatePrefab(
                         root, ResourceLocation.fromNamespaceAndPath("estest", "morph_face"), ref -> face));
         ESObject nested = blueprint.owner().findByName("face");
@@ -298,7 +300,7 @@ public final class MorphNodesGameTest {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(1, 2, 1));
         var blueprint =
-                giveBlueprint(pig, clipBlueprint("a"), meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()), root -> {
+                giveBlueprint(pig, clipBlueprint("a"), meshLibrary(ref -> CLIP_WITH_CURVE, ref -> faceMesh()), root -> {
                     var renderer = new SkinnedMeshRendererComponent();
                     renderer.setMeshName(MESH_REF);
                     root.addComponent(renderer);
@@ -373,7 +375,7 @@ public final class MorphNodesGameTest {
         var blueprint = giveBlueprint(
                 pig,
                 clipBlueprint("a"),
-                clipAssets(ref -> clipWithCurve(), ref -> SCRIPT_REF.equals(ref) ? graph : null, ref -> null)
+                clipAssets(ref -> CLIP_WITH_CURVE, ref -> SCRIPT_REF.equals(ref) ? graph : null, ref -> null)
                         .source(AssetSource.of(ESAssetKinds.MESH, ref -> faceMesh()))
                         .build(),
                 root -> {

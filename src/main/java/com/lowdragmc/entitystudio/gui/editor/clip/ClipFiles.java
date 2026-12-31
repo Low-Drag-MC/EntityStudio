@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
@@ -173,6 +174,7 @@ public final class ClipFiles {
             // the panel's provider polls lastModified, but the instance memoises by path and would
             // otherwise keep handing out the clip as it was before this save
             ClipResource.INSTANCE.getResourceInstance().clearCache();
+            AssetLookup.invalidate(ClipResource.INSTANCE);
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write clip to {}", file, e);

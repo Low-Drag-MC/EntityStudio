@@ -2597,15 +2597,14 @@ public final class ScriptContextGameTest {
         ScriptNotify handler = new ScriptNotify();
         handler.setScriptRef(SCRIPT_REF);
         handler.setName("hit");
+        Clip clip = clipWithNotifies(NotifyEvent.instant(1, 0.5f, 0, handler));
 
         ESGameTestHelpers.buildFloor(helper);
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var component = ESGameTestHelpers.giveBlueprint(
                 pig,
                 playerBlueprint(),
-                ESGameTestHelpers.clipLibrary(
-                        ref -> clipWithNotifies(NotifyEvent.instant(1, 0.5f, 0, handler)),
-                        ref -> SCRIPT_REF.equals(ref) ? script : null));
+                ESGameTestHelpers.clipLibrary(ref -> clip, ref -> SCRIPT_REF.equals(ref) ? script : null));
         component.setUpdateRateOptimization(false);
 
         for (int i = 0; i < 20; i++) {

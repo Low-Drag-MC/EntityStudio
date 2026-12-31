@@ -38,16 +38,11 @@ public final class AnimBindingCache {
      */
     @Nullable
     public AnimGraphBinding get(String blueprintRef, String modelRef, Supplier<@Nullable AnimGraphBinding> builder) {
-        Key key = new Key(blueprintRef, modelRef);
-        AnimGraphBinding existing = bindings.get(key);
-        if (existing != null) {
-            return existing;
-        }
-        WeakReference<AnimGraphBinding> let = released.get(key);
-        AnimGraphBinding held = let == null ? null : let.get();
+        AnimGraphBinding held = peek(blueprintRef, modelRef);
         if (held != null) {
             return held;
         }
+        Key key = new Key(blueprintRef, modelRef);
         released.remove(key);
         if (failures.containsKey(key)) {
             return null;
@@ -65,6 +60,18 @@ public final class AnimBindingCache {
         }
         bindings.put(key, built);
         return built;
+    }
+
+    /** The binding {@link #get} would hand out without building one; null when it would build. */
+    @Nullable
+    AnimGraphBinding peek(String blueprintRef, String modelRef) {
+        Key key = new Key(blueprintRef, modelRef);
+        AnimGraphBinding existing = bindings.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        WeakReference<AnimGraphBinding> let = released.get(key);
+        return let == null ? null : let.get();
     }
 
     /** Why the last build for this pair failed, or null if it never failed. */

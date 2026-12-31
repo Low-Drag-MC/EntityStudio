@@ -127,15 +127,12 @@ public final class AnimNotifyGameTest {
         RecordingNotify recorder = new RecordingNotify();
         recorder.tag = "e";
         RecordingNotify.CALLS.clear();
+        // both routes out of one delivery: a named notify into the Event Graph, a typed notify's own code
+        Clip clip = clipWithNotifies(named(1, 0.5f, "footstep"), NotifyEvent.instant(2, 0.5f, 1, recorder));
 
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(1, 2, 1));
-        // both routes out of one delivery: a named notify into the Event Graph, a typed notify's own code
-        var component = giveBlueprint(
-                pig,
-                blueprint,
-                clipLibrary(ref ->
-                        clipWithNotifies(named(1, 0.5f, "footstep"), NotifyEvent.instant(2, 0.5f, 1, recorder))));
+        var component = giveBlueprint(pig, blueprint, clipLibrary(ref -> clip));
         // every frame is an update: the rate optimisation would otherwise decide, from how far
         // the pig is from a viewer this test does not have, which frames count
         component.setUpdateRateOptimization(false);

@@ -120,6 +120,11 @@ public final class EditorAssetBridge {
                 return null;
             }
             SourceCache.init();
+            Resource<?> resource = AssetPickers.resourceOf(kind);
+            if (!AssetLookup.isScanned(resource)) {
+                // whoever wrote assets said so: the one rescan that makes what was written known
+                AssetLookup.refresh(resource);
+            }
             return AssetPickers.findKnown(kind, ref);
         }
 

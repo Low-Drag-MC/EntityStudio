@@ -255,6 +255,11 @@ public final class AssetLookup {
         LAST_REFRESH.clear();
     }
 
+    /** {@link #invalidate()} for a caller that wrote assets of one kind: the others need no rescan. */
+    public static synchronized void invalidate(Resource<?> resource) {
+        LAST_REFRESH.remove(resource);
+    }
+
     /** Whether {@code resource}'s folders were rescanned since assets were last written ({@link #invalidate}). */
     static synchronized boolean isScanned(Resource<?> resource) {
         return LAST_REFRESH.containsKey(resource);

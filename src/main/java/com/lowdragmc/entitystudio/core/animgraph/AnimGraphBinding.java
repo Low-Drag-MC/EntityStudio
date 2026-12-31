@@ -72,21 +72,24 @@ public final class AnimGraphBinding {
      */
     private final ClipResolver resolver;
     /**
-     * Clips named by a variable at run time, bound on first use; {@link #UNRESOLVED} for a name that resolves to
-     * nothing, so it is not looked up again every frame.
+     * Clips named by a variable at run time, bound on first use; one that resolves to nothing too, so it is not looked
+     * up again every frame.
      *
      * <p>Concurrent because a binding is shared by a crowd that updates in parallel (doc 23 §4). Bounded and cleared
      * wholesale — the same rule and number as a Slot node's clip cache.
      */
-    private final ConcurrentHashMap<String, Object> dynamicClips = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Dynamic<BoundClip>> dynamicClips = new ConcurrentHashMap<>();
     /** The same, for a Blend Space Player whose asset pin is driven — see {@link #dynamicBlendSpace}. */
-    private final ConcurrentHashMap<String, Object> dynamicSpaces = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Dynamic<BlendSpaceBinding>> dynamicSpaces = new ConcurrentHashMap<>();
 
     private final BlendSpaceResolver blendSpaceResolver;
     private final SkeletonResolver skeletonResolver;
     private final IKRetargetResolver retargetResolver;
-    private static final Object UNRESOLVED = new Object();
+    private final AssetsRead assetsRead;
     private static final int MAX_DYNAMIC_CLIPS = 16;
+
+    /** Something bound at run time, null when its name resolves to nothing, and what it was built from. */
+    private record Dynamic<T>(@Nullable T bound, AssetsRead read) {}
 
     /**
      * A clip the graph did not know about at bind time, bound to this skeleton.
@@ -112,7 +115,9 @@ public final class AnimGraphBinding {
             ClipResolver resolver,
             BlendSpaceResolver blendSpaceResolver,
             SkeletonResolver skeletonResolver,
-            IKRetargetResolver retargetResolver) {
+            IKRetargetResolver retargetResolver,
+            AssetsRead assetsRead) {
+        this.assetsRead = assetsRead;
         this.resolver = resolver;
         this.blendSpaceResolver = blendSpaceResolver;
         this.skeletonResolver = skeletonResolver;
@@ -158,6 +163,7 @@ public final class AnimGraphBinding {
             @Nullable IKRetargetResolver retargetResolver) {
         SkeletonResolver skeletons = skeletonResolver == null ? SkeletonResolver.NONE : skeletonResolver;
         IKRetargetResolver retargets = retargetResolver == null ? IKRetargetResolver.NONE : retargetResolver;
+        AssetsRead read = new AssetsRead(resolver, blendSpaceResolver);
         List<String> diagnostics = new ArrayList<>();
         int clipCount = graph.clipCount();
         Clip[] clips = new Clip[clipCount];
@@ -165,7 +171,7 @@ public final class AnimGraphBinding {
         AdditiveSampler[] samplers = new AdditiveSampler[clipCount];
         for (int i = 0; i < clipCount; i++) {
             String name = graph.clipName(i);
-            Clip clip = resolver.resolve(name);
+            Clip clip = read.clip(name);
             if (clip == null) {
                 diagnostics.add("clip not found: " + name);
                 continue;
@@ -181,7 +187,7 @@ public final class AnimGraphBinding {
             if (clip.additive().isAdditive()) {
                 Clip base = clip.additive().baseClipRef().isEmpty()
                         ? null
-                        : resolver.resolve(clip.additive().baseClipRef());
+                        : read.clip(clip.additive().baseClipRef());
                 samplers[i] = AdditiveSampler.of(clip, bindings[i], skeleton, base);
                 if (samplers[i] != null && !samplers[i].issue().isEmpty()) {
                     diagnostics.add(samplers[i].issue());
@@ -207,8 +213,7 @@ public final class AnimGraphBinding {
             profileWeights[i] = profile.expand(skeleton, diagnostics::add);
             profileModes[i] = profile.mode();
         }
-        Map<String, BlendSpaceBinding> blendSpaces =
-                bindBlendSpaces(graph, skeleton, resolver, blendSpaceResolver, skeletons, diagnostics);
+        Map<String, BlendSpaceBinding> blendSpaces = bindBlendSpaces(graph, skeleton, read, skeletons, diagnostics);
         List<String> curveNames = new ArrayList<>();
         IdentityHashMap<Clip, int[]> curveSlots = new IdentityHashMap<>();
         for (Clip clip : clips) {
@@ -237,7 +242,25 @@ public final class AnimGraphBinding {
                 resolver,
                 blendSpaceResolver,
                 skeletons,
-                retargets);
+                retargets,
+                read);
+    }
+
+    /**
+     * Whether a clip or blend space this plays, one named at run time included, has been saved again since it was bound:
+     * then only a new binding plays it as it is now.
+     */
+    public boolean isOutdated() {
+        return assetsRead.savedAgain() || anySavedAgain(dynamicClips) || anySavedAgain(dynamicSpaces);
+    }
+
+    private static <T> boolean anySavedAgain(Map<String, Dynamic<T>> bound) {
+        for (Dynamic<T> each : bound.values()) {
+            if (each.read.savedAgain()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Resolver for compatible source skeletons, used by dynamic clips and montage slots. */
@@ -262,15 +285,16 @@ public final class AnimGraphBinding {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        Object cached = dynamicClips.get(ref);
+        Dynamic<BoundClip> cached = dynamicClips.get(ref);
         if (cached != null) {
-            return cached == UNRESOLVED ? null : (BoundClip) cached;
+            return cached.bound;
         }
-        Clip clip = resolver.resolve(ref);
+        AssetsRead read = new AssetsRead(resolver, blendSpaceResolver);
+        Clip clip = read.clip(ref);
         if (clip == null) {
             // remembered as a miss: a variable holding a deleted reference must not re-run the
             // library lookup on every frame of every entity
-            store(ref, UNRESOLVED);
+            store(dynamicClips, ref, null, read);
             WarnOnce.warn("dynamic-clip:" + ref, "a graph variable names a clip that does not resolve: {}", ref);
             return null;
         }
@@ -284,22 +308,22 @@ public final class AnimGraphBinding {
         if (clip.additive().isAdditive()) {
             Clip base = clip.additive().baseClipRef().isEmpty()
                     ? null
-                    : resolver.resolve(clip.additive().baseClipRef());
+                    : read.clip(clip.additive().baseClipRef());
             additive = AdditiveSampler.of(clip, clipBinding, skeleton, base);
             if (additive != null && !additive.issue().isEmpty()) {
                 WarnOnce.warn("dynamic-additive:" + ref, "{}", additive.issue());
             }
         }
         BoundClip bound = new BoundClip(clip, clipBinding, additive, mapCurvesOntoTable(clip));
-        store(ref, bound);
+        store(dynamicClips, ref, bound, read);
         return bound;
     }
 
-    private void store(String ref, Object value) {
-        if (dynamicClips.size() >= MAX_DYNAMIC_CLIPS) {
-            dynamicClips.clear();
+    private static <T> void store(Map<String, Dynamic<T>> into, String ref, @Nullable T bound, AssetsRead read) {
+        if (into.size() >= MAX_DYNAMIC_CLIPS) {
+            into.clear();
         }
-        dynamicClips.put(ref, value);
+        into.put(ref, new Dynamic<>(bound, read));
     }
 
     /**
@@ -473,8 +497,7 @@ public final class AnimGraphBinding {
     private static Map<String, BlendSpaceBinding> bindBlendSpaces(
             CompiledAnimGraph graph,
             Skeleton skeleton,
-            ClipResolver clipResolver,
-            BlendSpaceResolver resolver,
+            AssetsRead read,
             SkeletonResolver skeletons,
             List<String> diagnostics) {
         // insertion-ordered: the curve name table is built by walking this, and an index order that
@@ -496,12 +519,12 @@ public final class AnimGraphBinding {
                 if (name == null || name.isEmpty() || bound.containsKey(name)) {
                     return;
                 }
-                BlendSpace space = resolver.resolve(name);
+                BlendSpace space = read.space(name);
                 if (space == null) {
                     diagnostics.add("blend space not found: " + name);
                     return;
                 }
-                BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, clipResolver::resolve, skeletons);
+                BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, read::clip, skeletons);
                 diagnostics.addAll(binding.diagnostics());
                 bound.put(name, binding);
             });
@@ -529,27 +552,21 @@ public final class AnimGraphBinding {
         if (known != null) {
             return known;
         }
-        Object cached = dynamicSpaces.get(ref);
+        Dynamic<BlendSpaceBinding> cached = dynamicSpaces.get(ref);
         if (cached != null) {
-            return cached == UNRESOLVED ? null : (BlendSpaceBinding) cached;
+            return cached.bound;
         }
-        BlendSpace space = blendSpaceResolver.resolve(ref);
+        AssetsRead read = new AssetsRead(resolver, blendSpaceResolver);
+        BlendSpace space = read.space(ref);
         if (space == null) {
-            storeSpace(ref, UNRESOLVED);
+            store(dynamicSpaces, ref, null, read);
             WarnOnce.warn(
                     "dynamic-space:" + ref, "a graph variable names a blend space that does not resolve: {}", ref);
             return null;
         }
-        BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, resolver::resolve, skeletonResolver);
-        storeSpace(ref, binding);
+        BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, read::clip, skeletonResolver);
+        store(dynamicSpaces, ref, binding, read);
         return binding;
-    }
-
-    private void storeSpace(String ref, Object value) {
-        if (dynamicSpaces.size() >= MAX_DYNAMIC_CLIPS) {
-            dynamicSpaces.clear();
-        }
-        dynamicSpaces.put(ref, value);
     }
 
     /**

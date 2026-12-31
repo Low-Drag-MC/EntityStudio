@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,6 +26,16 @@ public final class SharedBindings {
      */
     private static final Map<String, WeakReference<Object>> BUILT_FROM = new HashMap<>();
 
+    /** How long a look at a binding's assets holds: a crowd shares one binding, and each of it asks. */
+    private static final long LOOK_NANOS = 500_000_000L;
+
+    private static final Map<AnimGraphBinding, Look> LOOKS = new WeakHashMap<>();
+
+    private static final class Look {
+        private long at;
+        private boolean outdated;
+    }
+
     private SharedBindings() {}
 
     /**
@@ -34,7 +45,8 @@ public final class SharedBindings {
      * saved again. So whoever asks says what they would build from, and a binding built from anything else is dropped
      * first. Without that, only an entity already playing the blueprint ever found out it had changed (it compares
      * what it resolved with what the library holds now); an entity made after the save, or a preload done before it,
-     * had nothing to compare and went on being handed the old binding for as long as the world was open.
+     * had nothing to compare and went on being handed the old binding for as long as the world was open. One whose
+     * clips were saved again ({@link #isOutdated}) is dropped for the same reason.
      *
      * @param source what the builder builds from, compared by identity: the blueprint's compiled graph as the
      *               library holds it now, or the Java source
@@ -43,7 +55,29 @@ public final class SharedBindings {
     public static AnimGraphBinding get(
             String blueprintRef, String skeletonRef, Object source, Supplier<@Nullable AnimGraphBinding> builder) {
         invalidateIfChanged(blueprintRef, skeletonRef, source);
+        AnimGraphBinding held = CACHE.peek(blueprintRef, skeletonRef);
+        if (held != null && isOutdated(held)) {
+            CACHE.invalidate(blueprintRef, skeletonRef);
+        }
         return CACHE.get(blueprintRef, skeletonRef, builder);
+    }
+
+    /**
+     * {@link AnimGraphBinding#isOutdated}, looked at anew twice a second at most however many ask, and for good once it
+     * is so: everyone playing the binding then asks for another, and the first of them has it built for the rest.
+     */
+    public static boolean isOutdated(AnimGraphBinding binding) {
+        long now = System.nanoTime();
+        Look look = LOOKS.get(binding);
+        if (look == null) {
+            look = new Look();
+            LOOKS.put(binding, look);
+        } else if (look.outdated || now - look.at < LOOK_NANOS) {
+            return look.outdated;
+        }
+        look.at = now;
+        look.outdated = binding.isOutdated();
+        return look.outdated;
     }
 
     /**
@@ -70,6 +104,7 @@ public final class SharedBindings {
     public static void invalidateAll() {
         CACHE.invalidateAll();
         BUILT_FROM.clear();
+        LOOKS.clear();
     }
 
     /** @see AnimBindingCache#release */

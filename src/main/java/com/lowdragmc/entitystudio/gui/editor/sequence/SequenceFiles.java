@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
@@ -72,6 +73,7 @@ public final class SequenceFiles {
             // the provider polls lastModified, but the instance memoises by path and would keep handing out the
             // sequence as it was before this save
             SequenceResource.INSTANCE.getResourceInstance().clearCache();
+            AssetLookup.invalidate(SequenceResource.INSTANCE);
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write a sequence to {}", file, e);
