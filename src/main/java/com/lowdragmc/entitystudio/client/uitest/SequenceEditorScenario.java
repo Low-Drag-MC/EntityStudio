@@ -462,6 +462,34 @@ public class SequenceEditorScenario implements UIScenario {
                                         && Math.abs(viewStart(ctx) - ctx.<Float>get(VIEW_WAS)) < 1e-4f
                                         && Math.abs(now[4] - was[4]) < 1e-4f;
                             });
+            // the view's end, where it starts, how much it has, and the time under the pointer
+            float[] near = new float[4];
+            g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.step("Ctrl and the wheel to the end, and one notch back from it", ctx -> {
+                float y = curveBox(ctx).y() + 4;
+                for (int i = 0; i < 40; i++) {
+                    ctx.input().scroll(rightOfLanes(ctx), y, -1);
+                }
+                near[0] = viewStart(ctx);
+                ctx.input().scroll(rightOfLanes(ctx), y, 1);
+                near[1] = viewStart(ctx);
+                near[2] = timeInView(ctx);
+                near[3] = view(ctx).timeline().xToTime(rightOfLanes(ctx));
+                ctx.log("ends at " + near[0] + ", starts at " + near[1] + " with " + near[2] + " s in view");
+                ctx.require("near the end, not at it", near[1] < near[0] - 1e-2f);
+            });
+            g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.step("the wheel alone, a notch out", ctx -> ctx.input()
+                    .scroll(rightOfLanes(ctx), curveBox(ctx).y() + 4, -1));
+            g.timeoutMs(5_000)
+                    .waitUntil("zoomed out", ctx -> timeInView(ctx) > near[2] * 1.1f)
+                    .check("⭐ about the time under the pointer, not thrown to the end", ctx -> {
+                        float end = near[0] - (timeInView(ctx) - near[2]);
+                        ctx.log("starts at " + viewStart(ctx) + ", and would end at " + end);
+                        ctx.require("started past where it now ends", near[1] > end);
+                        return viewStart(ctx) < end - 1e-3f
+                                && Math.abs(view(ctx).timeline().xToTime(rightOfLanes(ctx)) - near[3]) < 1e-2f;
+                    });
             g.step(
                     "the whole sequence in view again",
                     ctx -> view(ctx).timeline().fitToClip());
@@ -4575,6 +4603,18 @@ public class SequenceEditorScenario implements UIScenario {
     private static float viewStart(TestContext ctx) {
         var timeline = view(ctx).timeline();
         return timeline.xToTime(timeline.originX());
+    }
+
+    /** How many seconds the lanes show. */
+    private static float timeInView(TestContext ctx) {
+        return scrollerOf(curveBoxElement(ctx)).viewPort.getContentWidth()
+                / view(ctx).timeline().scale();
+    }
+
+    /** A screen x near the right edge of the lanes. */
+    private static float rightOfLanes(TestContext ctx) {
+        return view(ctx).timeline().originX()
+                + 0.85f * scrollerOf(curveBoxElement(ctx)).viewPort.getContentWidth();
     }
 
     /** An element id in a curve row's box; {@code what} is e.g. {@code _curve_box_} or {@code _key_}. */

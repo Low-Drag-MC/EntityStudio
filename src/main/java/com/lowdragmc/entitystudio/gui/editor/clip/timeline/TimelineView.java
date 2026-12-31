@@ -125,6 +125,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     private float scale = DEFAULT_SCALE;
     private float viewStart;
     private boolean syncingScroll;
+    private boolean settingHScroll;
     private boolean rebuildRequested = true;
     /** What {@link #rowKeys()} said when the rows were last built. */
     private String builtSignature = "";
@@ -417,6 +418,9 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         hScroll.setRange(0, 0.0001f)
                 .setValue(0f, false)
                 .setOnValueChanged(v -> {
+                    if (settingHScroll) {
+                        return;
+                    }
                     viewStart = Float.isFinite(v) ? Math.max(0, v) : 0;
                     refreshLaneLayout();
                 })
@@ -859,8 +863,14 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         float total = Math.max(contentEnd() + CONTENT_PAD, visible);
         float maxScroll = Math.max(0f, total - visible);
         viewStart = Math.max(0f, Math.min(viewStart, maxScroll));
-        hScroll.setRange(0, maxScroll > 0 ? maxScroll : 0.0001f);
-        hScroll.setValue(viewStart, false); // false: do not fire our own handler back at us
+        // a range set shorter than the bar's old value moves it and says so, as if somebody had scrolled there
+        settingHScroll = true;
+        try {
+            hScroll.setRange(0, maxScroll > 0 ? maxScroll : 0.0001f);
+            hScroll.setValue(viewStart, false);
+        } finally {
+            settingHScroll = false;
+        }
         hScroll.setScrollBarSize(Math.max(5f, Math.min(99f, visible / total * 100f)));
     }
 
