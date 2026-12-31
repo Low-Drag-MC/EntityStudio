@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.CursorState;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.ref.WeakReference;
@@ -403,7 +404,10 @@ public final class ClientSimulation {
             if (window != null && window.isInOsWindow()) {
                 // it stays on its own monitor, showing the game; the game window is where it is played
                 asked.showGameView(true);
-                GLFW.glfwFocusWindow(Minecraft.getInstance().getWindow().getWindow());
+                // a scripted run has a pointer of its own, and somebody else at the computer
+                if (CursorState.getSource() == null) {
+                    GLFW.glfwFocusWindow(Minecraft.getInstance().getWindow().getWindow());
+                }
             } else if (parked.get() != null) {
                 returnWhenClear = true;
             }
