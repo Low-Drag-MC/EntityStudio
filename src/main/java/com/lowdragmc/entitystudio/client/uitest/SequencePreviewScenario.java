@@ -1,0 +1,473 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.dev.SequenceDemo;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
+import com.lowdragmc.photon.core.mixins.accessor.ParticleEngineAccessor;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+/**
+ * A sequence's editor preview (doc 69 §6) as each picture has it while its editor drags the playhead or changes the
+ * sequence: the editor's own packets, sent without its screen.
+ */
+@LDLRegisterClient(
+        name = "es_sequence_preview",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class SequencePreviewScenario implements UIScenario {
+
+    private static final ResourceLocation LOOK = PrefabLoader.defaultId("ui_test_sequence_preview_look");
+
+    /** Not the example's own name: the library's copy of it is left as it is. */
+    private static final String WALKER = "ui_test_sequence_preview_walker";
+
+    private static final ResourceLocation WALKER_REF = PrefabLoader.defaultId(WALKER);
+    private static final ResourceLocation STANDER_REF = PrefabLoader.defaultId(WALKER + "_stander");
+
+    /** A role with a stand-in, and a body the server spawns. */
+    private static final String GATE = "gate";
+
+    private static final String BRAZIER = "brazier";
+
+    /** The effects, each told from the others by how many blocks over the sequence's origin it is put. */
+    private static final int GATE_STRETCH = 2;
+
+    private static final int GATE_BURST = 3;
+    private static final int BRAZIER_STRETCH = 4;
+
+    /** Of no length: once begun it is there whatever the playhead does, but for going to before it. */
+    private static final int BRAZIER_BURST = 5;
+
+    private static final int[] EFFECTS = {GATE_STRETCH, GATE_BURST, BRAZIER_STRETCH, BRAZIER_BURST};
+
+    private static final float DURATION = 30f;
+    private static final float BURST_AT = 3f;
+    private static final float HELD_AT = 5f;
+
+    private static final String STANDER = "stander";
+    private static final String MOVER = "mover";
+    private static final String AT_REST = "es.sequence_preview_at_rest";
+    private static final float CLIP_AT = 1f;
+    private static final String[] BONES = {"Head", "Hand_R", "Hand_L"};
+
+    /** What one picture has of the preview. */
+    private record Picture(long tick, int playback, boolean hasBrazier, int[] effects, int brazier) {}
+
+    private final List<Picture> pictures = new ArrayList<>();
+    private int requests;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime", "sequence")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
+        EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("take the scenario's prefabs back out", ctx -> List.of(LOOK, WALKER_REF, STANDER_REF)
+                .forEach(each -> PrefabLoader.fileFor(each).delete()));
+        s.teardown("stop whatever plays", ctx -> {
+            var server = ctx.mc().getSingleplayerServer();
+            if (server != null) {
+                server.execute(() -> {
+                    server.getPlayerList().getPlayers().forEach(SequencePreviews::close);
+                    server.getAllLevels().forEach(Sequences::stopAll);
+                });
+            }
+        });
+        EsUiTest.openEditorWithProject(s);
+        s.step("a body of two blocks, and a character with a mover and without", ctx -> {
+            ctx.require("written", PrefabLoader.write(LOOK, SequenceExample.look(LOOK.getPath())));
+            CharacterExample.install(
+                    FirstPersonExample.SOURCE,
+                    ClipSet.MC_MAN,
+                    WALKER,
+                    true,
+                    root -> {
+                        CharacterMovementComponent mover = root.getComponent(CharacterMovementComponent.class);
+                        ctx.require("the character has a mover", mover != null);
+                        root.removeComponent(mover);
+                        ctx.require("written", PrefabLoader.write(STANDER_REF, root));
+                        root.addComponent(mover);
+                    },
+                    null,
+                    false);
+        });
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.setGameMode(GameType.CREATIVE);
+        effects(s);
+        poses(s);
+    }
+
+    // ------------------------------------------------------------------------------------------- effects and bodies
+
+    private void effects(ScenarioBuilder s) {
+        s.step("show it held, past the bursts", ctx -> show(changed(0, true), HELD_AT, false));
+        s.timeoutMs(30_000)
+                .waitUntil("each effect there once, on bodies that are there", ctx -> {
+                    Picture picture = look(ctx.mc());
+                    return SequencePreviews.answered() == requests && isWhole(picture);
+                })
+                .waitMs(500)
+                .screenshot("10_held");
+        Consumer<RenderFrameEvent.Pre> watch = event -> pictures.add(look(Minecraft.getInstance()));
+        s.step(
+                "look at every picture",
+                ctx -> NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderFrameEvent.Pre.class, watch));
+        s.teardown("look no more", ctx -> NeoForge.EVENT_BUS.unregister(watch));
+
+        s.group("the playhead dragged", g -> {
+            meanwhile(g, "drag it back and forth", 2_000, 40, i -> steer(HELD_AT + 0.4f * (float) Math.sin(i * 0.3)));
+            checkWhole(g, "⭐ every picture has each effect once, a burst of no length too");
+        });
+
+        s.group("changed as it is held, five times a second", g -> {
+            meanwhile(g, "change what the gate does", 2_000, 200, i -> show(changed(i, true), HELD_AT, false));
+            checkWhole(g, "⭐ every picture has each effect once, and the body the server spawned");
+            g.check("⭐ which is one and the same all along", ctx -> oneBrazier(ctx));
+        });
+
+        s.group("changed as it plays", g -> {
+            g.step("play it", ctx -> PacketDistributor.sendToServer(new SequencePreviews.Steer(HELD_AT, true, false)))
+                    .timeoutMs(10_000)
+                    .waitUntil("playing on", ctx -> {
+                        SequencePlayer shown = shown(ctx.mc());
+                        return shown != null && !shown.isPaused() && shown.time() > HELD_AT + 0.3f;
+                    })
+                    .waitMs(300);
+            meanwhile(g, "change what the gate does", 2_000, 200, i -> {
+                SequencePlayer shown = shown(Minecraft.getInstance());
+                show(changed(100 + i, true), shown == null ? HELD_AT : shown.time(), true);
+            });
+            checkWhole(g, "⭐ every picture has each effect once, and the body the server spawned");
+            g.check("⭐ which is one and the same all along", ctx -> oneBrazier(ctx));
+        });
+
+        s.group("put before the bursts", g -> {
+            g.step("there", ctx -> {
+                pictures.clear();
+                PacketDistributor.sendToServer(new SequencePreviews.Steer(1f, false, true));
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil("held there", ctx -> isHeldAt(ctx, 1f))
+                    .waitMs(700)
+                    .check("⭐ the bursts are gone, the stretches there all along", ctx -> {
+                        Picture last = pictures.getLast();
+                        ctx.log(said(last));
+                        return last.effects[GATE_BURST] == 0
+                                && last.effects[BRAZIER_BURST] == 0
+                                && noneOf(
+                                        ctx,
+                                        picture -> picture.effects[GATE_STRETCH] != 1
+                                                || picture.effects[BRAZIER_STRETCH] != 1
+                                                || picture.effects[GATE_BURST] > 1
+                                                || picture.effects[BRAZIER_BURST] > 1);
+                    });
+        });
+
+        s.group("the spawned body taken out of the sequence", g -> {
+            g.step("back past the bursts", ctx -> steer(HELD_AT))
+                    .timeoutMs(10_000)
+                    .waitUntil("all there again", ctx -> isHeldAt(ctx, HELD_AT) && isWhole(look(ctx.mc())))
+                    .waitMs(300);
+            g.step("take it out", ctx -> {
+                        pictures.clear();
+                        show(changed(0, false), HELD_AT, false);
+                    })
+                    .timeoutMs(10_000)
+                    .waitUntil(
+                            "shown without it",
+                            ctx -> SequencePreviews.answered() == requests
+                                    && !pictures.isEmpty()
+                                    && !pictures.getLast().hasBrazier)
+                    .waitMs(700)
+                    .check("⭐ its effects go with it, by the next tick, and the gate's stay", ctx -> {
+                        List<Picture> without = pictures.stream()
+                                .filter(picture -> !picture.hasBrazier)
+                                .toList();
+                        long since = without.getFirst().tick;
+                        long lasted = without.stream()
+                                .filter(picture ->
+                                        picture.effects[BRAZIER_STRETCH] > 0 || picture.effects[BRAZIER_BURST] > 0)
+                                .mapToLong(picture -> picture.tick - since)
+                                .max()
+                                .orElse(-1);
+                        ctx.log("last seen in tick " + lasted + " of " + without.size() + " pictures without it");
+                        return lasted <= 1
+                                && noneOf(
+                                        ctx,
+                                        picture ->
+                                                picture.effects[GATE_STRETCH] != 1 || picture.effects[GATE_BURST] != 1);
+                    });
+        });
+
+        s.group("the preview over", g -> g.step(
+                        "close it", ctx -> PacketDistributor.sendToServer(new SequencePreviews.Close()))
+                .timeoutMs(15_000)
+                .waitUntil(
+                        "⭐ nothing of it is left, once its sparks have died away",
+                        ctx -> shown(ctx.mc()) == null && drawn(ctx.mc()).isEmpty()));
+    }
+
+    /** The sequence after its {@code change}-th change: the gate stands somewhere else. */
+    private static Sequence changed(int change, boolean withBrazier) {
+        Sequence.Builder builder = Sequence.builder()
+                .duration(DURATION)
+                .role(GATE, LOOK.toString(), body -> body.transform(
+                                keys -> keys.at(0f, -1.5f, 0f, 3f + 0.02f * (change % 10)))
+                        .fx(FxTrack.Section.of(0f, DURATION, SequenceDemo.HIT_EFFECT)
+                                .offset(0f, GATE_STRETCH, 0f))
+                        .fx(FxTrack.Section.of(BURST_AT, DURATION - BURST_AT, SequenceDemo.HIT_EFFECT)
+                                .offset(0f, GATE_BURST, 0f)));
+        if (withBrazier) {
+            builder.spawn(BRAZIER, LOOK.toString(), body -> body.transform(keys -> keys.at(0f, 1.5f, 0f, 3f))
+                    .fx(FxTrack.Section.of(0f, DURATION, SequenceDemo.HIT_EFFECT)
+                            .offset(0f, BRAZIER_STRETCH, 0f))
+                    .fx(FxTrack.Section.burst(BURST_AT, SequenceDemo.HIT_EFFECT).offset(0f, BRAZIER_BURST, 0f)));
+        }
+        return builder.build();
+    }
+
+    private void show(Sequence sequence, float time, boolean playing) {
+        PacketDistributor.sendToServer(new SequencePreviews.Show(
+                ++requests, SequenceCodec.write(sequence), time, playing, Map.of(), null, null));
+    }
+
+    private static void steer(float time) {
+        PacketDistributor.sendToServer(new SequencePreviews.Steer(time, false, true));
+    }
+
+    /** Does something every {@code eachMs} for {@code ms}, keeping the pictures from its first time on. */
+    private void meanwhile(ScenarioBuilder s, String what, long ms, long eachMs, IntConsumer something) {
+        int[] done = new int[1];
+        s.timeoutMs(ms + 30_000).waitUntil(what, ctx -> {
+            if (done[0] == 0) {
+                pictures.clear();
+            }
+            if (ctx.elapsedMs() >= done[0] * eachMs && ctx.elapsedMs() < ms) {
+                something.accept(++done[0]);
+            }
+            // and some pictures after the last
+            return ctx.elapsedMs() > ms + 400;
+        });
+        s.check("there was enough to look at", ctx -> {
+            long ticks = pictures.getLast().tick - pictures.getFirst().tick;
+            long playbacks =
+                    pictures.stream().mapToInt(Picture::playback).distinct().count();
+            ctx.log("done " + done[0] + " times: " + pictures.size() + " pictures in " + ticks + " ticks, of "
+                    + playbacks + " playbacks");
+            // more pictures than ticks, or there are none between a packet and the tick after it
+            return done[0] >= 8 && pictures.size() > ticks * 3 / 2;
+        });
+    }
+
+    private void checkWhole(ScenarioBuilder s, String what) {
+        s.check(what, ctx -> noneOf(ctx, picture -> !isWhole(picture)));
+    }
+
+    private boolean noneOf(TestContext ctx, Predicate<Picture> wrong) {
+        List<Picture> found = pictures.stream().filter(wrong).toList();
+        ctx.log(found.size() + " of " + pictures.size() + " pictures are not right"
+                + (found.isEmpty() ? "" : ", the first: " + said(found.getFirst())));
+        return !pictures.isEmpty() && found.isEmpty();
+    }
+
+    private static String said(Picture picture) {
+        return "tick " + picture.tick + ", playback " + picture.playback + ", gate " + picture.effects[GATE_STRETCH]
+                + " and " + picture.effects[GATE_BURST] + ", brazier " + picture.effects[BRAZIER_STRETCH] + " and "
+                + picture.effects[BRAZIER_BURST] + " on body " + picture.brazier;
+    }
+
+    private static boolean isWhole(Picture picture) {
+        for (int each : EFFECTS) {
+            if (picture.effects[each] != 1) {
+                return false;
+            }
+        }
+        return picture.brazier >= 0;
+    }
+
+    private boolean oneBrazier(TestContext ctx) {
+        int[] bodies = pictures.stream().mapToInt(Picture::brazier).distinct().toArray();
+        ctx.log(bodies.length + " bodies");
+        return bodies.length == 1;
+    }
+
+    private static boolean isHeldAt(TestContext ctx, float time) {
+        SequencePlayer shown = shown(ctx.mc());
+        return shown != null && shown.isPaused() && Math.abs(shown.time() - time) < 1e-3f;
+    }
+
+    @Nullable
+    private static SequencePlayer shown(Minecraft mc) {
+        return mc.level == null
+                ? null
+                : Sequences.playing(mc.level).stream()
+                        .filter(each -> each.id() == SequencePreviews.showing())
+                        .findFirst()
+                        .orElse(null);
+    }
+
+    private static Picture look(Minecraft mc) {
+        SequencePlayer shown = shown(mc);
+        int[] effects = new int[BRAZIER_BURST + 1];
+        if (shown == null) {
+            return new Picture(-1, -1, true, effects, -1);
+        }
+        double ground = shown.origin().position().y;
+        Vector3f at = new Vector3f();
+        for (PhotonFxExecutor effect : drawn(mc)) {
+            at.set(effect.getRuntime().root.transform().position());
+            for (int each : EFFECTS) {
+                if (Math.abs(at.y - ground - each) < 0.3) {
+                    effects[each]++;
+                }
+            }
+        }
+        Entity brazier = shown.entity(BRAZIER);
+        boolean isThere = brazier != null && !brazier.isRemoved() && ESEntityRuntime.bodyTree(brazier) != null;
+        return new Picture(
+                mc.level.getGameTime(),
+                shown.id(),
+                shown.sequence().binding(BRAZIER) != null,
+                effects,
+                isThere ? brazier.getId() : -1);
+    }
+
+    /** The effects with a particle in what the particle engine draws: not one it has yet to take in. */
+    private static Set<PhotonFxExecutor> drawn(Minecraft mc) {
+        Set<PhotonFxExecutor> effects = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Iterable<Particle> queue :
+                ((ParticleEngineAccessor) mc.particleEngine).getParticles().values()) {
+            for (Particle particle : queue) {
+                if (particle instanceof IParticleEmitter emitter
+                        && emitter.isAlive()
+                        && emitter.getParticleAmount() > 0
+                        && emitter.getEffectExecutor() instanceof PhotonFxExecutor effect
+                        && effect.getRuntime() != null) {
+                    effects.add(effect);
+                }
+            }
+        }
+        return effects;
+    }
+
+    // ------------------------------------------------------------------------------------------- poses
+
+    private void poses(ScenarioBuilder s) {
+        s.group("held, a body is posed by its clip whether it has a mover or not", g -> {
+            g.step("two of one character, held before a clip begins", ctx -> {
+                String clip = EsUiTest.firstRef(ClipResource.INSTANCE, ClipSet.MC_MAN.attack());
+                show(
+                        Sequence.builder()
+                                .duration(4f)
+                                .role(MOVER, WALKER_REF.toString(), body -> clipOn(body, clip, -1f))
+                                .role(STANDER, STANDER_REF.toString(), body -> clipOn(body, clip, 1f))
+                                .build(),
+                        0f,
+                        false);
+            });
+            g.timeoutMs(30_000).waitUntil("both here, posed", ctx -> {
+                Vector3f[] mover = bones(ctx, MOVER);
+                Vector3f[] stander = bones(ctx, STANDER);
+                return SequencePreviews.answered() == requests && mover != null && stander != null;
+            });
+            g.waitMs(700).step("as they stand", ctx -> ctx.put(AT_REST, bones(ctx, MOVER)));
+            for (float into : new float[] {0.3f, 0.5f}) {
+                float at = CLIP_AT + into;
+                g.step("put at " + at + " s", ctx -> steer(at));
+                g.timeoutMs(10_000)
+                        .waitUntil("held there", ctx -> isHeldAt(ctx, at))
+                        .waitMs(500);
+                g.check("the one with a mover is in the clip", ctx -> {
+                    float moved = apart(ctx.get(AT_REST), bones(ctx, MOVER));
+                    ctx.log("its bones are up to " + moved + " from where they were");
+                    return moved > 0.15f;
+                });
+                g.check("⭐ and the one without as well, in the same pose", ctx -> {
+                    float apart = apart(bones(ctx, MOVER), bones(ctx, STANDER));
+                    ctx.log("the two are up to " + apart + " apart");
+                    return apart < 0.02f;
+                });
+                g.screenshot("20_posed_at_" + Math.round(at * 10));
+            }
+        });
+    }
+
+    private static void clipOn(Sequence.BindingBuilder body, String clip, float x) {
+        body.standIn(x, 0f, 3f, 180f)
+                .animation(MontageSlotTrack.DEFAULT_SLOT, sections -> sections.clip(clip, CLIP_AT, 2f));
+    }
+
+    /** Where a role's bones are in its model; null before it is posed here. */
+    @Nullable
+    private static Vector3f[] bones(TestContext ctx, String role) {
+        SequencePlayer shown = shown(ctx.mc());
+        AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(shown == null ? null : shown.entity(role));
+        if (blueprint == null || blueprint.modelPose() == null || blueprint.poseSkeleton() == null) {
+            return null;
+        }
+        Vector3f[] at = new Vector3f[BONES.length];
+        for (int i = 0; i < BONES.length; i++) {
+            at[i] = blueprint
+                    .modelPose()
+                    .matrix(blueprint.poseSkeleton().indexOf(BONES[i]))
+                    .getTranslation(new Vector3f());
+        }
+        return at;
+    }
+
+    private static float apart(Vector3f[] a, Vector3f[] b) {
+        float most = 0f;
+        for (int i = 0; i < a.length; i++) {
+            most = Math.max(most, a[i].distance(b[i]));
+        }
+        return most;
+    }
+}
