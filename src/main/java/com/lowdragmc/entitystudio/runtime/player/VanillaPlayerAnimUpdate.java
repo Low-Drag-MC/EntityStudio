@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothConfig;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
@@ -472,18 +473,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         lastRunTick = tick;
         readDials(body);
 
-        float vx = (float) (body.getX() - body.xo) * TICKS_PER_SECOND;
-        float vy = (float) (body.getY() - body.yo) * TICKS_PER_SECOND;
-        float vz = (float) (body.getZ() - body.zo) * TICKS_PER_SECOND;
         MovementComponent mover = DrivenEntities.drivingMover(body);
-        if (mover != null && mover.getMovementBase() != null) {
-            // carried by a deck: the walk is the body's own across it, which its mover's velocity is (the base left
-            // out), not the deck's travel — a body standing on a sailing boat stands
-            Vector3f own = mover.velocity(ownVelocity);
-            vx = own.x;
-            vy = own.y;
-            vz = own.z;
-        }
+        // carried by a deck: the walk is the body's own across it, which its mover's velocity is (the base left out),
+        // not the deck's travel — a body standing on a sailing boat stands
+        Vector3f velocity = mover != null && mover.getMovementBase() != null
+                ? inOwnFrame(body, mover.velocity(ownVelocity))
+                : moved(body).mul(TICKS_PER_SECOND);
+        float vx = velocity.x;
+        float vy = velocity.y;
+        float vz = velocity.z;
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
         boolean climbs = mover != null && mover.hasGameplayTag(MoverTags.IS_CLIMBING, true);
         // hand over hand sideways too, along what its mover climbs
@@ -520,6 +518,20 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         head(instance, body, state, dt, pt, bodyRot);
         tilt(instance, body, state, dt, vx, vz);
         back(instance, body, dt, vx, vy, vz);
+    }
+
+    /** The body's move in the last tick, as it sees it itself. */
+    private Vector3f moved(LivingEntity body) {
+        return inOwnFrame(body, ownVelocity.set(body.getX() - body.xo, body.getY() - body.yo, body.getZ() - body.zo));
+    }
+
+    /**
+     * {@code v} against the body's own way up, as its angles are (doc 43): for one that walks up a wall that is ahead,
+     * where the world's x and z say it stands and its y says it rises.
+     */
+    private static Vector3f inOwnFrame(LivingEntity body, Vector3f v) {
+        Vector3f up = IESEntity.of(body).esTurnedUp();
+        return up == null ? v : MovementUtils.worldToLocal(up, v);
     }
 
     /**
@@ -1002,8 +1014,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         facingO = body.yBodyRotO;
         seenBody = body.yBodyRot;
         facingTick = body.tickCount;
-        double dx = body.getX() - body.xo;
-        double dz = body.getZ() - body.zo;
+        Vector3f move = moved(body);
+        double dx = move.x;
+        double dz = move.z;
         back = dx * dx + dz * dz > 0.0025f && Math.abs(Mth.wrapDegrees(body.yBodyRot - travel(dx, dz))) > 90f;
     }
 
@@ -1046,8 +1059,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * ({@link #onTheSpot}).
      */
     private void stepFacing(LivingEntity body, int ticks, boolean check, boolean spot) {
-        double dx = body.getX() - body.xo;
-        double dz = body.getZ() - body.zo;
+        Vector3f move = moved(body);
+        double dx = move.x;
+        double dz = move.z;
         boolean moving = dx * dx + dz * dz > 0.0025f;
         float view = tickView(body);
         float travel = moving ? travel(dx, dz) : 0f;

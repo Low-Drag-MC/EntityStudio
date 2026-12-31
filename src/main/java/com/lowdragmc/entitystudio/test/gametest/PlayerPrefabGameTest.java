@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -93,6 +94,7 @@ public final class PlayerPrefabGameTest {
     private PlayerPrefabGameTest() {}
 
     private static final int STAND = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+    private static final int LOCOMOTION = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
     private static final int SNEAK_STAND = VanillaPlayerAnimUpdate.BaseState.SNEAK_STAND.ordinal();
     private static final int CRAWL = VanillaPlayerAnimUpdate.BaseState.CRAWL.ordinal();
     private static final int FLY = VanillaPlayerAnimUpdate.BaseState.FLY.ordinal();
@@ -1139,6 +1141,62 @@ public final class PlayerPrefabGameTest {
             body.discard();
         }
         helper.succeed();
+    }
+
+    /**
+     * A walk up, along or down a wall is the walk it is over a floor: as fast, the legs stepping the same way, and up
+     * the wall no fall or jump. Measured in the world, the wall's own up and down were left out of it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aWalkOnAWallIsTheWalkItIsOnAFloor(GameTestHelper helper) {
+        Vector3f floor = new Vector3f(0f, 1f, 0f);
+        Vector3f wall = new Vector3f(1f, 0f, 0f);
+        // too slow for the body to turn into the move (0.043) and fast enough, ahead, aside, back and slanting
+        for (Vector3f step : List.of(
+                new Vector3f(0f, 0f, 0.1f),
+                new Vector3f(-0.043f, 0f, 0f),
+                new Vector3f(0.1f, 0f, 0f),
+                new Vector3f(0f, 0f, -0.1f),
+                new Vector3f(-0.1f, 0f, -0.1f))) {
+            float[] onFloor = walk(helper, floor, step);
+            float[] onWall = walk(helper, wall, step);
+            assertEq(helper, "on the floor it walks, " + step, LOCOMOTION, Math.round(onFloor[0]));
+            assertEq(helper, "on the wall too, " + step, LOCOMOTION, Math.round(onWall[0]));
+            assertEq(helper, "as fast, " + step, onFloor[1], onWall[1], 1e-3f);
+            assertEq(helper, "its legs the same way, " + step, onFloor[2], onWall[2], 0.1f);
+        }
+        helper.succeed();
+    }
+
+    /** Base, Speed and Direction after a few ticks of {@code step}, in the body's own frame, on ground facing {@code up}. */
+    private static float[] walk(GameTestHelper helper, Vector3f up, Vector3f step) {
+        Zombie body = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 3, 1));
+        PrefabInstance tree = null;
+        try {
+            MoverPrefabs.give(body).setUpDirectionOverride(true, up);
+            ESGameTestHelpers.tick(body);
+            tree = PrefabInstance.forEntity(body, () -> false).instantiate(PlayerPrefab.ID);
+            AnimGraphInstance instance = updateOnly(tree);
+            body.setYRot(0f);
+            body.yRotO = 0f;
+            body.yBodyRot = body.yBodyRotO = 0f;
+            body.setOnGround(true);
+            Vector3f moved = MovementUtils.localToWorld(up, new Vector3f(step));
+            for (int i = 0; i < 6; i++) {
+                move(body, instance, moved.x, moved.y, moved.z);
+            }
+            return new float[] {
+                param(instance, VanillaPlayerAnimUpdate.BASE),
+                param(instance, VanillaPlayerAnimUpdate.SPEED),
+                param(instance, VanillaPlayerAnimUpdate.DIRECTION)
+            };
+        } finally {
+            if (tree != null) {
+                tree.destroy();
+            }
+            body.discard();
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
