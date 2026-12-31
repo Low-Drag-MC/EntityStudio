@@ -186,7 +186,7 @@ public record MaterialParameterTrack(
                 // another body filled the slot: the one before gets its values back
                 restore();
                 written = renderer;
-                if (track.whenFinished == WhenFinished.RESTORE) {
+                if (context.restores(track.whenFinished)) {
                     for (Parameter parameter : keyed) {
                         boolean scalar = parameter.kind == ParameterKind.SCALAR;
                         SequenceRestores.capture(
@@ -213,7 +213,7 @@ public record MaterialParameterTrack(
 
         private void restore() {
             MeshRendererBase renderer = written;
-            if (renderer == null || track.whenFinished != WhenFinished.RESTORE) {
+            if (renderer == null || !context.restores(track.whenFinished)) {
                 return;
             }
             for (Parameter parameter : keyed) {

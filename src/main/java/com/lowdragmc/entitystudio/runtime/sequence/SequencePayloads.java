@@ -30,14 +30,20 @@ public final class SequencePayloads {
 
     /**
      * @param id       the playback's id on both sides from here on
+     * @param replaces the playback whose place it takes, over with this ({@link SequencePlayer#giveWay}); {@link #NONE}
+     *                 for none
+     * @param preview  whether it is an editor's preview
      * @param ref      the sequence, as the library names it; empty for one sent whole
      * @param inline   the sequence itself, when it has no name a client could look it up by
      * @param viewer   whether the receiving player looks through its cameras
+     * @param seed     {@link SequencePlayer#seed}
      * @param bindings who the slots filled on the server stand for
      * @param origins  the bindings measured from an origin of their own, as the server has it
      */
     public record Start(
             int id,
+            int replaces,
+            boolean preview,
             String ref,
             @Nullable CompoundTag inline,
             Vec3 origin,
@@ -48,9 +54,13 @@ public final class SequencePayloads {
             boolean viewer,
             float approach,
             int seeks,
+            int seed,
             List<Bound> bindings,
             List<Origin> origins)
             implements CustomPacketPayload {
+
+        /** No playback's id. */
+        public static final int NONE = -1;
 
         /** Decoding cap: more than any sequence has bindings is no server's start. */
         private static final int MAX_ORIGINS = 1024;
@@ -63,6 +73,8 @@ public final class SequencePayloads {
 
         private static void write(FriendlyByteBuf buffer, Start start) {
             buffer.writeVarInt(start.id);
+            buffer.writeVarInt(start.replaces);
+            buffer.writeBoolean(start.preview);
             buffer.writeUtf(start.ref);
             buffer.writeNbt(start.inline);
             buffer.writeVec3(start.origin);
@@ -73,6 +85,7 @@ public final class SequencePayloads {
             buffer.writeBoolean(start.viewer);
             buffer.writeFloat(start.approach);
             buffer.writeVarInt(start.seeks);
+            buffer.writeVarInt(start.seed);
             buffer.writeVarInt(start.bindings.size());
             for (Bound bound : start.bindings) {
                 buffer.writeUUID(bound.binding);
@@ -88,6 +101,8 @@ public final class SequencePayloads {
 
         private static Start read(FriendlyByteBuf buffer) {
             int id = buffer.readVarInt();
+            int replaces = buffer.readVarInt();
+            boolean preview = buffer.readBoolean();
             String ref = buffer.readUtf();
             CompoundTag inline = buffer.readNbt();
             Vec3 origin = buffer.readVec3();
@@ -98,6 +113,7 @@ public final class SequencePayloads {
             boolean viewer = buffer.readBoolean();
             float approach = buffer.readFloat();
             int seeks = buffer.readVarInt();
+            int seed = buffer.readVarInt();
             int count = buffer.readVarInt();
             List<Bound> bindings = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
@@ -112,7 +128,8 @@ public final class SequencePayloads {
                 origins.add(new Origin(buffer.readUUID(), buffer.readVec3(), buffer.readQuaternion()));
             }
             return new Start(
-                    id, ref, inline, origin, rotation, time, rate, paused, viewer, approach, seeks, bindings, origins);
+                    id, replaces, preview, ref, inline, origin, rotation, time, rate, paused, viewer, approach, seeks,
+                    seed, bindings, origins);
         }
 
         @Override

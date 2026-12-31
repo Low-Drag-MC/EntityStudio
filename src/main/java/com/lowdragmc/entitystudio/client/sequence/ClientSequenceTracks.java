@@ -16,7 +16,9 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.Begun;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackContext;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
@@ -177,7 +180,7 @@ final class ClientSequenceTracks {
          * Seed for effects caught up part-way. One per playback: scrubbing back and forth over one moment shows the same
          * picture, while another playback draws its own.
          */
-        private final long seed = new Random().nextLong();
+        private final long seed;
 
         private float[] scratch = new float[FxPropertyTypes.HDR_COLOR_CHANNELS];
 
@@ -207,6 +210,18 @@ final class ClientSequenceTracks {
         private Effects(FxTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
+            this.seed = seedOf(track, context.binding(), context.player().seed());
+        }
+
+        private static long seedOf(FxTrack track, SequenceBinding binding, int playing) {
+            int index = 0;
+            for (SequenceTrack each : binding.tracks()) {
+                if (each == track) {
+                    break;
+                }
+                index++;
+            }
+            return new Random((playing * 31L + binding.id().hashCode()) * 31L + index).nextLong();
         }
 
         @Nullable
@@ -229,7 +244,7 @@ final class ClientSequenceTracks {
                 show(time, played, false);
                 return;
             }
-            Map<FxHandle, FxTrack.Section> before = setAside();
+            Map<FxHandle, FxTrack.Section> before = setAside(paused);
             try {
                 show(time, played, true);
             } finally {
@@ -244,10 +259,11 @@ final class ClientSequenceTracks {
         }
 
         /**
-         * Takes everything alive off this track: it belongs to a moment the sequence is no longer at. Removed at once,
-         * but for what a held sequence has drawn, which is returned: it may be shown again at the moment put.
+         * Takes everything alive off this track: it belongs to a moment the sequence is no longer at.
+         *
+         * @param shownAgain it may be shown again at once: what has been drawn is returned, not removed
          */
-        private Map<FxHandle, FxTrack.Section> setAside() {
+        private Map<FxHandle, FxTrack.Section> setAside(boolean shownAgain) {
             Map<FxHandle, FxTrack.Section> alive = new IdentityHashMap<>(bursts);
             open.forEach((section, handle) -> alive.put(handle, section));
             open.clear();
@@ -255,7 +271,7 @@ final class ClientSequenceTracks {
             failed.clear();
             boolean drawn = ClientSequences.ticks() != putAt;
             putAt = ClientSequences.ticks();
-            if (paused && drawn) {
+            if (shownAgain && drawn) {
                 return alive;
             }
             alive.keySet().forEach(handle -> handle.stop(true));
@@ -469,6 +485,11 @@ final class ClientSequenceTracks {
             });
             open.clear();
             bursts.clear();
+        }
+
+        @Override
+        public void giveWay(Consumer<Runnable> afterwards) {
+            REPLACED.addAll(setAside(true).keySet());
         }
     }
 

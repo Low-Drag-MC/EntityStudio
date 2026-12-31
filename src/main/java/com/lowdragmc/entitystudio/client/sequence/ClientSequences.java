@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -95,8 +96,8 @@ public final class ClientSequences {
 
     /**
      * The bodies the shown preview plays on, as root vehicles; worked out once a tick, since it is asked on every
-     * frozen-or-not question of every body (TickRateManagerMixin). Kept while the preview is shown anew and this client
-     * is not told of its new playing yet, so a cast body is not held still for those ticks.
+     * frozen-or-not question of every body (TickRateManagerMixin). Kept once that playing is over, as the server goes
+     * on running them.
      */
     private static final Set<Entity> PLAYED_ON = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -282,6 +283,13 @@ public final class ClientSequences {
             ViewOverlays.remove(this);
             SequenceEye.release(this);
         }
+
+        /** The view is the next one's to take from this, not given back to the game in between. */
+        @Override
+        public void giveWay(Consumer<Runnable> afterwards) {
+            ViewOverlays.remove(this);
+            afterwards.accept(() -> SequenceEye.release(this));
+        }
     }
 
     /**
@@ -295,9 +303,8 @@ public final class ClientSequences {
         private float time;
 
         /**
-         * What this track's random ranges are picked by. Of the playback's number, the same for everybody watching
-         * it, so all see the same shake and the next playing picks afresh; and of whose track it is, so two cameras'
-         * shakes do not pick alike.
+         * What this track's random ranges are picked by. Of the playback's seed, so everybody watching it sees the same
+         * shake; and of whose track it is, so two cameras' shakes do not pick alike.
          */
         private final int seed;
 
@@ -305,7 +312,7 @@ public final class ClientSequences {
             this.track = track;
             this.context = context;
             SequenceBinding camera = context.binding();
-            this.seed = context.player().id() * 31
+            this.seed = context.player().seed() * 31
                     + (camera == null ? 0 : camera.id().hashCode());
             ViewOverlays.add(this);
         }

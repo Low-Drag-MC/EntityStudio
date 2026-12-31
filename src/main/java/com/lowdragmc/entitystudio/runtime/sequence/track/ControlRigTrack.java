@@ -726,7 +726,7 @@ public record ControlRigTrack(
             if (element == null || (type != null && element.settings().controlType != type)) {
                 return false;
             }
-            if (track.whenFinished == WhenFinished.RESTORE && !captured.contains(name)) {
+            if (context.restores(track.whenFinished) && !captured.contains(name)) {
                 // once a control: each capture is a holder, and the value goes back when the last holder lets go
                 captured.add(name);
                 SequenceRestores.capture(component, restoreKey(name), () -> {

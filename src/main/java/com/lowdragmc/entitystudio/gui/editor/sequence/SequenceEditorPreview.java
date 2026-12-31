@@ -961,7 +961,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             }
             return own;
         }
-        // between one playback and the next (shown again), as origin() keeps the last
+        // over (stopped by its own script, say), as origin() keeps the last
         return ownOrigins.getOrDefault(slot.id, origin);
     }
 

@@ -139,7 +139,7 @@ public record CustomPrimitiveDataTrack(ComponentPath component, List<Channel> ch
                 // another body filled the slot: the one before gets its numbers back
                 restore();
                 written = renderer;
-                if (track.whenFinished == WhenFinished.RESTORE) {
+                if (context.restores(track.whenFinished)) {
                     for (Channel channel : keyed) {
                         for (int i = 0; i < channel.written(); i++) {
                             int index = channel.index + i;
@@ -167,7 +167,7 @@ public record CustomPrimitiveDataTrack(ComponentPath component, List<Channel> ch
 
         private void restore() {
             MeshRendererBase renderer = written;
-            if (renderer == null || track.whenFinished != WhenFinished.RESTORE) {
+            if (renderer == null || !context.restores(track.whenFinished)) {
                 return;
             }
             for (Channel channel : keyed) {

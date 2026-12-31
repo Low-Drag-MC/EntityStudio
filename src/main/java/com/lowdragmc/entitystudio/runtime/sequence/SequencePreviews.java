@@ -73,9 +73,9 @@ import org.joml.Vector3f;
  * <p>The editor sends the sequence and its playhead; the server plays it held there — where the editor lays it out, or
  * a few blocks in front of the player — with the player as its one viewer. A role is stood in for by the prefab its
  * slot names for previewing, or left empty. The editor then steers it and resends the sequence when it changes, which
- * restarts it at the same moment on the same stand-ins in the same place. Played to its end it is held on its last
- * moment, where the editor's playhead stays: over, it would have let go of everything, and the picture would be the
- * game's again.
+ * restarts it at the same moment in the same place, on the same stand-ins and the same bodies it spawned
+ * ({@link SequenceHandover}). Played to its end it is held on its last moment, where the editor's playhead stays: over,
+ * it would have let go of everything, and the picture would be the game's again.
  *
  * <p>A role can be <b>cast</b> instead: filled with a body already in the level, named by the editor. The preview plays
  * on that body as a game would, and where it stood when cast is remembered: once let go of (uncast, or the preview
@@ -86,8 +86,8 @@ import org.joml.Vector3f;
  * {@code /es}.
  *
  * @implNote Unreal's Sequencer "Assign Actor" and its restoring of "pre-animated state" on close. Here only where the
- *     body stood is restored by this class; whatever else a track changes is put back by the track, as in any
- *     playback.
+ *     body stood is restored by this class; whatever else a track changes is put back by the track
+ *     ({@link TrackContext#restores}).
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SequencePreviews {
@@ -626,6 +626,13 @@ public final class SequencePreviews {
         return standInsShown.contains(body.getId());
     }
 
+    /** The playback shown goes on under another number, before the answer to its {@link Show} says so. */
+    static void shownAs(int before, int now) {
+        if (showing == before) {
+            showing = now;
+        }
+    }
+
     /** Called when this client leaves its server. */
     public static void forgetShown() {
         showing = -1;
@@ -652,7 +659,11 @@ public final class SequencePreviews {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
         registrar.playToServer(Show.TYPE, Show.STREAM_CODEC, SequencePreviews::show);
-        registrar.playToServer(Steer.TYPE, Steer.STREAM_CODEC, SequencePreviews::steer);
+        registrar.playToServer(Steer.TYPE, Steer.STREAM_CODEC, (steer, context) -> {
+            if (context.player() instanceof ServerPlayer player) {
+                steer(player, steer);
+            }
+        });
         registrar.playToServer(Close.TYPE, Close.STREAM_CODEC, (close, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 close(player);
@@ -912,50 +923,42 @@ public final class SequencePreviews {
             }
         }
         session.cameIn.removeIf(Entity::isRemoved);
-        // stopped first: what it spawned is gone before anybody is cast, and a body is put back by nothing but this
-        if (session.playing != null) {
-            session.playing.stop();
-            session.playing = null;
-        }
-        if (laidAfresh) {
-            // the stand-ins are made again there: one no track moves would stay where the sequence was
-            session.asked = place;
-            session.origin = laidOut(player, place);
-            session.standIns.values().forEach(Entity::discard);
-            session.standIns.clear();
-            session.standInPrefabs.clear();
-        }
-        cast(session, player, sequence, cast);
-        standIn(session, sequence);
-        startOver(session, sequence);
-        SequencePlayback playback = Sequences.play(level, sequence)
-                .origin(session.origin)
-                .viewers(player)
-                .paused()
-                .heldAtEnd()
-                .previewed();
-        for (SequenceBinding binding : sequence.bindings()) {
-            Cast real = session.cast.get(binding.id());
-            Entity body = real != null ? real.body() : session.standIns.get(binding.id());
-            if (body != null) {
-                playback.bind(binding.name(), body);
+        // over first: a body is put back by nothing but this
+        SequenceHandover left = session.playing == null ? null : session.playing.giveWay();
+        session.playing = null;
+        try {
+            if (laidAfresh) {
+                session.asked = place;
+                session.origin = laidOut(player, place);
             }
-        }
-        SequencePlayer started = playback.start();
-        if (started == null) {
-            return null;
-        }
-        session.playing = started;
-        if (time > 0f) {
-            started.seek(time);
-        }
-        if (playing) {
-            started.resume();
+            cast(session, player, sequence, cast, left);
+            standIn(session, sequence);
+            startOver(session, sequence);
+            SequencePlayback playback = Sequences.play(level, sequence)
+                    .origin(session.origin)
+                    .viewers(player)
+                    .startAt(time)
+                    .startPaused(!playing)
+                    .heldAtEnd()
+                    .previewed()
+                    .takesOver(left);
+            for (SequenceBinding binding : sequence.bindings()) {
+                Cast real = session.cast.get(binding.id());
+                Entity body = real != null ? real.body() : session.standIns.get(binding.id());
+                if (body != null) {
+                    playback.bind(binding.name(), body);
+                }
+            }
+            session.playing = playback.start();
+        } finally {
+            if (left != null) {
+                left.close();
+            }
         }
         if (session.editLevel) {
             tellStill(player, session);
         }
-        return started;
+        return session.playing;
     }
 
     /**
@@ -980,8 +983,15 @@ public final class SequencePreviews {
      * back where it stood; a newly asked one is found in the level and remembered with where it stands. One still
      * wanted keeps where it first stood: a sequence sent again is the same casting, not a new one from wherever the
      * last playing left the body.
+     *
+     * @param left what the last playing left: its own bodies are nobody's to cast
      */
-    private static void cast(Session session, ServerPlayer player, Sequence sequence, Map<UUID, UUID> wanted) {
+    private static void cast(
+            Session session,
+            ServerPlayer player,
+            Sequence sequence,
+            Map<UUID, UUID> wanted,
+            @Nullable SequenceHandover left) {
         Iterator<Map.Entry<UUID, Cast>> held = session.cast.entrySet().iterator();
         while (held.hasNext()) {
             Map.Entry<UUID, Cast> each = held.next();
@@ -1009,7 +1019,7 @@ public final class SequencePreviews {
                 body = ScenePreviews.bringInKept(sandbox, session.scene.saves().get(who));
                 broughtIn = body != null;
             }
-            if (body != null && body.isAlive() && mayCast(player, body)) {
+            if (body != null && body.isAlive() && mayCast(player, body) && (left == null || !left.made(body))) {
                 Entity root = body.getRootVehicle();
                 if (session.editLevel && !session.savesBefore.containsKey(root)) {
                     CompoundTag before = SceneObjects.save(root);
@@ -1156,10 +1166,8 @@ public final class SequencePreviews {
         session.cast.values().forEach(cast -> putBack(session, cast));
     }
 
-    private static void steer(Steer steer, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
-            return;
-        }
+    /** What {@link Steer} asks of {@code player}'s preview; nothing with none. */
+    public static void steer(ServerPlayer player, Steer steer) {
         Session session = SESSIONS.get(player.getUUID());
         SequencePlayer playing = session == null ? null : session.playing;
         if (playing == null || playing.isFinished()) {

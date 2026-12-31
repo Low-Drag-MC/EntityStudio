@@ -135,6 +135,14 @@ public final class TrackContext {
         return player.isViewer();
     }
 
+    /**
+     * Whether a track that says {@code whenFinished} puts back what it wrote. In an editor's preview always: it is
+     * played anew on the same bodies at every change of the sequence, and a track taken out must leave nothing on them.
+     */
+    public boolean restores(SequenceTrack.WhenFinished whenFinished) {
+        return whenFinished == SequenceTrack.WhenFinished.RESTORE || player.isPreview();
+    }
+
     /** To the playback's listeners and to the binding's own scripts. */
     public void fire(String name, CompoundTag payload) {
         fire(name, payload, Map.of());

@@ -20,7 +20,8 @@ import org.jetbrains.annotations.Nullable;
  *                   with, or empty
  * @param clientOnly for {@link Kind#SPAWN}: spawned by each client that plays the sequence, for itself, with no
  *                   entity under it — a camera, a prop nobody collides with. Never on a server
- * @param keep       for {@link Kind#SPAWN} on a server: left standing when the sequence ends rather than taken away
+ * @param keep       for {@link Kind#SPAWN} on a server: left standing when the sequence ends rather than taken away.
+ *                   Not one that is {@code clientOnly}, nor one of an editor's preview
  * @param disabled   left out of every playing ({@link Sequence#played}): nothing is spawned or bound for it and none
  *                   of its tracks plays. What names it (a shot through it, a look-at at it) finds nobody, as with a
  *                   role nobody fills. Kept in the file, to be switched back on

@@ -175,7 +175,7 @@ public record PropertyTrack(ComponentPath component, String property, RichCurve 
             if (component == null || member == null) {
                 return;
             }
-            if (capturedOn == null && track.whenFinished == WhenFinished.RESTORE) {
+            if (capturedOn == null && context.restores(track.whenFinished)) {
                 capturedOn = component;
                 SequenceRestores.capture(component, restoreKey(), () -> {
                     member.getter().get(component, value);

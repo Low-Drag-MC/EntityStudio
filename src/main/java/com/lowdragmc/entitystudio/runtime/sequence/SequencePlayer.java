@@ -82,8 +82,10 @@ public final class SequencePlayer {
     private final Map<UUID, SequenceTarget> targets = new LinkedHashMap<>();
     private final List<UUID> viewers = new ArrayList<>();
     private final List<TrackRuntime> runtimes = new ArrayList<>();
-    private final List<PrefabInstance> localSpawns = new ArrayList<>();
-    private final List<Entity> spawned = new ArrayList<>();
+
+    /** What this side made for its bindings, by id: taken away as they go, and at the end. */
+    private final Map<UUID, SequenceHandover.Made> made = new LinkedHashMap<>();
+
     private final Map<String, List<Consumer<SequenceEvent>>> listeners = new HashMap<>();
     private final List<Consumer<SequenceEvent>> everyEvent = new ArrayList<>();
     private final List<Consumer<Boolean>> finished = new ArrayList<>();
@@ -141,11 +143,15 @@ public final class SequencePlayer {
      */
     private final Set<UUID> present = new HashSet<>();
 
-    /** How to take away what this side made for one of those, while it is there. */
-    private final Map<UUID, Runnable> unmake = new HashMap<>();
-
     /** An editor's preview ({@link SequencePlayback#previewed}): events change the level only when their keys say so. */
     private boolean previewed;
+
+    /** What the playing this one takes the place of left to it; null for one that takes no other's. */
+    @Nullable
+    private SequenceHandover handover;
+
+    /** What random ranges are picked by. */
+    private int seed;
 
     /** While the director's tree is put into the level and its Begin Play runs ({@link #direct}). */
     private boolean directing;
@@ -169,6 +175,7 @@ public final class SequencePlayer {
 
     SequencePlayer(int id, Sequence sequence, String ref, Level level, SequenceOrigin origin, boolean viewer) {
         this.id = id;
+        this.seed = id;
         // a disabled binding is not in what is played, on either side
         this.sequence = sequence.played();
         this.ref = ref;
@@ -186,6 +193,27 @@ public final class SequencePlayer {
     /** The same number on the server and on every client it was told to. */
     public int id() {
         return id;
+    }
+
+    /**
+     * What a track picks its random ranges by: the same for everybody watching a playing, another for the next one.
+     * An editor's preview shown again keeps its own, so that a change of the sequence does not change those too.
+     */
+    public int seed() {
+        return seed;
+    }
+
+    /** Before {@link #begin}, on a client: the server's. */
+    void seed(int known) {
+        this.seed = known;
+    }
+
+    /** Before {@link #begin}: this takes the place of the playing that left {@code from}. */
+    void takesOver(@Nullable SequenceHandover from) {
+        handover = from;
+        if (from != null) {
+            seed = from.seed();
+        }
     }
 
     public Sequence sequence() {
@@ -276,7 +304,7 @@ public final class SequencePlayer {
         }
     }
 
-    /** Whether this is an editor's preview, on the server; a client's copy never says so. */
+    /** Whether this is an editor's preview, on both sides. */
     public boolean isPreview() {
         return previewed;
     }
@@ -773,6 +801,10 @@ public final class SequencePlayer {
     void begin(float startAt, float startRate, boolean paused) {
         this.rate = startRate;
         this.status = paused ? Status.PAUSED : Status.PLAYING;
+        if (handover != null && startAt <= 0f && !paused) {
+            // played from its top, as a game plays it: what it makes begins its play then too
+            handover.takeAwayMade();
+        }
         spawnOwn();
         // before anything is evaluated, so its Begin Play has run when the first events call it
         direct();
@@ -975,18 +1007,22 @@ public final class SequencePlayer {
      * Makes what this side makes of {@code binding} — on a server what everybody sees, on a client what only it has —
      * and fills its slot with it.
      *
-     * @return how to take it away again, or null when there is nothing for this side to make: a role, the other side's,
-     *     a body the caller handed in in its place, a prefab that is not there
+     * @return false when there is nothing for this side to make: a role, the other side's, a body the caller handed in
+     *     in its place, a prefab that is not there
      */
-    @Nullable
-    private Runnable make(SequenceBinding binding) {
+    private boolean make(SequenceBinding binding) {
         boolean client = level.isClientSide();
         if (binding.kind() == SequenceBinding.Kind.ROLE || binding.isLocal() != client) {
-            return null;
+            return false;
         }
         if (targets.containsKey(binding.id())) {
             // the caller handed in a body in place of the spawn
-            return null;
+            return false;
+        }
+        SequenceHandover.Made left = handover == null ? null : handover.take(binding, origin);
+        if (left != null) {
+            filled(left);
+            return true;
         }
         Quaternionf rotation = origin.treeRotation();
         PrefabInstance local = null;
@@ -998,7 +1034,7 @@ public final class SequencePlayer {
         } else {
             ResourceLocation prefab = ResourceLocation.tryParse(binding.prefab());
             if (prefab == null) {
-                return null;
+                return false;
             }
             if (client) {
                 local = LocalPrefabs.spawn(level, prefab, origin.position(), rotation, null);
@@ -1007,35 +1043,24 @@ public final class SequencePlayer {
                 // with the rest
                 StudioEntity body = StudioEntities.spawn(
                         server, prefab, origin.position(), rotation, StudioEntities.Options.DEFAULT, tree -> {
-                            Entity made = tree.host();
-                            if (made != null) {
-                                if (!binding.keep()) {
-                                    spawned.add(made);
-                                }
-                                targets.put(binding.id(), SequenceTarget.of(made));
+                            Entity host = tree.host();
+                            if (host != null) {
+                                filled(SequenceHandover.Made.of(binding, SequenceTarget.of(host)));
                             }
                         });
-                if (body == null || status == Status.FINISHED) {
-                    return null;
-                }
-                return () -> {
-                    spawned.remove(body);
-                    targets.remove(binding.id());
-                    body.discard();
-                };
+                return body != null && status != Status.FINISHED;
             }
         }
         if (local == null) {
-            return null;
+            return false;
         }
-        PrefabInstance made = local;
-        localSpawns.add(made);
-        targets.put(binding.id(), SequenceTarget.ofLocal(made));
-        return () -> {
-            localSpawns.remove(made);
-            targets.remove(binding.id());
-            LocalPrefabs.destroy(made);
-        };
+        filled(SequenceHandover.Made.of(binding, SequenceTarget.ofLocal(local)));
+        return true;
+    }
+
+    private void filled(SequenceHandover.Made by) {
+        made.put(by.binding().id(), by);
+        targets.put(by.binding().id(), by.target());
     }
 
     /**
@@ -1056,9 +1081,9 @@ public final class SequencePlayer {
             if (lifetime.isThereAt(at) && !awaited(binding)) {
                 if (there.add(binding.id())) {
                     present.add(binding.id());
-                    Runnable made;
+                    boolean came;
                     try {
-                        made = make(binding);
+                        came = make(binding);
                     } catch (RuntimeException e) {
                         // a body made while playing (its prefab's scripts begin as it is made): what threw as the
                         // playback began would have stopped it, and so does this
@@ -1070,8 +1095,7 @@ public final class SequencePlayer {
                         end(false);
                         return;
                     }
-                    if (made != null) {
-                        unmake.put(binding.id(), made);
+                    if (came) {
                         rebound(binding.id());
                     }
                     if (status == Status.FINISHED) {
@@ -1115,9 +1139,10 @@ public final class SequencePlayer {
                     }
                 }
                 present.remove(binding);
-                Runnable made = unmake.remove(binding);
-                if (made != null) {
-                    undo(made);
+                SequenceHandover.Made gone = made.remove(binding);
+                if (gone != null) {
+                    targets.remove(binding);
+                    undo(gone::takeAway);
                     rebound(binding);
                 }
             }
@@ -1199,6 +1224,13 @@ public final class SequencePlayer {
             played = null;
             if (was != null) {
                 was.finish();
+            }
+        }
+
+        @Override
+        public void giveWay(Consumer<Runnable> afterwards) {
+            if (played != null) {
+                played.giveWay(afterwards);
             }
         }
     }
@@ -1378,12 +1410,47 @@ public final class SequencePlayer {
         if (status == Status.FINISHED) {
             return;
         }
+        finish(completed, TrackRuntime::finish);
+        // each step guarded: one that throws must not leave the rest undone, nor clients and listeners untold
+        for (SequenceHandover.Made each : List.copyOf(made.values())) {
+            // an editor's preview leaves nothing in its level; a client's own tree nobody else would take away
+            if (previewed || !each.binding().keep() || each.target().local() != null) {
+                undo(each::takeAway);
+            }
+        }
+        made.clear();
+        undo(() -> Sequences.ended(this, completed));
+        tellFinished(completed);
+    }
+
+    /**
+     * Over, for another playing to take its place at once: as {@link #end}, but what the other may take over is left
+     * to it, and goes when that is {@linkplain SequenceHandover#close closed}. Its clients are not told: they hear of
+     * it with the other's start, and of its end only where that does not reach them.
+     *
+     * @return null for one that is over already
+     */
+    @Nullable
+    SequenceHandover giveWay() {
+        if (status == Status.FINISHED) {
+            return null;
+        }
+        SequenceHandover left = new SequenceHandover(this, made);
+        made.clear();
+        finish(false, runtime -> runtime.giveWay(left::afterwards));
+        Sequences.gone(this);
+        left.afterwards(() -> Sequences.tellEnded(this, false));
+        tellFinished(false);
+        return left;
+    }
+
+    private void finish(boolean completed, Consumer<TrackRuntime> last) {
         status = Status.FINISHED;
         playedOut = completed;
         // reverse order: what was written last is put back first
         for (int i = runtimes.size() - 1; i >= 0; i--) {
             TrackRuntime runtime = runtimes.get(i);
-            undo(runtime::finish);
+            undo(() -> last.accept(runtime));
         }
         runtimes.clear();
         // its End Play while what the sequence made is still there to be asked about
@@ -1393,20 +1460,11 @@ public final class SequencePlayer {
             undo(() -> LocalPrefabs.destroy(directing));
             DIRECTING.remove(directing);
         }
-        // what came and went is taken away with the rest below (a keep that is there at the end stays)
-        unmake.clear();
         there.clear();
         present.clear();
-        // each step guarded: one that throws must not leave the rest undone, nor clients and listeners untold
-        for (PrefabInstance local : localSpawns) {
-            undo(() -> LocalPrefabs.destroy(local));
-        }
-        localSpawns.clear();
-        for (Entity body : spawned) {
-            undo(body::discard);
-        }
-        spawned.clear();
-        undo(() -> Sequences.ended(this, completed));
+    }
+
+    private void tellFinished(boolean completed) {
         for (Consumer<Boolean> listener : List.copyOf(finished)) {
             try {
                 listener.accept(completed);

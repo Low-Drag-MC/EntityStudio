@@ -322,6 +322,15 @@ public final class SequencePlayback {
         return this;
     }
 
+    @Nullable
+    SequenceHandover takesOver;
+
+    /** Takes the place of the playing that {@linkplain SequencePlayer#giveWay left} this; null for no other's. */
+    SequencePlayback takesOver(@Nullable SequenceHandover from) {
+        this.takesOver = from;
+        return this;
+    }
+
     /** Hears {@code name} said by the sequence's event tracks, on the server. */
     public SequencePlayback onEvent(String name, Consumer<SequenceEvent> listener) {
         events.computeIfAbsent(name, key -> new ArrayList<>()).add(listener);

@@ -36,6 +36,8 @@ class SequencePayloadsTest {
         CompoundTag inline = SequenceCodec.write(SequenceDemo.build("estest:lunge", "estest:fall"));
         SequencePayloads.Start whole = new SequencePayloads.Start(
                 7,
+                6,
+                true,
                 "",
                 inline,
                 new Vec3(1.5, 64, -3.25),
@@ -46,6 +48,7 @@ class SequencePayloadsTest {
                 false,
                 0.4f,
                 3,
+                5,
                 List.of(
                         new SequencePayloads.Bound(SequenceBinding.idOf("attacker"), 41),
                         new SequencePayloads.Bound(SequenceBinding.idOf("victim"), 42)),
@@ -55,7 +58,22 @@ class SequencePayloadsTest {
         assertEquals(whole, sent(SequencePayloads.Start.STREAM_CODEC, whole));
 
         SequencePayloads.Start named = new SequencePayloads.Start(
-                8, "es:finisher", null, Vec3.ZERO, new Quaternionf(), 0f, 1f, false, true, 0f, 0, List.of(), List.of());
+                8,
+                SequencePayloads.Start.NONE,
+                false,
+                "es:finisher",
+                null,
+                Vec3.ZERO,
+                new Quaternionf(),
+                0f,
+                1f,
+                false,
+                true,
+                0f,
+                0,
+                8,
+                List.of(),
+                List.of());
         assertEquals(named, sent(SequencePayloads.Start.STREAM_CODEC, named));
     }
 

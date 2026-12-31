@@ -164,6 +164,11 @@ public final class PrefabLoader {
         }
     };
 
+    /** Moves whenever a prefab made earlier may not be what its file has now: one written here, a reload. */
+    public static int generation() {
+        return FILES.generation();
+    }
+
     /**
      * Every prefab installed on this side, for a command's suggestions and the editor's browser. Scans rather than
      * indexes, since an index could be stale; called when a human is choosing, never per tick.

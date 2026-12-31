@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import java.util.function.Consumer;
+
 /**
  * One track being played, for one playback on one side: made when the playback starts, asked once per evaluation (a
  * server's tick, a client's frame), and told when it is over.
@@ -35,4 +37,14 @@ public interface TrackRuntime {
 
     /** The playback is over: put back what is to be put back, let go of what was held. */
     default void finish() {}
+
+    /**
+     * The playback is over, and another takes its place before the next frame (an editor's preview that was changed). For
+     * what a picture must not be without in between; the rest {@linkplain #finish finishes}.
+     *
+     * @param afterwards given what is to be done once the other has begun
+     */
+    default void giveWay(Consumer<Runnable> afterwards) {
+        finish();
+    }
 }

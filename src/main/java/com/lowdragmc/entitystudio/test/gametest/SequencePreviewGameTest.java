@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
@@ -23,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -40,8 +42,10 @@ import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePayloads;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
@@ -50,6 +54,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.PlayerTrips;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -60,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -71,7 +77,9 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -101,6 +109,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -497,8 +506,8 @@ public final class SequencePreviewGameTest {
     }
 
     /**
-     * A preview is laid out where its editor asks, its stand-ins made again there; asked for again as it was, it stays
-     * as it is. A place that is no place (in no loaded part of the level, not a number) is not taken: the preview is
+     * A preview is laid out where its editor asks, its stand-ins put there; asked for again as it was, it stays as it
+     * is. A place that is no place (in no loaded part of the level, not a number) is not taken: the preview is
      * laid out in front of the player, as with none asked for.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -533,13 +542,13 @@ public final class SequencePreviewGameTest {
                         && Mth.degreesDifferenceAbs(placed.origin().yaw(), 90f) < 0.01f);
         assertTrue(
                 helper,
-                "⭐ and its stand-in is made again there, the one left behind taken away",
-                first.isRemoved() && second != null && second.position().distanceTo(there) < NEAR);
+                "⭐ and its stand-in is put there, the same one",
+                second == first && first.isAlive() && second.position().distanceTo(there) < NEAR);
 
         SequencePlayer again = SequencePreviews.show(player, sequence, 1f, false, Map.of(), asked);
         assertTrue(
                 helper,
-                "asked for again as it was, nothing of it is made again",
+                "asked for again as it was, it stays there",
                 again != null
                         && again.entity("body") == second
                         && again.origin().position().distanceTo(there) < NEAR);
@@ -646,6 +655,261 @@ public final class SequencePreviewGameTest {
         SequencePreviews.close(player);
         helper.getLevel().getServer().getPlayerList().remove(player);
         helper.succeed();
+    }
+
+    /**
+     * A sequence changed is shown again on the bodies it spawned, put where it has them now: made anew they would be
+     * gone from the picture meanwhile. One whose prefab is another one, or was saved since, is made anew; one no longer
+     * in the sequence goes; and none is left once the preview is over, one kept when the sequence ends neither.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aChangedPreviewGoesOnWithTheBodiesItSpawned(GameTestHelper helper) {
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(FILMED, SequencePreviewGameTest::filmed);
+        ServerPlayer player = player(helper);
+        BiFunction<ResourceLocation, Float, Sequence> spawning = (prefab, back) -> Sequence.builder()
+                .duration(2f)
+                .spawn("body", prefab.toString(), tracks -> tracks.transform(keys -> at(keys, back)))
+                .spawnAndKeep("kept", STAND_IN.toString(), tracks -> {})
+                .build();
+
+        SequencePlayer shown = SequencePreviews.show(player, spawning.apply(STAND_IN, 2f), 0.5f, false);
+        Entity body = shown == null ? null : shown.entity("body");
+        Entity kept = shown == null ? null : shown.entity("kept");
+        assertTrue(helper, "both are spawned", body != null && kept != null);
+        assertTrue(helper, "and its player told", shown.wasToldForTests(player.getUUID()));
+        kept.moveTo(kept.getX() + 1, kept.getY(), kept.getZ());
+
+        SequencePlayer moved = SequencePreviews.show(player, spawning.apply(STAND_IN, 3f), 0.5f, false);
+        assertTrue(helper, "shown anew", moved != null && moved != shown && shown.isFinished());
+        assertTrue(
+                helper,
+                "⭐ on the bodies there",
+                moved.entity("body") == body && moved.entity("kept") == kept && body.isAlive() && kept.isAlive());
+        assertTrue(
+                helper,
+                "⭐ where the sequence has it now",
+                body.position().distanceTo(moved.origin().toLevel(0f, 0f, -3f)) < NEAR);
+        assertTrue(
+                helper,
+                "⭐ and at the origin, where it has nothing to say of one",
+                kept.position().distanceTo(moved.origin().position()) < NEAR);
+        assertTrue(
+                helper,
+                "⭐ its player told of it in the other's place, not of the other's end",
+                moved.wasToldForTests(player.getUUID()) && !shown.wasToldForTests(player.getUUID()));
+
+        SequencePlayer other = SequencePreviews.show(player, spawning.apply(FILMED, 3f), 0.5f, false);
+        Entity second = other == null ? null : other.entity("body");
+        assertTrue(
+                helper,
+                "⭐ of another prefab, it is made anew",
+                body.isRemoved() && second != null && second != body && other.entity("kept") == kept);
+
+        ESAssets.reloaded();
+        SequencePlayer reloaded = SequencePreviews.show(player, spawning.apply(FILMED, 3f), 0.5f, false);
+        assertTrue(
+                helper,
+                "⭐ and once the prefabs may have changed",
+                second.isRemoved() && reloaded.entity("body") != null && kept.isRemoved());
+
+        Entity third = reloaded.entity("body");
+        Entity left = reloaded.entity("kept");
+        SequencePreviews.show(player, Sequence.builder().duration(2f).build(), 0.5f, false);
+        assertTrue(helper, "⭐ in the sequence no longer, they are gone", third.isRemoved() && left.isRemoved());
+
+        SequencePlayer last = SequencePreviews.show(player, spawning.apply(STAND_IN, 2f), 0.5f, false);
+        Entity standing = last.entity("kept");
+        assertTrue(helper, "spawned again", standing != null && standing.isAlive());
+        SequencePreviews.close(player);
+        assertTrue(helper, "⭐ closed, none is left", standing.isRemoved());
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
+    /**
+     * Played from its top a preview is a playing from the start: what it spawns begins its play then too. A body that is
+     * there only part of the time is gone on with while it is there, and gone where it is not.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewPlayedFromItsTopSpawnsAnewAndALifetimeEndsWhereItEnds(GameTestHelper helper) {
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = player(helper);
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .spawn("body", STAND_IN.toString(), tracks -> tracks.lifetime(new LifetimeTrack.Section(0f, 1f)))
+                .build();
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0.5f, false);
+        Entity body = shown == null ? null : shown.entity("body");
+        assertTrue(helper, "it is there", body != null);
+
+        SequencePlayer again = SequencePreviews.show(player, sequence, 0.7f, false);
+        assertTrue(helper, "⭐ shown again while it is there, the same", again.entity("body") == body && body.isAlive());
+        SequencePlayer after = SequencePreviews.show(player, sequence, 1.5f, false);
+        assertTrue(helper, "⭐ past its time, gone", after.entity("body") == null && body.isRemoved());
+
+        SequencePlayer back = SequencePreviews.show(player, sequence, 0f, false);
+        Entity held = back.entity("body");
+        assertTrue(helper, "there at the top", held != null);
+        SequencePlayer played = SequencePreviews.show(player, sequence, 0f, true);
+        Entity anew = played.entity("body");
+        assertTrue(
+                helper, "⭐ played from the top, spawned anew", held.isRemoved() && anew != null && played.isPlaying());
+        SequencePlayer changed = SequencePreviews.show(player, sequence, 0.2f, true);
+        assertTrue(
+                helper,
+                "⭐ changed as it plays, gone on with",
+                changed.entity("body") == anew && anew.isAlive() && changed.isPlaying());
+
+        SequencePreviews.close(player);
+        assertTrue(helper, "closed, gone", anew.isRemoved());
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
+    /** A body the preview spawned that got on something goes wherever that does: made anew, to stand where it is wanted. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnedBodyThatRidesIsMadeAnew(GameTestHelper helper) {
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = player(helper);
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .spawn("body", STAND_IN.toString(), tracks -> {})
+                .build();
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0.5f, false);
+        Entity body = shown == null ? null : shown.entity("body");
+        Pig ridden = pig(helper, 3, 3);
+        assertTrue(helper, "it gets on", body != null && body.startRiding(ridden, true));
+
+        SequencePlayer again = SequencePreviews.show(player, sequence, 0.5f, false);
+        Entity anew = again.entity("body");
+        assertTrue(
+                helper,
+                "⭐ made anew, on nothing",
+                body.isRemoved() && anew != null && anew != body && !anew.isPassenger());
+        assertTrue(
+                helper,
+                "⭐ where the sequence has it",
+                anew.position().distanceTo(again.origin().position()) < NEAR);
+        assertTrue(helper, "what it rode stands", ridden.isAlive());
+        SequencePreviews.close(player);
+        leave(helper, player, ridden);
+        helper.succeed();
+    }
+
+    /**
+     * A preview shown again keeps the seed it began with, and tells it to whoever comes near later: they would see other
+     * picks of its random ranges than its editor does.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void whoComesLaterIsToldTheSeedAPreviewKept(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Sequence sequence = Sequence.builder().duration(2f).build();
+        SequencePlayer first = SequencePreviews.show(player, sequence, 0.5f, false);
+        SequencePlayer again = SequencePreviews.show(player, sequence, 0.7f, false);
+        assertTrue(
+                helper,
+                "another playing with the first's seed",
+                first != null && again.id() != first.id() && again.seed() == first.seed());
+        ServerPlayer later = player(helper);
+        EmbeddedChannel channel =
+                (EmbeddedChannel) later.connection.getConnection().channel();
+        ChannelAttributes.getOrCreateCommonChannels(later.connection.getConnection(), ConnectionProtocol.PLAY)
+                .add(SequencePayloads.Start.TYPE.id());
+        int[] told = {-1};
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    channel.flushOutbound();
+                    for (Object sent; (sent = channel.readOutbound()) != null; ) {
+                        if (sent instanceof ClientboundCustomPayloadPacket packet
+                                && packet.payload() instanceof SequencePayloads.Start start
+                                && start.id() == again.id()) {
+                            told[0] = start.seed();
+                        }
+                    }
+                    assertTrue(helper, "told of the playing", told[0] >= 0);
+                })
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ and of its seed", first.seed(), told[0]);
+                    SequencePreviews.close(player);
+                    helper.getLevel().getServer().getPlayerList().remove(player);
+                    helper.getLevel().getServer().getPlayerList().remove(later);
+                })
+                .thenSucceed();
+    }
+
+    /** A body the preview spawned is still there as it is shown again, and is nobody to cast. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThePreviewSpawnedIsNobodyToCast(GameTestHelper helper) {
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = player(helper);
+        Sequence sequence = role(Sequence.builder().duration(2f), "role", 2f)
+                .spawn("body", STAND_IN.toString(), tracks -> {})
+                .build();
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0.5f, false);
+        Entity body = shown == null ? null : shown.entity("body");
+        assertTrue(helper, "spawned", body != null);
+        SequencePlayer cast = SequencePreviews.show(
+                player, sequence, 0.5f, false, Map.of(sequence.binding("role").id(), body.getUUID()));
+        assertTrue(
+                helper,
+                "⭐ not cast, and still the sequence's own",
+                SequencePreviews.castOf(player).isEmpty()
+                        && cast.entity("role") == null
+                        && cast.entity("body") == body);
+        SequencePreviews.close(player);
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
+    /**
+     * A track that keeps what it wrote as the sequence ends keeps nothing on a preview's body: taken out of the sequence,
+     * it would otherwise still be seen on the body gone on with.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTrackTakenOutOfAPreviewLeavesNothingOnItsBody(GameTestHelper helper) {
+        Prefabs.register(FILMED, SequencePreviewGameTest::filmed);
+        ServerPlayer player = player(helper);
+        Sequence keyed = Sequence.builder()
+                .duration(2f)
+                .spawn(
+                        "body",
+                        FILMED.toString(),
+                        tracks -> tracks.property("camera", "fieldOfView", keys -> keys.key(0f, 30f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP)))
+                .build();
+        Sequence unkeyed = Sequence.builder()
+                .duration(2f)
+                .spawn("body", FILMED.toString(), tracks -> {})
+                .build();
+        SequencePlayer shown = SequencePreviews.show(player, keyed, 0.5f, false);
+        CameraComponent camera = ESEntityRuntime.find(shown.entity("body"), CameraComponent.class);
+        assertTrue(helper, "it has its camera", camera != null);
+        assertEq(helper, "keyed", 30f, camera.fov, 1e-4f);
+        SequencePlayer without = SequencePreviews.show(player, unkeyed, 0.5f, false);
+        assertTrue(
+                helper, "the same body", ESEntityRuntime.find(without.entity("body"), CameraComponent.class) == camera);
+        assertEq(helper, "⭐ as it was made", FILMED_FOV, camera.fov, 1e-4f);
+        SequencePreviews.close(player);
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
+    private static final ResourceLocation FILMED = ResourceLocation.fromNamespaceAndPath("estest", "preview_filmed");
+    private static final float FILMED_FOV = 55f;
+
+    private static ESObject filmed() {
+        ESObject root = new ESObject("Filmed");
+        CameraComponent camera = new CameraComponent();
+        camera.fov = FILMED_FOV;
+        root.addComponent(camera);
+        return root;
     }
 
     /**

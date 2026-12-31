@@ -231,6 +231,7 @@ public final class Sequences {
         player.approach(playback.approach);
         player.heldAtEnd(playback.heldAtEnd);
         player.previewed(playback.previewed);
+        player.takesOver(playback.takesOver);
         for (String name : playback.protect) {
             SequenceBinding binding = sequence.binding(name);
             if (binding != null) {
@@ -244,7 +245,7 @@ public final class Sequences {
         // part-way in is arrived at, not played to: nothing before it is said
         begin(player, Math.min(playback.startAt, sequence.duration()), playback.rate, playback.paused);
         if (!player.isFinished()) {
-            tell(player);
+            tell(player, playback.takesOver);
         }
         return player;
     }
@@ -437,7 +438,7 @@ public final class Sequences {
             if (say && !player.isFinished()) {
                 // and anyone come near since is told of it as it is now, joining part-way without playing what it
                 // missed
-                tell(player);
+                tell(player, null);
             }
         }
     }
@@ -491,7 +492,8 @@ public final class Sequences {
         return false;
     }
 
-    private static void tell(SequencePlayer player) {
+    /** @param from what it takes over as it begins: its clients put it in the place of what they were told of before */
+    private static void tell(SequencePlayer player, @Nullable SequenceHandover from) {
         List<SequencePayloads.Bound> bound = new ArrayList<>();
         player.targets().forEach((binding, target) -> {
             Entity entity = target.entity();
@@ -508,10 +510,13 @@ public final class Sequences {
                 continue;
             }
             player.told().add(each.getUUID());
+            boolean replaces = from != null && from.told().remove(each.getUUID());
             ESPackets.sendTo(
                     each,
                     new SequencePayloads.Start(
                             player.id(),
+                            replaces ? from.id() : SequencePayloads.Start.NONE,
+                            player.isPreview(),
                             player.ref(),
                             player.ref().isEmpty() ? SequenceCodec.write(player.sequence()) : null,
                             player.origin().position(),
@@ -522,6 +527,7 @@ public final class Sequences {
                             player.viewers().contains(each.getUUID()),
                             player.approach(),
                             player.seeks(),
+                            player.seed(),
                             bound,
                             origins));
         }
@@ -559,12 +565,20 @@ public final class Sequences {
 
     /** A playback is over on its side: forgotten here, and a server's clients are told. */
     static void ended(SequencePlayer player, boolean completed) {
+        gone(player);
+        tellEnded(player, completed);
+    }
+
+    static void gone(SequencePlayer player) {
         synchronized (PLAYING) {
             List<SequencePlayer> players = PLAYING.get(player.level());
             if (players != null) {
                 players.remove(player);
             }
         }
+    }
+
+    static void tellEnded(SequencePlayer player, boolean completed) {
         if (!player.isClient()) {
             SequencePayloads.Stop stop = new SequencePayloads.Stop(player.id(), completed);
             for (ServerPlayer each : told(player)) {
@@ -611,12 +625,16 @@ public final class Sequences {
         if (byId(level, start.id()) != null) {
             return;
         }
+        SequencePlayer before = byId(level, start.replaces());
         Sequence sequence = start.inline() != null ? SequenceCodec.read(start.inline()) : find(start.ref(), true);
         if (sequence == null) {
             WarnOnce.warn(
                     "sequence-missing-client:" + start.ref(),
                     "the server plays sequence '{}', which this client has not got",
                     start.ref());
+            if (before != null) {
+                before.end(false);
+            }
             return;
         }
         SequencePlayer player = new SequencePlayer(
@@ -633,9 +651,20 @@ public final class Sequences {
             player.origin(own.binding(), new SequenceOrigin(own.position(), own.rotation()));
         }
         player.approach(start.approach());
-        add(player);
+        player.previewed(start.preview());
         player.seeks(start.seeks());
-        begin(player, start.time(), start.rate(), start.paused());
+        SequenceHandover left = before == null ? null : before.giveWay();
+        player.takesOver(left);
+        player.seed(start.seed());
+        add(player);
+        try {
+            begin(player, start.time(), start.rate(), start.paused());
+        } finally {
+            if (left != null) {
+                left.close();
+                SequencePreviews.shownAs(start.replaces(), start.id());
+            }
+        }
     }
 
     static void receive(Level level, SequencePayloads.Rebind rebind) {
