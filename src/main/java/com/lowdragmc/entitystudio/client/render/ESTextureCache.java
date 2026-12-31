@@ -8,7 +8,12 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.TextureUtil;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +22,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.stb.STBImage;
+import org.lwjgl.system.MemoryUtil;
 
 /**
  * Texture registry: resolves an imported texture name to a live GPU texture by
@@ -83,7 +90,7 @@ public final class ESTextureCache {
             return null;
         }
         try (var in = AssetFiles.open(file)) {
-            return new Prefetched(textureName, file, NativeImage.read(in));
+            return new Prefetched(textureName, file, decode(in));
         } catch (Exception e) {
             return null; // the draw reads it again and says why
         }
@@ -192,10 +199,46 @@ public final class ESTextureCache {
             return MissingTextureAtlasSprite.getLocation();
         }
         try (var in = AssetFiles.open(file)) {
-            return register(file, NativeImage.read(in));
+            return register(file, decode(in));
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to load preview texture {}", file, e);
             return MissingTextureAtlasSprite.getLocation();
+        }
+    }
+
+    /**
+     * A PNG or a JPEG, the two glTF allows, told apart by their bytes: a glTF need not say which an image is, and the
+     * file is then named as a PNG. {@link NativeImage#read} takes a PNG alone.
+     */
+    static NativeImage decode(InputStream in) throws IOException {
+        ByteBuffer bytes = TextureUtil.readResource(in);
+        try {
+            bytes.flip();
+            boolean jpeg = bytes.limit() > 2 && bytes.get(0) == (byte) 0xFF && bytes.get(1) == (byte) 0xD8;
+            return jpeg ? decodeJpeg(bytes) : NativeImage.read(bytes);
+        } finally {
+            MemoryUtil.memFree(bytes);
+        }
+    }
+
+    private static NativeImage decodeJpeg(ByteBuffer bytes) throws IOException {
+        int[] width = new int[1];
+        int[] height = new int[1];
+        ByteBuffer rgba = STBImage.stbi_load_from_memory(bytes, width, height, new int[1], 4);
+        if (rgba == null) {
+            throw new IOException("Could not load image: " + STBImage.stbi_failure_reason());
+        }
+        try {
+            NativeImage image = new NativeImage(width[0], height[0], false);
+            IntBuffer pixels = rgba.asIntBuffer();
+            for (int y = 0; y < height[0]; y++) {
+                for (int x = 0; x < width[0]; x++) {
+                    image.setPixelRGBA(x, y, pixels.get());
+                }
+            }
+            return image;
+        } finally {
+            STBImage.stbi_image_free(rgba);
         }
     }
 
