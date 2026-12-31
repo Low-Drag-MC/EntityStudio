@@ -6,12 +6,15 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.Arrays;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
  * Writes a submesh into a vanilla {@link VertexConsumer}: the CPU fallback ({@code RenderPath.CPU}), for rigid and
- * skinned meshes alike when the GPU path did not happen.
+ * skinned meshes alike when the GPU path did not happen. Into which buffer is {@link FallbackBuffers}'s.
  *
  * <p>Every triangle goes out as a degenerate quad {@code (v0, v1, v2, v2)}, because the entity render types are
  * QUADS-mode.
@@ -25,11 +28,21 @@ public final class MeshDrawHelper {
     private MeshDrawHelper() {}
 
     /**
+     * Whether a section goes into the pass's own buffers. Asked once for all its passes: a glint is drawn only where the
+     * base has left its depth, so it must not be drawn before it.
+     */
+    public static boolean share(SubMesh submesh, int passes) {
+        return FallbackBuffers.share(submesh.indices().length / 3 * 4L * passes);
+    }
+
+    /**
      * @param texture what the mesh's 0..1 UVs are mapped onto: the whole texture, or an atlas sprite's rectangle, as
      *                vanilla's {@code SpriteCoordinateExpander} maps a model drawn with one
+     * @param shared  {@link #share}'s answer for the section
      */
     public static void drawSubMesh(
-            VertexConsumer consumer,
+            MultiBufferSource buffers,
+            RenderType type,
             PoseStack.Pose pose,
             SubMesh submesh,
             float[] positions,
@@ -39,12 +52,59 @@ public final class MeshDrawHelper {
             float tintB,
             float tintA,
             int packedLight,
-            ResolvedTexture texture) {
+            ResolvedTexture texture,
+            boolean shared) {
         int[] indices = submesh.indices();
         int[] lights = (packedLight & LevelLightVolume.PER_VERTEX) == 0
                 ? null
                 : light(pose, positions, normals, indices, packedLight & ~LevelLightVolume.PER_VERTEX);
-        for (int i = 0; i < indices.length; i += 3) {
+        int triangles = indices.length / 3;
+        int step = shared ? triangles : FallbackBuffers.OWN_TRIANGLES;
+        for (int from = 0; from < triangles; from += step) {
+            write(
+                    shared ? buffers.getBuffer(type) : FallbackBuffers.own(type),
+                    pose,
+                    submesh,
+                    positions,
+                    normals,
+                    from,
+                    Math.min(from + step, triangles),
+                    tintR,
+                    tintG,
+                    tintB,
+                    tintA,
+                    packedLight,
+                    lights,
+                    texture);
+            if (!shared) {
+                FallbackBuffers.drawOwn(type);
+            }
+            RenderPaths.countDrawCall();
+        }
+    }
+
+    /**
+     * Triangles {@code from} to {@code to}, the last not among them.
+     *
+     * @param lights each vertex's own, or null for {@code packedLight} on all
+     */
+    static void write(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            SubMesh submesh,
+            float[] positions,
+            float[] normals,
+            int from,
+            int to,
+            float tintR,
+            float tintG,
+            float tintB,
+            float tintA,
+            int packedLight,
+            int @Nullable [] lights,
+            ResolvedTexture texture) {
+        int[] indices = submesh.indices();
+        for (int i = from * 3; i < to * 3; i += 3) {
             for (int corner = 0; corner < 4; corner++) {
                 int index = indices[i + Math.min(corner, 2)];
                 emit(

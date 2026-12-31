@@ -48,6 +48,7 @@ public final class ESRenderCaches {
         GlowMasks.sweep();
         LevelLightVolume.sweep();
         IrisVertexLight.sweep();
+        FallbackBuffers.sweep();
     }
 
     /**
@@ -83,9 +84,10 @@ public final class ESRenderCaches {
         MaterialPassCache.releaseAll();
         // the cloth builds kept for sharing, each holding its cloth, mesh and rig, and so the mesh's buffers above
         ClothBuilds.clear();
-        // the two draw paths' own scratch
+        // the draw paths' own scratch
         InstanceBatcher.releaseAll();
         MeshDrawCall.releaseAll();
+        FallbackBuffers.releaseAll();
         // the level's light kept for meshes lit where their vertices are, which holds on to the level (doc 82)
         LevelLightVolume.releaseAll();
         IrisVertexLight.releaseAll();

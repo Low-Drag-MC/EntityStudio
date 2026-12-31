@@ -46,7 +46,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -1003,10 +1002,11 @@ public final class MeshDrawing {
             StudioProfiler.endSkin();
         }
         StudioProfiler.beginSubmit();
+        boolean shared = MeshDrawHelper.share(submesh, passes.size());
         for (DrawMaterial pass : passes) {
-            VertexConsumer consumer = context.bufferSource().getBuffer(pass.cpuRenderType());
             MeshDrawHelper.drawSubMesh(
-                    consumer,
+                    context.bufferSource(),
+                    pass.cpuRenderType(),
                     pose,
                     submesh,
                     skinned ? SKINNER.positions() : submesh.positions(),
@@ -1016,8 +1016,8 @@ public final class MeshDrawing {
                     pass.b(),
                     pass.a(),
                     light,
-                    pass.packTexture());
-            RenderPaths.countDrawCall();
+                    pass.packTexture(),
+                    shared);
         }
         StudioProfiler.endSubmit();
         StudioProfiler.countDraw();

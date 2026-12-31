@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
@@ -32,8 +34,73 @@ class MeshDrawHelperTest {
     private static Recorded draw(SubMesh mesh, float[] positions, int light) {
         Recorded recorded = new Recorded();
         MeshDrawHelper.drawSubMesh(
-                recorded, new PoseStack().last(), mesh, positions, mesh.normals(), 1, 1, 1, 1, light, TEXTURE);
+                type -> recorded,
+                null,
+                new PoseStack().last(),
+                mesh,
+                positions,
+                mesh.normals(),
+                1,
+                1,
+                1,
+                1,
+                light,
+                TEXTURE,
+                true);
         return recorded;
+    }
+
+    @Test
+    void aMeshWrittenInPartsIsTheMeshWrittenWhole() {
+        SubMesh mesh = square();
+        int[] lights = {10, 11, 12, 13};
+        Recorded whole = new Recorded();
+        writeRange(whole, mesh, 0, 2, lights);
+        Recorded parts = new Recorded();
+        writeRange(parts, mesh, 0, 1, lights);
+        writeRange(parts, mesh, 1, 2, lights);
+        assertEquals(List.of(0, 1, 2, 2, 0, 2, 3, 3), whole.vertices);
+        assertEquals(List.of(10, 11, 12, 12, 10, 12, 13, 13), whole.lights);
+        assertEquals(whole.vertices, parts.vertices);
+        assertEquals(whole.lights, parts.lights);
+    }
+
+    private static void writeRange(Recorded into, SubMesh mesh, int from, int to, int[] lights) {
+        MeshDrawHelper.write(
+                into,
+                new PoseStack().last(),
+                mesh,
+                mesh.positions(),
+                mesh.normals(),
+                from,
+                to,
+                1,
+                1,
+                1,
+                1,
+                0,
+                lights,
+                TEXTURE);
+    }
+
+    @Test
+    void aFramesVerticesGoIntoThePassesBuffersUpToTheirLimit() {
+        int frame = 1_000_001;
+        int most = FallbackBuffers.SHARED_VERTICES;
+        assertTrue(FallbackBuffers.share(most - 8, frame));
+        assertFalse(FallbackBuffers.share(12, frame));
+        assertFalse(FallbackBuffers.share(Integer.MAX_VALUE, frame));
+        assertTrue(FallbackBuffers.share(8, frame), "a smaller one still fits");
+        assertFalse(FallbackBuffers.share(4, frame));
+        assertTrue(FallbackBuffers.share(most, frame + 1), "the next frame's are its own");
+    }
+
+    @Test
+    void aSectionsPassesGoIntoThePassesBuffersTogetherOrNotAtAll() {
+        FallbackBuffers.share(0, 1_000_003);
+        assertTrue(FallbackBuffers.share(FallbackBuffers.SHARED_VERTICES - 12));
+        assertFalse(MeshDrawHelper.share(square(), 2), "room for the base's eight, not for its glint's too");
+        assertTrue(MeshDrawHelper.share(square(), 1));
     }
 
     @Test
