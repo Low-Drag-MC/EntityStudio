@@ -1,16 +1,20 @@
 package com.lowdragmc.entitystudio.client.render.mesh;
 
 import com.lowdragmc.entitystudio.client.render.ESVertexFormats;
+import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.system.MemoryUtil;
 
@@ -39,6 +43,16 @@ public final class MeshRenderData implements AutoCloseable {
     private final int skinBuffer;
 
     private final int indexBuffer;
+
+    /** For {@link #hullTexture}. Weakly: the shared buffers are kept while their mesh is ({@link MeshRenderCache}). */
+    private final WeakReference<Mesh> mesh;
+
+    /** Of a deformed copy, for {@link #hullTexture}: every vertex's now, packed. Null for the mesh as authored. */
+    private final int @Nullable [] normals;
+
+    private int hullBuffer = -1;
+    private int hullTexture = -1;
+    private int hullBytes;
 
     /** One vertex array per way of binding, built on first use: few meshes are drawn every way. */
     private final int[] arrays = {-1, -1, -1};
@@ -74,10 +88,12 @@ public final class MeshRenderData implements AutoCloseable {
      */
     public MeshRenderData(Mesh mesh, @Nullable MeshStreams.Deformed[] deformed) {
         RenderSystem.assertOnRenderThread();
+        this.mesh = new WeakReference<>(mesh);
         this.streams = new MeshStreams(mesh);
+        this.normals = deformed == null ? null : new int[streams.vertexCount()];
         this.geometryBuffer = upload(
                 streams.geometryBytes(),
-                out -> streams.writeGeometry(mesh, out, deformed),
+                out -> writeGeometry(mesh, out, deformed),
                 GL15.GL_ARRAY_BUFFER,
                 deformed == null ? GL15.GL_STATIC_DRAW : GL15.GL_DYNAMIC_DRAW);
         this.staticBuffer = upload(
@@ -130,9 +146,50 @@ public final class MeshRenderData implements AutoCloseable {
         return indexBuffer;
     }
 
+    /**
+     * The buffer texture of the mesh's {@link HullGroups}, made when a program first reads it: few meshes are drawn by
+     * one. A deformed copy's have the normals it has now, and are the mesh's as authored otherwise: two vertices a shape
+     * parts are still pushed out the same way.
+     */
+    public int hullTexture() {
+        if (hullTexture < 0 && !closed) {
+            int[] groups = hullGroups(mesh.get());
+            hullBytes = groups.length * Integer.BYTES;
+            hullBuffer = GlStateManager._glGenBuffers();
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, hullBuffer);
+            GL15.glBufferData(
+                    GL15.GL_ARRAY_BUFFER, groups, normals == null ? GL15.GL_STATIC_DRAW : GL15.GL_DYNAMIC_DRAW);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            hullTexture = GlStateManager._genTexture();
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, hullTexture);
+            GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R32I, hullBuffer);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
+        }
+        return Math.max(hullTexture, 0);
+    }
+
+    /** The mesh's, or none for any vertex when they are more than a buffer texture can address. */
+    private int[] hullGroups(@Nullable Mesh source) {
+        int most = GlCaps.maxBufferTexels();
+        int[] groups = source == null ? null : HullGroups.shared(source);
+        if (groups == null || groups.length > most) {
+            return new int[Math.min(streams.vertexCount(), most)];
+        }
+        return normals == null ? groups : HullGroups.withNormals(groups, normals);
+    }
+
+    private void writeGeometry(Mesh mesh, ByteBuffer out, @Nullable MeshStreams.Deformed[] deformed) {
+        streams.writeGeometry(mesh, out, deformed);
+        if (normals != null) {
+            for (int v = 0; v < normals.length; v++) {
+                normals[v] = out.getInt(v * MeshStreams.GEOMETRY_STRIDE + MeshStreams.NORMAL_OFFSET);
+            }
+        }
+    }
+
     /** Bytes of VRAM this mesh occupies, for a memory report and a test. */
     public int gpuBytes() {
-        return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes() + streams.indexBytes();
+        return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes() + streams.indexBytes() + hullBytes;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -386,10 +443,14 @@ public final class MeshRenderData implements AutoCloseable {
         }
         ByteBuffer data = MemoryUtil.memAlloc(streams.geometryBytes());
         try {
-            streams.writeGeometry(mesh, data, deformed);
+            writeGeometry(mesh, data, deformed);
             data.flip();
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometryBuffer);
             GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, data);
+            if (hullBytes > streams.vertexCount() * Integer.BYTES) {
+                GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, hullBuffer);
+                GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, hullGroups(mesh));
+            }
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         } finally {
             MemoryUtil.memFree(data);
@@ -428,6 +489,11 @@ public final class MeshRenderData implements AutoCloseable {
             GlStateManager._glDeleteBuffers(skinBuffer);
         }
         GlStateManager._glDeleteBuffers(indexBuffer);
+        if (hullTexture >= 0) {
+            GlStateManager._deleteTexture(hullTexture);
+            GlStateManager._glDeleteBuffers(hullBuffer);
+            hullTexture = -1;
+        }
         for (int i = 0; i < arrays.length; i++) {
             if (arrays[i] >= 0) {
                 if (arrays[i] == batchArray) {

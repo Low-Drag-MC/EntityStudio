@@ -478,8 +478,6 @@ public final class InstanceBatcher {
     private static FloatBuffer uploadBuffer;
     private static int instanceBuffer = -1;
     private static int instanceTexture = -1;
-    /** {@code GL_MAX_TEXTURE_BUFFER_SIZE}, asked once; 0 until then. */
-    private static int maxTexels;
 
     private static int strideLocation = -1;
     /** The stride the program in use was last given; -1 once an apply() has put it back at its default. */
@@ -488,6 +486,8 @@ public final class InstanceBatcher {
     private static int baseLocation = -1;
     private static int samplerLocation = -1;
     private static int boundProgram = -1;
+    /** Whether the program in use pushes a hull out, and so needs each mesh's own ({@link HullSampler}). */
+    private static boolean readsHull;
 
     private InstanceBatcher() {}
 
@@ -921,7 +921,7 @@ public final class InstanceBatcher {
         if (floats == 0) {
             return true;
         }
-        if (floats / FLOATS_PER_TEXEL > maxTexels()) {
+        if (floats / FLOATS_PER_TEXEL > GlCaps.maxBufferTexels()) {
             return false;
         }
         ensureUploadBuffer((int) floats);
@@ -965,13 +965,6 @@ public final class InstanceBatcher {
         GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, instanceTexture);
         GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RGBA32F, instanceBuffer);
         RenderSystem.activeTexture(GL15.GL_TEXTURE0);
-    }
-
-    private static int maxTexels() {
-        if (maxTexels == 0) {
-            maxTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
-        }
-        return maxTexels;
     }
 
     private static boolean summing;
@@ -1169,6 +1162,7 @@ public final class InstanceBatcher {
         bindInstanceData(shader);
         // for an instance lit where its vertices are, which any group may hold (doc 82); nothing when none asked
         LevelLightVolume.bind(shader.getId());
+        readsHull = HullSampler.reads(shader.getId());
     }
 
     /** Another material on the program already in use: its state, textures and values. */
@@ -1192,6 +1186,9 @@ public final class InstanceBatcher {
         }
         if (baseLocation >= 0) {
             GL20.glUniform1i(baseLocation, group.base);
+        }
+        if (readsHull) {
+            HullSampler.bind(mesh);
         }
         boolean fromPool = key.binding() == MeshRenderData.Binding.DEFORMED;
         int borrowed = 0;

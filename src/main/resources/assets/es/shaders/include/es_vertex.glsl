@@ -93,6 +93,10 @@ uniform vec4 Palette[ES_MAX_BONES * 3];
 #moj_import <es:es_custom_data.glsl>
 #moj_import <es:es_light_volume.glsl>
 #moj_import <es:es_vertex_data.glsl>
+#moj_import <es:es_posed_normal.glsl>
+#ifdef ES_HULL_NORMAL
+#moj_import <es:es_hull.glsl>
+#endif
 
 ESVertexData getESVertexData() {
 #ifdef ES_INSTANCED
@@ -157,6 +161,15 @@ ESVertexData getESVertexData() {
     d.ObjectPosition = local.xyz;
     d.ObjectNormal = normalize(localNormal);
     d.ObjectToWorld = objectToWorld;
+#ifdef ES_HULL_NORMAL
+#if defined(ES_DEFORMATION)
+    d.ObjectHullNormal = es_hullNormal(d.ObjectNormal, poolBase, mat3(1.0));
+#elif defined(ES_SKINNING)
+    d.ObjectHullNormal = es_hullNormal(d.ObjectNormal, 0, mat3(r0.xyz, r1.xyz, r2.xyz));
+#else
+    d.ObjectHullNormal = es_hullNormal(d.ObjectNormal, 0, mat3(1.0));
+#endif
+#endif
 #ifdef ES_INSTANCED
     d.Position = vec3(dot(m0, local), dot(m1, local), dot(m2, local));
 #else

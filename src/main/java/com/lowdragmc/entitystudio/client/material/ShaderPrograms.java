@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderCompiler;
 import com.lowdragmc.entitystudio.client.render.ESVertexFormats;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.HullSampler;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
 import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
@@ -419,6 +420,7 @@ public final class ShaderPrograms {
         InstanceBatcher.invalidateProgramCache();
         MeshDrawCall.invalidateProgramCache();
         LevelLightVolume.invalidateProgramCache();
+        HullSampler.invalidateProgramCache();
         epoch++;
     }
 
@@ -587,8 +589,10 @@ public final class ShaderPrograms {
             instance.close();
             return null;
         }
-        // the level light's samplers are none of the description's, so vanilla never points them anywhere (doc 82)
+        // the level light's samplers and the hull's are none of the description's, so vanilla never points them
+        // anywhere (doc 82)
         LevelLightVolume.pointSamplers(instance.getId());
+        HullSampler.pointSampler(instance.getId());
         EntityStudio.LOGGER.info("[studio] shader '{}' ({}) ready", shader.id(), way);
         return instance;
     }

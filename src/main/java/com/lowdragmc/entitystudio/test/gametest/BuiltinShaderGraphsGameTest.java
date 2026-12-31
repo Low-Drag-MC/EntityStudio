@@ -203,6 +203,17 @@ public final class BuiltinShaderGraphsGameTest {
                     id + " places its moved position through the object's transform",
                     vertex.contains("gl_Position = es_clipPosition((es_vd.ObjectToWorld * vec4("));
         }
+        for (String id : BuiltinShaderGraphs.all().keySet()) {
+            String vertex = compiled(helper, id).vertexSource();
+            boolean pushesOut = id.equals(BuiltinShaderGraphs.OUTLINE) || id.equals(BuiltinShaderGraphs.ENERGY_SHIELD);
+            assertEq(helper, id + " reads the hull's normal", pushesOut, vertex.contains("es_vd.ObjectHullNormal"));
+            int asked = vertex.indexOf("#define ES_HULL_NORMAL\n");
+            assertEq(
+                    helper,
+                    id + " has the vertex stage work it out, only then",
+                    pushesOut,
+                    asked >= 0 && asked < vertex.indexOf("#moj_import <es:es_vertex.glsl>"));
+        }
         for (String id : List.of(BuiltinShaderGraphs.OUTLINE, BuiltinShaderGraphs.DISSOLVE)) {
             String fragment = compiled(helper, id).fragmentSource();
             assertEq(

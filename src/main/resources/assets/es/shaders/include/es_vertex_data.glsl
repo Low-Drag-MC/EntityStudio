@@ -23,6 +23,10 @@ struct ESVertexData {
     // in the mesh's own space, after skinning or deformation
     vec3 ObjectPosition;
     vec3 ObjectNormal;
+#ifdef ES_HULL_NORMAL
+    // not of unit length (es_hull.glsl)
+    vec3 ObjectHullNormal;
+#endif
     mat4 ObjectToWorld;
     vec2 UV0;
     // the material's tint times the vertex colour

@@ -46,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class ESShaderGraph extends RenderTypeGraph {
 
-    /** ES-specific shader-graph node registry for future ES-only nodes. */
+    /** The nodes only a graph of ours has, beside {@link RenderTypeGraph#NODE_REGISTRY}. */
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "shader_graph"), ESShaderGraph.class);
 

@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.ARBInstancedArrays;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GLCapabilities;
 
@@ -33,6 +34,7 @@ public final class GlCaps {
     private static boolean computeShaders;
     private static boolean shaderStorageBuffers;
     private static boolean indirectInstances;
+    private static int maxBufferTexels;
     private static String description = "(not yet asked)";
 
     private GlCaps() {}
@@ -81,6 +83,12 @@ public final class GlCaps {
         }
     }
 
+    /** The most texels a shader can read from one buffer texture: 65536 is all a driver must have. */
+    public static int maxBufferTexels() {
+        decide();
+        return maxBufferTexels;
+    }
+
     /** A line for the log and for Display Info: the context's own account of itself. */
     public static String description() {
         decide();
@@ -105,6 +113,7 @@ public final class GlCaps {
         indirectInstances = caps.GL_ARB_multi_draw_indirect
                 && caps.GL_ARB_base_instance
                 && (caps.OpenGL33 || caps.GL_ARB_instanced_arrays);
+        maxBufferTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
         // ASCII only: this line is meant to be found by a grep in a build log, and the log is not
         // UTF-8 on every platform (an em dash came back as a replacement character).
         description = GL11.glGetString(GL11.GL_VERSION) + " on " + GL11.glGetString(GL11.GL_RENDERER);

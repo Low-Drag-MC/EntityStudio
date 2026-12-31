@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.entitystudio.client.render.iris.IrisVertexLight;
 import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
+import com.lowdragmc.entitystudio.client.render.mesh.HullGroups;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
@@ -43,6 +44,7 @@ public final class ESRenderCaches {
         WorldUIPanel.sweep();
         PackFaceSplit.sweep();
         MeshRenderCache.sweep();
+        HullGroups.sweep();
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
         GlowMasks.sweep();
@@ -67,6 +69,7 @@ public final class ESRenderCaches {
         MeshRenderCache.releaseAll();
         // the per-renderer deformed copies, which nothing else owns (doc 31 §3.3)
         MorphedMeshes.releaseAll();
+        HullGroups.releaseAll();
         SortedMeshes.releaseAll();
         IrisMeshCache.releaseAll();
         PackFaceSplit.releaseAll();

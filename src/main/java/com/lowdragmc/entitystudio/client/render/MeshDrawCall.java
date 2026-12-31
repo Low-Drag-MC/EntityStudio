@@ -181,6 +181,9 @@ public final class MeshDrawCall {
         if (material.customDataTexels() > 0) {
             uploadCustomData(shader, material.customDataTexels(), customData);
         }
+        if (HullSampler.reads(shader.getId())) {
+            HullSampler.bind(mesh);
+        }
         int borrowed = 0;
         if (fromPool) {
             // the pool is bound as a storage buffer for the draw, the same buffer the compute pass

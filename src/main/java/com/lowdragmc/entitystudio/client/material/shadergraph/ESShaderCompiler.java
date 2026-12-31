@@ -42,11 +42,16 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     /** The buffer texture the drawn objects' rows are read from in a pack's program ({@code es_pack_subject.glsl}). */
     public static final String PACK_SUBJECT_DATA = "es_SubjectData";
 
+    /** What {@link HullNormalNode} asks {@link #attributeRef} for: no attribute, but the vertex's as the rest are. */
+    static final KGVertexElement HULL_NORMAL = new KGVertexElement("es_hull_normal", "es_HullNormal", "vec3", -1);
+
     @Nullable
     private final ESShaderGraph shaderGraph;
 
     /** {@link ESShaderGraph#customPrimitiveDataTexels()}: the same count its shader declares, so the batch agrees. */
     private final int customDataTexels;
+
+    private boolean readsHullNormal;
 
     public ESShaderCompiler(RenderTypeGraph graph) {
         super(graph);
@@ -290,10 +295,10 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         if (isAnyPreview()) {
             return super.vertexInputsBlock();
         }
-        // before the import: es_vertex.glsl lays out an instance by it
-        return customDataTexels > 0
-                ? "#define ES_CUSTOM_DATA_TEXELS " + customDataTexels + "\n#moj_import <es:es_vertex.glsl>\n"
-                : "#moj_import <es:es_vertex.glsl>\n";
+        // before the import: es_vertex.glsl lays out an instance and fills in a vertex by them
+        return (readsHullNormal ? "#define ES_HULL_NORMAL\n" : "")
+                + (customDataTexels > 0 ? "#define ES_CUSTOM_DATA_TEXELS " + customDataTexels + "\n" : "")
+                + "#moj_import <es:es_vertex.glsl>\n";
     }
 
     @Override
@@ -321,7 +326,15 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     @Override
     protected String attributeRef(KGVertexElement element) {
         if (isAnyPreview()) {
-            return super.attributeRef(element);
+            return super.attributeRef(element == HULL_NORMAL ? KGVertexElements.NORMAL : element);
+        }
+        if (element == HULL_NORMAL) {
+            if (isSurfaceTarget()) {
+                // a pack's program has the mesh's vertices only, and nothing to look their neighbours up in
+                return VERTEX_DATA + ".ObjectNormal";
+            }
+            readsHullNormal = true;
+            return VERTEX_DATA + ".ObjectHullNormal";
         }
         if (element == KGVertexElements.POSITION) return VERTEX_DATA + ".Position";
         if (element == KGVertexElements.NORMAL) return VERTEX_DATA + ".Normal";

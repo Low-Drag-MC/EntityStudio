@@ -64,14 +64,9 @@ final class IrisSubjectRows {
 
     private int rowNumbersHeld;
 
-    private static int maxTexels;
-
     /** The most subjects whose rows, at their longest, one buffer texture can hold. */
     static int maxSubjects() {
-        if (maxTexels == 0) {
-            maxTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
-        }
-        return maxTexels / (TRANSFORM_TEXELS + GraphSurfaceUniforms.CUSTOM_TEXELS);
+        return GlCaps.maxBufferTexels() / (TRANSFORM_TEXELS + GraphSurfaceUniforms.CUSTOM_TEXELS);
     }
 
     // ---- the table

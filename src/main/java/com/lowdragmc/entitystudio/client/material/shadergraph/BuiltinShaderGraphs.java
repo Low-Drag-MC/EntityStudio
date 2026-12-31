@@ -460,12 +460,11 @@ public final class BuiltinShaderGraphs {
             wire(position, "position", to);
         }
 
-        /** The object-space position moved out along the object-space normal by {@code distance}. */
+        /** The object-space position moved out by {@code distance}, a hard edge's faces staying together. */
         NodeModel pushedOut(PortModel distance, float x, float y) {
             NodeModel position = node(PositionNode.class, x, y);
             option(position, "space", "object");
-            NodeModel normal = node(NormalNode.class, x, y + 120);
-            option(normal, "space", "object");
+            NodeModel normal = node(HullNormalNode.class, x, y + 120);
             NodeModel push = multiply(out(normal), distance, x + 200, y + 120);
             return binary(AddNode.class, out(position), out(push), x + 400, y);
         }
