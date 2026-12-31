@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -45,6 +46,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -396,15 +398,21 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
 
     /** Who plays a section, and how the body's travel comes to be. */
     private enum Steering {
-        /** This side alone: the server for a body it moves, a client for an object of its own. */
+        /**
+         * This side alone: the server for a body it moves, and for a section on a steered one whose client it does not
+         * hear, or waited for in vain; a client for an object of its own.
+         */
         AUTHORITY,
         /**
          * The client steering the body: ahead of the server, under a key of its own, which it claims
-         * ({@link SequencePayloads.Claim}) — so the travel rides its moves as a montage an ability played does.
+         * ({@link SequencePayloads.Claim}) — so the travel rides its moves as a montage an ability played does. A
+         * section the server plays by itself is left to it: its record shows it here too.
          */
         OWNER,
         /** The server, for a body a client steers: waits for that client's claim and plays under its key. */
-        CLAIMED
+        CLAIMED,
+        /** A client, for a section on its own player's body begun while it does not steer it: left to the server. */
+        FOLLOWER
     }
 
     private static final class Runtime implements TrackRuntime {
@@ -414,8 +422,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
 
         /**
          * Server ticks — real time, whatever the sequence's rate — the server waits for a claim before it plays the
-         * section unclaimed: the animation then still shows, but the steering client has not predicted it. A claim
-         * that comes after all takes over the play.
+         * section unclaimed: the animation then still shows, but the steering client has not predicted it.
          */
         private static final int CLAIM_WAIT_TICKS = 20;
 
@@ -425,9 +432,19 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
          */
         private static final float CLAIM_BEHIND = 1f;
 
+        /**
+         * Seconds of the animation the server's play of a section may be ahead of the client's clock, its record written
+         * up to a tick after the start the clock goes by. One further on was begun before the section, by something else.
+         */
+        private static final float RECORD_AHEAD = 0.25f;
+
         private final AnimationTrack track;
         private final TrackContext context;
-        private final Steering steering;
+
+        /** The body is a player's, for their client to steer: who plays is settled anew as each section begins. */
+        private final boolean steerable;
+
+        private Steering steering;
 
         /** Which of its object's animation tracks this is: what a claim names it by. */
         private final int index;
@@ -466,18 +483,23 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
          */
         private long awaited = -1;
 
-        /** For {@link Steering#CLAIMED}: what plays is the unclaimed fallback, which a late claim takes over. */
-        private boolean unclaimed;
+        /**
+         * On the body's own client: the server's own play the current section is left to. It may still be here as the
+         * next section begins, which can play the same animation, and is not the server's play of that one.
+         */
+        @Nullable
+        private MontageInstance followed;
 
         @Nullable
         private Consumer<SequencePayloads.Claim> hearing;
 
-        private Runtime(AnimationTrack track, TrackContext context, Steering steering) {
+        private Runtime(AnimationTrack track, TrackContext context, boolean steerable) {
             this.track = track;
             this.context = context;
-            this.steering = steering;
+            this.steerable = steerable;
+            this.steering = steerable && context.isClient() ? Steering.FOLLOWER : Steering.AUTHORITY;
             this.index = indexOf(track, context.binding());
-            if (steering == Steering.CLAIMED) {
+            if (steerable && !context.isClient()) {
                 hearing = this::claimed;
                 context.onClaim(hearing);
             }
@@ -503,29 +525,20 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 return null;
             }
             Entity body = target.entity();
-            MovementComponent mover = body == null ? null : ESEntityRuntime.drivingMover(body);
+            boolean theirs = body instanceof ServerPlayer || body instanceof Player player && player.isLocalPlayer();
             // a body the sequence also puts somewhere is not its client's to carry: it is held, and placed
-            boolean placed = context.placesBody();
-            Steering steering;
-            if (!context.isClient()) {
-                // a player's body is steered by the player's client: its travel is that client's to start
-                steering = body instanceof ServerPlayer && mover != null && mover.isSteeredByRequests() && !placed
-                        ? Steering.CLAIMED
-                        : Steering.AUTHORITY;
-            } else if (target.local() != null) {
-                steering = Steering.AUTHORITY;
-            } else if (mover != null && mover.role() == MovementRole.AUTONOMOUS && !placed) {
-                steering = Steering.OWNER;
-            } else {
+            boolean steerable = theirs && !context.placesBody();
+            if (context.isClient() && target.local() == null && !steerable) {
                 return null;
             }
-            return new Runtime(track, context, steering);
+            return new Runtime(track, context, steerable);
         }
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
             Section section = track.sectionAt(context.within(time));
             if (section != current) {
+                steering = settled();
                 if (steering == Steering.OWNER && isToBeBuiltAnew()) {
                     // its trees go at the body's next tick: begun on them it would go too, before it has moved the body
                     return;
@@ -534,7 +547,6 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 current = section;
                 retried = Float.NaN;
                 awaited = -1;
-                unclaimed = false;
                 if (section != null) {
                     switch (steering) {
                         case AUTHORITY -> begin(section, section.positionAt(time), false, 0);
@@ -546,6 +558,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                             }
                         }
                         case CLAIMED -> awaited = context.level().getGameTime();
+                        case FOLLOWER -> {}
                     }
                 }
                 return;
@@ -557,7 +570,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 leaveTree();
             }
             if (owed) {
-                if (hasBlueprint() && !(steering == Steering.OWNER && isToBeBuiltAnew())) {
+                if (blueprint() != null && !(steering == Steering.OWNER && isToBeBuiltAnew())) {
                     owed = false;
                     begin(section, steering == Steering.AUTHORITY ? section.positionAt(time) : reached, true, key);
                 }
@@ -565,15 +578,20 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             }
             MontageInstance live = playing == null ? null : playing.instance(instance);
             reached = live != null && live.isActive() ? live.position() : Float.NaN;
+            if (awaited >= 0 && context.level().getGameTime() - awaited > CLAIM_WAIT_TICKS) {
+                WarnOnce.warn(
+                        "sequence-animation-unclaimed:" + section.animation,
+                        "the client steering a body did not claim '{}' of a sequence in time; it plays"
+                                + " on the server unpredicted, and the body is carried as the server says",
+                        section.animation);
+                awaited = -1;
+                steering = Steering.AUTHORITY;
+                begin(section, section.positionAt(time), false, 0);
+                return;
+            }
             if (steering != Steering.AUTHORITY) {
-                if (awaited >= 0 && context.level().getGameTime() - awaited > CLAIM_WAIT_TICKS) {
-                    WarnOnce.warn(
-                            "sequence-animation-unclaimed:" + section.animation,
-                            "the client steering a body did not claim '{}' of a sequence in time; it plays"
-                                    + " on the server unpredicted, and the body is carried as the server says",
-                            section.animation);
-                    awaited = -1;
-                    unclaimed = begin(section, section.positionAt(time), false, 0);
+                if (context.isClient() && Float.isNaN(reached)) {
+                    followed = serversPlay(section, section.positionAt(time));
                 }
                 // what the steering client plays runs through: neither end puts it back or changes its pace, which
                 // would re-anchor travel the other end carries
@@ -612,42 +630,103 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             warpedNames.clear();
         }
 
-        private boolean hasBlueprint() {
+        @Nullable
+        private AnimationBlueprintComponent blueprint() {
             SequenceTarget target = context.target();
-            return target != null && target.find(AnimationBlueprintComponent.class) != null;
+            return target == null ? null : target.find(AnimationBlueprintComponent.class);
+        }
+
+        @Nullable
+        private Entity body() {
+            SequenceTarget target = context.target();
+            return target == null ? null : target.entity();
         }
 
         private boolean isToBeBuiltAnew() {
-            SequenceTarget target = context.target();
-            Entity body = target == null ? null : target.entity();
+            Entity body = body();
             ESEntityRuntime trees = body == null ? null : ESEntityRuntime.of(body);
             return trees != null && trees.isStandingBy();
         }
 
         /**
-         * For {@link Steering#CLAIMED}: the steering client began the current section under {@code key}. Played from
-         * where the client began it — a round trip behind this clock, which is what the client's travel is held to —
-         * and no further back than {@link #CLAIM_BEHIND}. One that comes after the unclaimed fallback takes it over.
+         * Who plays the section that begins now. As before while nothing here says who steers the body: its trees
+         * dropped by a save, or its mover just built, which is this client's to steer from its next tick.
+         */
+        private Steering settled() {
+            Entity body = body();
+            if (!steerable || body == null || blueprint() == null) {
+                return steering;
+            }
+            MovementComponent mover = DrivenEntities.drivingMover(body);
+            if (context.isClient()) {
+                if (mover == null) {
+                    return Steering.FOLLOWER;
+                }
+                return mover.role() == MovementRole.AUTONOMOUS ? Steering.OWNER : steering;
+            }
+            return mover != null && mover.isSteeredByRequests() ? Steering.CLAIMED : Steering.AUTHORITY;
+        }
+
+        /**
+         * What {@code section} plays, by the name a record has it under: a clip's is the montage made from it. Null for
+         * a clip that is not here or has no length.
+         */
+        @Nullable
+        private String refOf(Section section, ESAssets assets) {
+            if (section.kind == Kind.MONTAGE) {
+                return section.animation;
+            }
+            Clip clip = assets.get(ESAssetKinds.CLIP, section.animation);
+            if (clip == null || clip.duration() <= 0f) {
+                return null;
+            }
+            // enough loops to fill the section
+            float loops = Math.max((section.offset + section.duration * section.rate) / clip.duration(), 0.01f);
+            return new DynamicMontage(section.animation, track.slot, section.blendIn, section.blendOut, loops).ref();
+        }
+
+        /** The server's own play of {@code section} its record made here, as far as {@code position}: one under no key. */
+        @Nullable
+        private MontageInstance serversPlay(Section section, float position) {
+            AnimationBlueprintComponent blueprint = blueprint();
+            PrefabInstance tree = blueprint == null ? null : blueprint.owner().tree();
+            ESAssets assets = tree == null ? null : tree.assets();
+            String ref = assets == null ? null : refOf(section, assets);
+            if (ref == null) {
+                return null;
+            }
+            for (MontageInstance each : blueprint.montages().instances()) {
+                float ahead = each.position() - position;
+                if (each.predictionKey() == 0
+                        && each.isActive()
+                        && each.assetRef().equals(ref)
+                        && ahead >= -CLAIM_BEHIND
+                        && ahead <= RECORD_AHEAD) {
+                    return each;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * The steering client began the current section under {@code key}. Played from where the client began it — a
+         * round trip behind this clock, which is what the client's travel is held to — and no further back than
+         * {@link #CLAIM_BEHIND}. Heard only while it is waited for: what the server plays by itself takes the client's
+         * play over there, and one put in its place here would leave that client with neither.
          */
         private void claimed(SequencePayloads.Claim claim) {
-            if (claim.track() != index
+            if (awaited < 0
                     || current == null
-                    || claim.section() != track.sections.indexOf(current)
-                    || (awaited < 0 && !unclaimed)) {
+                    || claim.track() != index
+                    || claim.section() != track.sections.indexOf(current)) {
                 return;
             }
             float now = current.positionAt(context.player().time());
             // a client's number: NaN would pass both bounds
             float asked = Float.isFinite(claim.position()) ? claim.position() : now;
             float from = Math.max(Math.min(asked, now), now - CLAIM_BEHIND);
-            if (unclaimed && playing != null) {
-                playing.stopInstance(instance, 0f);
-                playing = null;
-                instance = -1;
-            }
             awaited = -1;
-            unclaimed = false;
-            if (!hasBlueprint()) {
+            if (blueprint() == null) {
                 // heard between a prefab's saving and its trees' rebuilding: for the next one to play
                 key = claim.key();
                 reached = from;
@@ -681,37 +760,24 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (assets == null) {
                 return false;
             }
-            String ref = section.animation;
-            Montage montage;
-            if (section.kind == Kind.MONTAGE) {
-                montage = assets.get(ESAssetKinds.MONTAGE, ref);
-                if (montage == null) {
-                    WarnOnce.warn(
-                            "sequence-animation-missing:" + ref,
-                            "a sequence plays the montage '{}', which is not here",
-                            ref);
-                    return false;
-                }
-            } else {
-                Clip clip = assets.get(ESAssetKinds.CLIP, ref);
-                if (clip == null || clip.duration() <= 0f) {
-                    WarnOnce.warn(
-                            "sequence-animation-missing:" + ref,
-                            "a sequence plays the clip '{}', which is not here or has no length",
-                            ref);
-                    return false;
-                }
-                // enough loops to fill the section
-                float loops = Math.max((section.offset + section.duration * section.rate) / clip.duration(), 0.01f);
-                DynamicMontage recipe = new DynamicMontage(ref, track.slot, section.blendIn, section.blendOut, loops);
-                ref = recipe.ref();
-                montage = assets.get(ESAssetKinds.MONTAGE, ref);
-                if (montage == null) {
-                    return false;
-                }
+            String ref = refOf(section, assets);
+            Montage montage = ref == null ? null : assets.get(ESAssetKinds.MONTAGE, ref);
+            if (montage == null) {
+                WarnOnce.warn(
+                        "sequence-animation-missing:" + section.animation,
+                        "a sequence plays the {} '{}', which is not here or cannot be played",
+                        section.kind == Kind.MONTAGE ? "montage" : "clip",
+                        section.animation);
+                return false;
             }
             if (again && position >= montage.length()) {
                 return false;
+            }
+            if (steering == Steering.OWNER) {
+                MontageInstance servers = serversPlay(section, position);
+                if (servers != null && servers != followed) {
+                    return false;
+                }
             }
             // before the play: its first move already solves against them
             warp(target, section);

@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
@@ -25,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePayloads;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -100,6 +103,8 @@ public class SequencePreviewScenario implements UIScenario {
     private static final float DURATION = 30f;
     private static final float BURST_AT = 3f;
     private static final float HELD_AT = 5f;
+    private static final float NEXT_SECTION = 8f;
+    private static final float SOON = 2f;
 
     private static final String STANDER = "stander";
     private static final String MOVER = "mover";
@@ -641,8 +646,24 @@ public class SequencePreviewScenario implements UIScenario {
                             .isDestroyed());
         });
 
+        s.group("a sequence begun on the player before this client moves them", g -> {
+            g.server("as their character is put on", sc -> {
+                IESEntity.of(sc.player()).addESMount(ESMount.body(WALKER_REF));
+                playInTwoSections(sc, SOON);
+            });
+            nextSectionIsOnTime(g);
+            g.server("they ride", sc -> sc.player().startRiding(sc.level().getEntity(sc.<Integer>get(BODY)), true));
+            g.timeoutMs(5_000)
+                    .waitUntil("here too", ctx -> ctx.mc().player.isPassenger())
+                    // for the server to no longer hear this client move them
+                    .serverTicks(15);
+            g.server("a sequence begun meanwhile", sc -> playInTwoSections(sc, SOON));
+            g.timeoutMs(5_000).waitUntil("here too", ctx -> playing(ctx) != null);
+            g.server("they get off", sc -> sc.player().stopRiding());
+            nextSectionIsOnTime(g);
+        });
+
         s.group("the prefabs saved as a sequence begins on the player", g -> {
-            g.server("the character on", sc -> IESEntity.of(sc.player()).addESMount(ESMount.body(WALKER_REF)));
             g.timeoutMs(15_000)
                     .waitUntil("here too, moved by its own client", ctx -> {
                         MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
@@ -651,58 +672,35 @@ public class SequencePreviewScenario implements UIScenario {
                                 && mover.role() == MovementRole.AUTONOMOUS;
                     })
                     .step("its tree", ctx -> ctx.put(TREE, tree(ctx.mc().player)));
-            g.server("saved, and an animation begun on it", sc -> {
-                String clip = EsUiTest.firstRef(ClipResource.INSTANCE, ClipSet.MC_MAN.attack());
+            g.server("saved, and an animation of two sections begun on it", sc -> {
                 save(sc);
-                Sequences.play(
-                                sc.player().serverLevel(),
-                                Sequence.builder()
-                                        .duration(DURATION)
-                                        .role(
-                                                MOVER,
-                                                body -> body.animation(
-                                                        MontageSlotTrack.DEFAULT_SLOT,
-                                                        sections -> sections.section(
-                                                                AnimationTrack.Section.clip(clip, 0f, DURATION))))
-                                        .build())
-                        .bind(MOVER, sc.player())
-                        .start();
+                playInTwoSections(sc, NEXT_SECTION);
             });
-            g.timeoutMs(5_000).waitUntil("⭐ this client plays it on the tree built anew, ahead of the server", ctx -> {
-                AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
-                return tree(ctx.mc().player) != ctx.get(TREE)
-                        && blueprint != null
-                        && blueprint.montages().instances().stream().anyMatch(each -> each.predictionKey() != 0);
-            });
-            // on far enough to tell it from one begun anew
-            g.waitMs(1_500).step("its key, how far it is, and its tree", ctx -> {
-                MontageInstance played = onlyOneOn(ctx.mc().player);
-                ctx.require("it plays", played != null && played.position() > 1f);
-                ctx.put(KEY, played.predictionKey());
-                ctx.put(REACHED, played.position());
-                ctx.put(TREE, tree(ctx.mc().player));
-            });
-            g.server("saved as it plays", SequencePreviewScenario::save);
             g.timeoutMs(5_000)
-                    .waitUntil("⭐ it goes on, on the next tree", ctx -> {
-                        MontageInstance played = onlyOneOn(ctx.mc().player);
-                        return tree(ctx.mc().player) != ctx.get(TREE)
-                                && played != null
-                                && played.predictionKey() == ctx.<Integer>get(KEY)
-                                && played.position() >= ctx.<Float>get(REACHED);
-                    })
+                    .waitUntil(
+                            "⭐ played on the tree built anew, by the server, which has not heard this client on it",
+                            ctx -> tree(ctx.mc().player) != ctx.get(TREE) && isPlayedOnceUnder(ctx.mc().player, 0))
                     .waitMs(500)
-                    .step("how far it is", ctx -> {
-                        MontageInstance played = onlyOneOn(ctx.mc().player);
-                        ctx.require("⭐ still the one", played != null);
-                        ctx.put(REACHED, played.position());
+                    .step("claimed all the same", ctx -> {
+                        SequencePlayer playing = playing(ctx);
+                        PacketDistributor.sendToServer(new SequencePayloads.Claim(
+                                playing.id(),
+                                playing.sequence().binding(MOVER).id(),
+                                0,
+                                0,
+                                MontagePlayer.nextPredictionKey(),
+                                0f));
                     })
-                    .checkServer("⭐ and on the server's as the same play, as far", sc -> {
-                        MontageInstance played = onlyOneOn(sc.player());
-                        return played != null
-                                && played.predictionKey() == sc.<Integer>get(KEY)
-                                && Math.abs(played.position() - sc.<Float>get(REACHED)) < 0.5f;
-                    });
+                    // on far enough, too, to tell it from one begun anew
+                    .waitMs(1_000)
+                    .check("⭐ this client leaves it to the server", ctx -> isPlayedOnceUnder(ctx.mc().player, 0))
+                    .checkServer("⭐ which goes on with it", sc -> isPlayedOnceUnder(sc.player(), 0));
+            savedAsItPlays(g);
+            g.timeoutMs(15_000)
+                    .waitUntil(
+                            "⭐ the next section is this client's own", ctx -> isPlayedOnceByItsClient(ctx.mc().player))
+                    .waitMs(1_000);
+            savedAsItPlays(g);
             EsUiTest.esCommand(g, "sequence stop");
             g.timeoutMs(15_000).waitUntil("over here too", ctx -> playing(ctx) == null);
         });
@@ -728,6 +726,77 @@ public class SequencePreviewScenario implements UIScenario {
                             "⭐ given back with the view",
                             ctx -> playing(ctx) == null && !SequenceEye.isHeld() && isInputIgnored(ctx, 0));
         });
+    }
+
+    /**
+     * One animation through two sections on the player, the second on from where the first leaves off: the play of the
+     * first, ending late here, looks like that of the second.
+     */
+    private static void playInTwoSections(ServerContext sc, float next) {
+        String clip = EsUiTest.firstRef(ClipResource.INSTANCE, ClipSet.MC_MAN.attack());
+        String animation = new DynamicMontage(clip, MontageSlotTrack.DEFAULT_SLOT, 0.2f, 0.2f, 60f).ref();
+        Sequence sequence = Sequence.builder()
+                .duration(DURATION)
+                .role(
+                        MOVER,
+                        body -> body.animation(MontageSlotTrack.DEFAULT_SLOT, sections -> sections.section(
+                                        AnimationTrack.Section.montage(animation, 0f, next))
+                                .section(AnimationTrack.Section.montage(animation, next, DURATION - next)
+                                        .withOffset(next))))
+                .build();
+        Sequences.play(sc.player().serverLevel(), sequence)
+                .bind(MOVER, sc.player())
+                .start();
+    }
+
+    private static void nextSectionIsOnTime(ScenarioBuilder s) {
+        s.timeoutMs(15_000)
+                .waitUntil("the first section is the server's", ctx -> isPlayedOnceUnder(ctx.mc().player, 0))
+                // the server waits a second for a claim
+                .waitUntil(
+                        "half a second into the next",
+                        ctx -> playing(ctx) != null && playing(ctx).time() > SOON + 0.5f)
+                .check("⭐ this client plays it", ctx -> isPlayedOnceByItsClient(ctx.mc().player))
+                .checkServer("⭐ and the server with it", sc -> isPlayedOnceByItsClient(sc.player()));
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(15_000).waitUntil("over here too", ctx -> playing(ctx) == null);
+    }
+
+    private static boolean isPlayedOnceByItsClient(Entity body) {
+        MontageInstance played = onlyOneOn(body);
+        return played != null && played.predictionKey() != 0;
+    }
+
+    private static void savedAsItPlays(ScenarioBuilder s) {
+        s.step("its key, how far it is, and its tree", ctx -> {
+            MontageInstance played = onlyOneOn(ctx.mc().player);
+            ctx.require("it plays", played != null && played.position() > 1f);
+            ctx.put(KEY, played.predictionKey());
+            ctx.put(REACHED, played.position());
+            ctx.put(TREE, tree(ctx.mc().player));
+        });
+        s.server("saved as it plays", SequencePreviewScenario::save);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ it goes on, on the next tree",
+                        ctx -> tree(ctx.mc().player) != ctx.get(TREE)
+                                && isPlayedOnceUnder(ctx.mc().player, ctx.get(KEY))
+                                && onlyOneOn(ctx.mc().player).position() >= ctx.<Float>get(REACHED))
+                .waitMs(500)
+                .step("how far it is", ctx -> {
+                    ctx.require("⭐ still the one", isPlayedOnceUnder(ctx.mc().player, ctx.get(KEY)));
+                    ctx.put(REACHED, onlyOneOn(ctx.mc().player).position());
+                })
+                .checkServer(
+                        "⭐ and on the server's as the same play, as far",
+                        sc -> isPlayedOnceUnder(sc.player(), sc.get(KEY))
+                                && Math.abs(onlyOneOn(sc.player()).position() - sc.<Float>get(REACHED)) < 0.5f);
+    }
+
+    /** @param key 0 for the server's own play */
+    private static boolean isPlayedOnceUnder(Entity body, int key) {
+        MontageInstance played = onlyOneOn(body);
+        return played != null && played.predictionKey() == key;
     }
 
     private static boolean isInputIgnored(TestContext ctx, int times) {

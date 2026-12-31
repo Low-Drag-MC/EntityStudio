@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -23,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -32,6 +35,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePayloads;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
@@ -47,13 +51,17 @@ import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -63,6 +71,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.joml.Vector3f;
 
 /**
@@ -1618,6 +1627,103 @@ public final class SequenceGameTest {
             assertTrue(helper, "⭐ and let go of when the sequence is stopped", playing(blueprint) == null);
             helper.succeed();
         });
+    }
+
+    /**
+     * Who plays an animation on a player's body is settled as its section begins: their client, whose claim is waited
+     * for, or the server, which goes on by itself whatever is claimed later.
+     */
+    @GameTest(template = "empty", batch = "sequence_claims") // alone: it reloads the level, and from its library
+    @PrefixGameTestTemplate(false)
+    public static void aPlayersAnimationIsTheirClientsOnlyWhileItsClaimIsWaitedFor(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        NetworkRegistry.configureMockConnection(player.connection.getConnection());
+        giveBlueprint(
+                player,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> "swing".equals(ref)
+                        ? constX("swing", "spine", 7f, 10f, false)
+                        : "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true) : null),
+                root -> root.addComponent(new CharacterMovementComponent()));
+        Sequence sequence = Sequence.builder()
+                .duration(50f)
+                .role(
+                        "body",
+                        tracks -> tracks.animation("", sections -> {
+                            for (int i = 0; i < 5; i++) {
+                                sections.section(AnimationTrack.Section.clip("swing", 10f * i, 10f)
+                                        .withBlend(0f, 0f));
+                            }
+                        }))
+                .build();
+        SequencePlayer playing =
+                Sequences.play(helper.getLevel(), sequence).bind("body", player).start();
+        BiConsumer<Integer, Integer> claim = (section, key) ->
+                player.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(new SequencePayloads.Claim(
+                        playing.id(), sequence.binding("body").id(), 0, section, key, 0f)));
+        Supplier<List<Integer>> keys =
+                () -> ESEntityRuntime.find(player, AnimationBlueprintComponent.class).montages().instances().stream()
+                        .filter(MontageInstance::isActive)
+                        .map(MontageInstance::predictionKey)
+                        .toList();
+        helper.startSequence()
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ their client not heard yet: the server plays it", List.of(0), keys.get());
+                    claim.accept(0, 71);
+                    assertEq(helper, "⭐ and goes on doing so", List.of(0), keys.get());
+                    steer(player, 1);
+                    playing.seek(10f);
+                    assertEq(helper, "heard: waited for", List.of(), keys.get());
+                    claim.accept(1, 72);
+                    assertEq(helper, "⭐ and theirs, under its key", List.of(72), keys.get());
+                    playing.seek(20f);
+                    assertEq(helper, "waited for again", List.of(), keys.get());
+                })
+                .thenIdle(25)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ in vain: the server plays it", List.of(0), keys.get());
+                    claim.accept(2, 73);
+                    assertEq(helper, "⭐ and goes on doing so", List.of(0), keys.get());
+                    steer(player, 2);
+                    playing.seek(30f);
+                    claim.accept(3, 74);
+                    assertEq(helper, "⭐ the next one is theirs all the same", List.of(74), keys.get());
+                    ESLevelRuntime.reloadPrefabs(helper.getLevel());
+                    assertTrue(
+                            helper,
+                            "nothing to play on, its prefab just saved",
+                            ESEntityRuntime.find(player, AnimationBlueprintComponent.class) == null);
+                    playing.seek(40f);
+                    claim.accept(4, 75);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ claimed meanwhile, it plays on the next tree", List.of(75), keys.get());
+                    steer(player, 3);
+                    player.startRiding(helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 2, 2)), true);
+                    playing.seek(0f);
+                    assertEq(helper, "⭐ riding, they no longer steer it: not waited for", List.of(0), keys.get());
+                    playing.stop();
+                    helper.getLevel().getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    /** The server hears {@code player}'s client steer their body. */
+    private static void steer(ServerPlayer player, int request) {
+        MovementComponent mover = ESEntityRuntime.mover(player);
+        MoveState state = mover.state();
+        mover.prediction()
+                .receive(new MoveBatch(
+                        1,
+                        List.of(new MoveIntent(request)),
+                        player.getX(),
+                        player.getY(),
+                        player.getZ(),
+                        state.yaw,
+                        state.modeId,
+                        MoveBatch.trackOf(state),
+                        MoveBatch.modifiersOf(state)));
     }
 
     /** One ended by something else before that stays ended. */

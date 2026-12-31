@@ -203,6 +203,26 @@ class MontageReplicationTest {
         assertEquals(1, copy.instances().size(), "a watcher still gets told about it");
     }
 
+    /**
+     * A section of a sequence on a body this copy steers, begun by the authority itself: this copy began it too, ahead
+     * of the record that says so.
+     */
+    @Test
+    void aPlayOfTheAuthoritysOwnTakesThePlaceOfThisCopysOfTheSame() {
+        int mine = copy.play(montage, REF, 1f, 0f, false, MontagePlayer.nextPredictionKey());
+        authority.play(montage, REF, 1f, 0.1f, false);
+        replicate(true);
+        assertTrue(copy.instance(mine).isStopped(), "this copy's gives way");
+        List<MontageInstance> left =
+                copy.instances().stream().filter(MontageInstance::isActive).toList();
+        assertEquals(1, left.size(), "one plays: " + copy.instances());
+        assertEquals(0, left.getFirst().predictionKey(), "the authority's");
+        replicate(true);
+        assertTrue(left.getFirst().isActive(), "followed from then on");
+        assertEquals(
+                1, copy.instances().stream().filter(MontageInstance::isActive).count());
+    }
+
     @Test
     void aPlayOfTheAuthoritysOwnArrivesBesideThisCopysPrediction() {
         int predicted = copy.play(montage, REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
