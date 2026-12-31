@@ -215,6 +215,8 @@ public class CurveAssetEditorScenario implements UIScenario {
                             .step(
                                     "remember the last undo step",
                                     ctx -> ctx.put(STEP, CurveEditorScenario.lastStep(ctx)))
+                            // Enter may leave the number selected, to be typed over
+                            .key(Keys.END)
                             .type("1")
                             .waitUntil(
                                     "both at 0.251 as it is typed",

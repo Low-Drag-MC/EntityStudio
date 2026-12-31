@@ -51,6 +51,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Tab;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphViewPreferences;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -59,6 +60,7 @@ import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -133,6 +135,8 @@ public final class EsUiTest {
     /** The editor's settings as a scenario found them — see {@link #openEditor}. */
     private static final String EDITOR_PREFS = "es.editor_prefs";
 
+    private static final String GRAPH_VIEW_SETUP = "es.graph_view_setup";
+
     // ---- opening the editor ----
 
     /**
@@ -156,6 +160,7 @@ public final class EsUiTest {
                 EditorPrefs.restore(saved);
             }
         });
+        ownGraphViewSetup(s);
         s.openModularUI("the EntityStudio editor", ctx -> new ModularUI(
                                 UI.of(EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new)
                                         .setId("es_editor")))
@@ -165,6 +170,22 @@ public final class EsUiTest {
                 .waitUntil(
                         "the editor has laid out",
                         ctx -> ESEditor.current() != null && ESEditor.current().getSizeWidth() > 0);
+    }
+
+    /**
+     * Has the graph views start as the editor makes them, and keeps what the scenario moves in them to itself: panels
+     * one scenario folds or narrows stay so for the next one, and for the author.
+     */
+    private static void ownGraphViewSetup(ScenarioBuilder s) {
+        s.step("graph views as the editor makes them", ctx -> {
+            if (ctx.get(GRAPH_VIEW_SETUP) != null) {
+                return;
+            }
+            Path file = ctx.outDir().resolve("graph_view_" + UUID.randomUUID() + ".json");
+            ctx.put(GRAPH_VIEW_SETUP, file);
+            GraphViewPreferences.setFile(file);
+        });
+        s.teardown("put the graph views' setup back", ctx -> GraphViewPreferences.setFile(null));
     }
 
     public static void loadProject(ScenarioBuilder s) {
