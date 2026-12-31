@@ -731,6 +731,44 @@ public final class SequenceGameTest {
         });
     }
 
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabSavedWhileItsNumberIsKeyedIsLeftWithTheNumberItWasSavedWith(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        float[] saved = {55f};
+        MoverPrefabs.giveBody(body, () -> {
+            CameraComponent camera = new CameraComponent();
+            camera.fov = saved[0];
+            ESObject root = new ESObject();
+            root.addComponent(camera);
+            return root;
+        });
+        CameraComponent camera = ESEntityRuntime.find(body, CameraComponent.class);
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("body", tracks -> tracks.property("camera", "fieldOfView", keys -> keys.key(0f, 70f)))
+                .build();
+        SequencePlayer playing =
+                Sequences.play(helper.getLevel(), sequence).bind("body", body).start();
+        assertEq(helper, "keyed", 70f, camera.fov, 1e-4f);
+        saved[0] = 40f;
+        buildAnew(body);
+        CameraComponent next = ESEntityRuntime.find(body, CameraComponent.class);
+        assertTrue(helper, "another camera", next != camera);
+        assertEq(helper, "as it was saved", 40f, next.fov, 1e-4f);
+        playing.seek(1f);
+        assertEq(helper, "⭐ keyed too", 70f, next.fov, 1e-4f);
+        playing.stop();
+        assertEq(helper, "⭐ and back to what it was saved with", 40f, next.fov, 1e-4f);
+        helper.succeed();
+    }
+
+    /** As its prefab saved has it, but at once: by the next tick another test's library may be the one asked. */
+    private static void buildAnew(Entity body) {
+        ESEntityRuntime.of(body).reloadAtNextTick();
+        ESLevelRuntime.tick(body);
+    }
+
     /**
      * Seeking or pausing from the last moment's listener keeps the playback alive; seeking back to 0 is how a script
      * loops a sequence.

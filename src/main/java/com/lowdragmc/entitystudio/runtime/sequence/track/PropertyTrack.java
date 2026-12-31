@@ -147,9 +147,8 @@ public record PropertyTrack(ComponentPath component, String property, RichCurve 
         @Nullable
         private MemberProperty member;
 
-        /** The component first written, whose value is put back. */
-        @Nullable
-        private ESComponent capturedOn;
+        /** Of {@link #bound}: its value from before, held to be put back. */
+        private boolean captured;
 
         private Runtime(Keyed track, TrackContext context) {
             this.track = track;
@@ -175,8 +174,8 @@ public record PropertyTrack(ComponentPath component, String property, RichCurve 
             if (component == null || member == null) {
                 return;
             }
-            if (capturedOn == null && context.restores(track.whenFinished)) {
-                capturedOn = component;
+            if (!captured && context.restores(track.whenFinished)) {
+                captured = true;
                 SequenceRestores.capture(component, restoreKey(), () -> {
                     member.getter().get(component, value);
                     return value.number;
@@ -187,15 +186,20 @@ public record PropertyTrack(ComponentPath component, String property, RichCurve 
 
         @Override
         public void finish() {
-            if (capturedOn == null) {
+            restore();
+            bound = null;
+            member = null;
+        }
+
+        /** The value from before any playback wrote it, once the last of them is over ({@link SequenceRestores}). */
+        private void restore() {
+            if (!captured) {
                 return;
             }
-            // the value from before any playback wrote it, once the last of them is over (SequenceRestores)
-            Double before = SequenceRestores.release(capturedOn, restoreKey());
-            capturedOn = null;
-            ESComponent component = resolve();
-            if (before != null && component != null && member != null) {
-                set(component, before);
+            captured = false;
+            Double before = SequenceRestores.release(bound, restoreKey());
+            if (before != null && !bound.isDestroyed()) {
+                set(bound, before);
             }
         }
 
@@ -216,6 +220,7 @@ public record PropertyTrack(ComponentPath component, String property, RichCurve 
             if (component == bound) {
                 return component;
             }
+            restore();
             bound = component;
             member = component == null ? null : find(component.getClass());
             if (component != null && member == null) {
