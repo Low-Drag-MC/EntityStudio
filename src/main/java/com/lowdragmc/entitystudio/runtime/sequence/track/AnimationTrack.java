@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
@@ -440,6 +441,22 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         private int instance = -1;
         private boolean paused;
 
+        /** The tree {@link #playing} is of. */
+        @Nullable
+        private PrefabInstance on;
+
+        /** Seconds into the animation when it was last seen playing; NaN once it has ended. */
+        private float reached = Float.NaN;
+
+        /** The prediction key it plays under. */
+        private int key;
+
+        /**
+         * Its tree was replaced (its prefab saved) as it played: it goes on, on the next one. Under the key it had, so on
+         * a body a client steers both ends go on by themselves, with nothing claimed again.
+         */
+        private boolean owed;
+
         /** Sequence time a gone animation was last restarted at: one retry per place the sequence is sent to. */
         private float retried = Float.NaN;
 
@@ -533,8 +550,23 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 }
                 return;
             }
+            if (section == null) {
+                return;
+            }
+            if (on != null && on.endingFor() == EndPlayReason.REPLACED) {
+                leaveTree();
+            }
+            if (owed) {
+                if (hasBlueprint() && !(steering == Steering.OWNER && isToBeBuiltAnew())) {
+                    owed = false;
+                    begin(section, steering == Steering.AUTHORITY ? section.positionAt(time) : reached, true, key);
+                }
+                return;
+            }
+            MontageInstance live = playing == null ? null : playing.instance(instance);
+            reached = live != null && live.isActive() ? live.position() : Float.NaN;
             if (steering != Steering.AUTHORITY) {
-                if (section != null && awaited >= 0 && context.level().getGameTime() - awaited > CLAIM_WAIT_TICKS) {
+                if (awaited >= 0 && context.level().getGameTime() - awaited > CLAIM_WAIT_TICKS) {
                     WarnOnce.warn(
                             "sequence-animation-unclaimed:" + section.animation,
                             "the client steering a body did not claim '{}' of a sequence in time; it plays"
@@ -545,10 +577,6 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 }
                 // what the steering client plays runs through: neither end puts it back or changes its pace, which
                 // would re-anchor travel the other end carries
-                return;
-            }
-            MontageInstance live = playing == null ? null : playing.instance(instance);
-            if (section == null) {
                 return;
             }
             if (live == null) {
@@ -572,6 +600,21 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (live.playRate() != rate) {
                 playing.setPlayRateOf(instance, rate);
             }
+        }
+
+        /** What was put on a tree now gone went with it; what still played there is owed to the next. */
+        private void leaveTree() {
+            owed = !Float.isNaN(reached);
+            on = null;
+            playing = null;
+            instance = -1;
+            warped = null;
+            warpedNames.clear();
+        }
+
+        private boolean hasBlueprint() {
+            SequenceTarget target = context.target();
+            return target != null && target.find(AnimationBlueprintComponent.class) != null;
         }
 
         private boolean isToBeBuiltAnew() {
@@ -604,6 +647,13 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             }
             awaited = -1;
             unclaimed = false;
+            if (!hasBlueprint()) {
+                // heard between a prefab's saving and its trees' rebuilding: for the next one to play
+                key = claim.key();
+                reached = from;
+                owed = true;
+                return;
+            }
             begin(current, from, false, claim.key());
         }
 
@@ -614,6 +664,8 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
          * @return whether it plays
          */
         private boolean begin(Section section, float position, boolean again, int key) {
+            this.key = key;
+            reached = position;
             SequenceTarget target = context.target();
             AnimationBlueprintComponent blueprint =
                     target == null ? null : target.find(AnimationBlueprintComponent.class);
@@ -672,6 +724,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (id > 0) {
                 playing = player;
                 instance = id;
+                on = tree;
             }
             return id > 0;
         }
@@ -761,6 +814,8 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             }
             playing = null;
             instance = -1;
+            on = null;
+            owed = false;
             if (warped != null) {
                 for (Map.Entry<String, Optional<WarpTarget>> each : warpedNames.entrySet()) {
                     if (each.getValue().isPresent()) {

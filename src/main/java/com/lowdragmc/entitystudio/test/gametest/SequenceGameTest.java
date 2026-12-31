@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -1617,6 +1618,76 @@ public final class SequenceGameTest {
             assertTrue(helper, "⭐ and let go of when the sequence is stopped", playing(blueprint) == null);
             helper.succeed();
         });
+    }
+
+    /** One ended by something else before that stays ended. */
+    @GameTest(template = "empty", batch = "sequence_prefabs_saved") // alone: it reloads the level, and from its library
+    @PrefixGameTestTemplate(false)
+    public static void anAnimationGoesOnAsItsPrefabIsSaved(GameTestHelper helper) {
+        List<Pig> bodies = List.of(pig(helper, new BlockPos(1, 2, 1)), pig(helper, new BlockPos(3, 2, 3)));
+        for (Pig body : bodies) {
+            giveBlueprint(
+                    body,
+                    montageSlotBlueprint("idle"),
+                    clipLibrary(ref -> "swing".equals(ref)
+                            ? constX("swing", "spine", 7f, 4f, false)
+                            : "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true) : null));
+        }
+        Pig body = bodies.getFirst();
+        Pig other = bodies.getLast();
+        Consumer<Sequence.BindingBuilder> swings = tracks -> tracks.animation(
+                "",
+                sections -> sections.section(
+                        AnimationTrack.Section.clip("swing", 0f, 4f).withBlend(0f, 0f)));
+        SequencePlayer playing = Sequences.play(
+                        helper.getLevel(),
+                        Sequence.builder()
+                                .duration(5f)
+                                .role("body", swings)
+                                .role("other", swings)
+                                .build())
+                .bind("body", body)
+                .bind("other", other)
+                .start();
+        AnimationBlueprintComponent[] was = new AnimationBlueprintComponent[1];
+        Runnable save = () -> {
+            was[0] = ESEntityRuntime.find(body, AnimationBlueprintComponent.class);
+            assertTrue(helper, "it plays", playing(was[0]) != null);
+            ESLevelRuntime.reloadPrefabs(helper.getLevel());
+        };
+        Runnable goesOn = () -> {
+            AnimationBlueprintComponent now = ESEntityRuntime.find(body, AnimationBlueprintComponent.class);
+            assertTrue(helper, "another blueprint", now != null && now != was[0]);
+            assertEq(helper, "⭐ playing it, once", 1, now.montages().instances().size());
+            assertEq(
+                    helper,
+                    "⭐ where the sequence has it",
+                    playing.time(),
+                    playing(now).position(),
+                    0.11f);
+        };
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    MontagePlayer montages = ESEntityRuntime.find(other, AnimationBlueprintComponent.class)
+                            .montages();
+                    montages.stopInstance(montages.instances().getFirst().instanceId(), 0f);
+                })
+                .thenIdle(3)
+                .thenExecute(save)
+                .thenIdle(3)
+                .thenExecute(goesOn)
+                .thenExecute(save)
+                .thenIdle(3)
+                .thenExecute(goesOn)
+                .thenExecute(() -> {
+                    AnimationBlueprintComponent others = ESEntityRuntime.find(other, AnimationBlueprintComponent.class);
+                    assertTrue(helper, "⭐ the ended one is not begun again", playing(others) == null);
+                    playing.stop();
+                    AnimationBlueprintComponent now = ESEntityRuntime.find(body, AnimationBlueprintComponent.class);
+                    assertTrue(helper, "⭐ the other let go of with the sequence", playing(now) == null);
+                })
+                .thenSucceed();
     }
 
     /**

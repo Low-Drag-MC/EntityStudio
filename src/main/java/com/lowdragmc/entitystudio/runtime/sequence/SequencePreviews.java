@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
@@ -388,6 +389,10 @@ public final class SequencePreviews {
         Set<Entity> roots = new LinkedHashSet<>();
         session.playing.bodies().forEach(body -> roots.add(body.getRootVehicle()));
         roots.retainAll(HELD);
+        letSendOnce(roots);
+    }
+
+    private static void letSendOnce(Set<Entity> roots) {
         for (Entity root : roots) {
             if (movesItself(root)) {
                 HELD.remove(root);
@@ -402,11 +407,28 @@ public final class SequencePreviews {
         }
     }
 
+    /** The held ones built anew since they last ticked (a prefab saved): what the sequence put on them is not sent. */
+    private static Set<Entity> heldStandingBy() {
+        Set<Entity> roots = new LinkedHashSet<>();
+        for (Entity root : HELD) {
+            if (root.getSelfAndPassengers().anyMatch(SequencePreviews::isStandingBy)) {
+                roots.add(root);
+            }
+        }
+        return roots;
+    }
+
+    private static boolean isStandingBy(Entity entity) {
+        ESEntityRuntime trees = ESEntityRuntime.of(entity);
+        return trees != null && trees.isStandingBy();
+    }
+
     /** A preview pauses itself at its end, and its bodies change as it plays (a spawn, a rebind). */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         if (!SESSIONS.isEmpty() || !HELD.isEmpty()) {
             noteHeld();
+            asThePreviews(() -> letSendOnce(heldStandingBy()));
         }
         if (!WAITING.isEmpty()) {
             // after that: a body letSendOnce lets go has the next tick to send its move in

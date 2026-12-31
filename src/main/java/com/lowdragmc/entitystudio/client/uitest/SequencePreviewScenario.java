@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
@@ -508,18 +509,41 @@ public class SequencePreviewScenario implements UIScenario {
                 g.timeoutMs(10_000)
                         .waitUntil("held there", ctx -> isHeldAt(ctx, at))
                         .waitMs(500);
-                g.check("the one with a mover is in the clip", ctx -> {
-                    float moved = apart(ctx.get(AT_REST), bones(ctx, MOVER));
-                    ctx.log("its bones are up to " + moved + " from where they were");
-                    return moved > 0.15f;
-                });
-                g.check("⭐ and the one without as well, in the same pose", ctx -> {
-                    float apart = apart(bones(ctx, MOVER), bones(ctx, STANDER));
-                    ctx.log("the two are up to " + apart + " apart");
-                    return apart < 0.02f;
-                });
+                checkPosed(g);
                 g.screenshot("20_posed_at_" + Math.round(at * 10));
             }
+            g.step("their trees", ctx -> {
+                ctx.put(TREE, tree(shown(ctx.mc()).entity(MOVER)));
+                ctx.put(STANDER_TREE, tree(shown(ctx.mc()).entity(STANDER)));
+            });
+            g.server("their prefabs saved", SequencePreviewScenario::save);
+            g.timeoutMs(10_000)
+                    .waitUntil("both built anew, posed", ctx -> {
+                        PrefabInstance mover = tree(shown(ctx.mc()).entity(MOVER));
+                        PrefabInstance stander = tree(shown(ctx.mc()).entity(STANDER));
+                        return mover != null
+                                && mover != ctx.get(TREE)
+                                && stander != null
+                                && stander != ctx.get(STANDER_TREE)
+                                && bones(ctx, MOVER) != null
+                                && bones(ctx, STANDER) != null;
+                    })
+                    .waitMs(500);
+            checkPosed(g);
+            g.screenshot("21_posed_once_saved");
+        });
+    }
+
+    private static void checkPosed(ScenarioBuilder s) {
+        s.check("⭐ the one with a mover is in the clip", ctx -> {
+            float moved = apart(ctx.get(AT_REST), bones(ctx, MOVER));
+            ctx.log("its bones are up to " + moved + " from where they were");
+            return moved > 0.15f;
+        });
+        s.check("⭐ and the one without as well, in the same pose", ctx -> {
+            float apart = apart(bones(ctx, MOVER), bones(ctx, STANDER));
+            ctx.log("the two are up to " + apart + " apart");
+            return apart < 0.02f;
         });
     }
 
@@ -558,6 +582,9 @@ public class SequencePreviewScenario implements UIScenario {
 
     private static final String BODY = "es.sequence_preview_body";
     private static final String TREE = "es.sequence_preview_tree";
+    private static final String STANDER_TREE = "es.sequence_preview_stander_tree";
+    private static final String KEY = "es.sequence_preview_key";
+    private static final String REACHED = "es.sequence_preview_reached";
     private static final String PROP = "prop";
 
     /**
@@ -646,9 +673,50 @@ public class SequencePreviewScenario implements UIScenario {
                         && blueprint != null
                         && blueprint.montages().instances().stream().anyMatch(each -> each.predictionKey() != 0);
             });
+            // on far enough to tell it from one begun anew
+            g.waitMs(1_500).step("its key, how far it is, and its tree", ctx -> {
+                MontageInstance played = onlyOneOn(ctx.mc().player);
+                ctx.require("it plays", played != null && played.position() > 1f);
+                ctx.put(KEY, played.predictionKey());
+                ctx.put(REACHED, played.position());
+                ctx.put(TREE, tree(ctx.mc().player));
+            });
+            g.server("saved as it plays", SequencePreviewScenario::save);
+            g.timeoutMs(5_000)
+                    .waitUntil("⭐ it goes on, on the next tree", ctx -> {
+                        MontageInstance played = onlyOneOn(ctx.mc().player);
+                        return tree(ctx.mc().player) != ctx.get(TREE)
+                                && played != null
+                                && played.predictionKey() == ctx.<Integer>get(KEY)
+                                && played.position() >= ctx.<Float>get(REACHED);
+                    })
+                    .waitMs(500)
+                    .step("how far it is", ctx -> {
+                        MontageInstance played = onlyOneOn(ctx.mc().player);
+                        ctx.require("⭐ still the one", played != null);
+                        ctx.put(REACHED, played.position());
+                    })
+                    .checkServer("⭐ and on the server's as the same play, as far", sc -> {
+                        MontageInstance played = onlyOneOn(sc.player());
+                        return played != null
+                                && played.predictionKey() == sc.<Integer>get(KEY)
+                                && Math.abs(played.position() - sc.<Float>get(REACHED)) < 0.5f;
+                    });
             EsUiTest.esCommand(g, "sequence stop");
             g.timeoutMs(15_000).waitUntil("over here too", ctx -> playing(ctx) == null);
         });
+    }
+
+    /** What plays on {@code body}, not on its way out; null for nothing or several. */
+    @Nullable
+    private static MontageInstance onlyOneOn(Entity body) {
+        AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(body);
+        List<MontageInstance> playing = blueprint == null
+                ? List.of()
+                : blueprint.montages().instances().stream()
+                        .filter(MontageInstance::isActive)
+                        .toList();
+        return playing.size() == 1 ? playing.getFirst() : null;
     }
 
     /** As the editor's save is told: every tree built anew, on both sides. */
