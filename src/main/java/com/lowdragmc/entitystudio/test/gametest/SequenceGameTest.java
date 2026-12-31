@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -40,6 +41,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -252,6 +254,62 @@ public final class SequenceGameTest {
         second.stop();
         assertTrue(helper, "⭐ given back when the last playback ends: AI on", !moved.isNoAi());
         assertTrue(helper, "and nothing has it", !Sequences.holds(moved));
+        helper.succeed();
+    }
+
+    /** The brain and the controller of a prefab saved meanwhile are others, held as those were. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHeldBodyIsHeldStillOnceItsPrefabIsSaved(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject();
+            root.addComponent(new StateTreeComponent());
+            root.addComponent(new ControllerComponent());
+            return root;
+        });
+        StateTreeComponent brain = ESEntityRuntime.find(body, StateTreeComponent.class);
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("body", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("body", body)
+                .origin(body)
+                .start();
+        SequencePlayer second = Sequences.play(helper.getLevel(), sequence)
+                .bind("body", body)
+                .origin(body)
+                .start();
+        assertTrue(helper, "its brain is paused", brain.isPaused());
+        assertEq(
+                helper,
+                "its walk and view ignored, by each",
+                4,
+                MoverPrefabs.controller(body).ignoreMoveInputCount()
+                        + MoverPrefabs.controller(body).ignoreLookInputCount());
+        buildAnew(body);
+        StateTreeComponent next = ESEntityRuntime.find(body, StateTreeComponent.class);
+        ControllerComponent controller = MoverPrefabs.controller(body);
+        assertTrue(helper, "another brain", next != brain);
+        assertTrue(helper, "⭐ paused too", next.isPaused());
+        assertEq(helper, "⭐ its walk ignored by each still", 2, controller.ignoreMoveInputCount());
+        assertEq(helper, "⭐ and its view", 2, controller.ignoreLookInputCount());
+        playing.stop();
+        assertTrue(helper, "the second has it still", next.isPaused() && controller.ignoreMoveInputCount() == 1);
+        second.stop();
+        assertTrue(helper, "⭐ its brain given back", !next.isPaused());
+        assertEq(
+                helper,
+                "⭐ and its walk and view",
+                0,
+                controller.ignoreMoveInputCount() + controller.ignoreLookInputCount());
+        buildAnew(body);
+        assertTrue(
+                helper,
+                "⭐ and one saved later is let be",
+                !ESEntityRuntime.find(body, StateTreeComponent.class).isPaused()
+                        && MoverPrefabs.controller(body).ignoreMoveInputCount() == 0);
         helper.succeed();
     }
 

@@ -2,8 +2,11 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.google.common.collect.MapMaker;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.Destroyable;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.BrainComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
@@ -81,6 +84,8 @@ final class SequenceHold implements TrackRuntime {
     @Nullable
     private ControllerComponent controller;
 
+    private Subscription rebuilt = Subscription.NONE;
+
     private SequenceHold(TrackContext context, boolean protect) {
         this.context = context;
         this.protect = protect;
@@ -156,23 +161,63 @@ final class SequenceHold implements TrackRuntime {
             }
         }
         if (took) {
-            // the controller counts its own locks, one per playback, so this is outside the per-body count
-            ControllerComponent driving = ESEntityRuntime.drivingController(entity);
-            if (driving != null && places(binding)) {
-                driving.clientIgnoreMoveInput(true);
-                driving.clientIgnoreLookInput(true);
-                controller = driving;
-            }
+            lockInput(entity);
+            // a prefab saved meanwhile has a brain and a controller of its own, told of before they begin
+            rebuilt = Body.of(entity).onMountBuilt(built -> takeNewParts(entity));
         }
     }
 
-    private static void take(Entity entity, Held state) {
+    private void takeNewParts(Entity entity) {
+        synchronized (HELD) {
+            Held state = HELD.get(entity);
+            if (state != null) {
+                pauseBrain(entity, state);
+            }
+        }
+        lockInput(entity);
+    }
+
+    /** The controller counts its own locks, one per playback, so this is outside the per-body count. */
+    private void lockInput(Entity entity) {
+        ControllerComponent driving = ESEntityRuntime.drivingController(entity);
+        if (driving == controller || !places(context.binding())) {
+            return;
+        }
+        releaseInput();
+        if (driving != null) {
+            driving.clientIgnoreMoveInput(true);
+            driving.clientIgnoreLookInput(true);
+            controller = driving;
+        }
+    }
+
+    private void releaseInput() {
+        if (controller != null && !controller.isDestroyed()) {
+            controller.clientIgnoreMoveInput(false);
+            controller.clientIgnoreLookInput(false);
+        }
+        controller = null;
+    }
+
+    private static void pauseBrain(Entity entity, Held state) {
+        if (state.brain != null && !isGone(state.brain)) {
+            return;
+        }
+        state.brain = null;
         BrainComponent thinking = ESEntityRuntime.find(entity, BrainComponent.class);
         // one that has not started yet too: its body's first tick would start it
         if (thinking != null && !thinking.isPaused()) {
             thinking.pauseLogic(REASON);
             state.brain = thinking;
         }
+    }
+
+    private static boolean isGone(BrainComponent brain) {
+        return brain instanceof Destroyable component && component.isDestroyed();
+    }
+
+    private static void take(Entity entity, Held state) {
+        pauseBrain(entity, state);
         AIControllerComponent ai = ESEntityRuntime.find(entity, AIControllerComponent.class);
         if (ai != null) {
             ai.stopMovement();
@@ -188,11 +233,9 @@ final class SequenceHold implements TrackRuntime {
     public void finish() {
         Entity entity = held;
         held = null;
-        if (controller != null) {
-            controller.clientIgnoreMoveInput(false);
-            controller.clientIgnoreLookInput(false);
-            controller = null;
-        }
+        rebuilt.close();
+        rebuilt = Subscription.NONE;
+        releaseInput();
         if (entity == null) {
             return;
         }
@@ -205,10 +248,10 @@ final class SequenceHold implements TrackRuntime {
                 state.protects--;
             }
             if (took && --state.holds == 0) {
-                if (state.brain != null) {
+                if (state.brain != null && !isGone(state.brain)) {
                     state.brain.resumeLogic(REASON);
-                    state.brain = null;
                 }
+                state.brain = null;
                 if (state.aiOff) {
                     state.aiOff = false;
                     giveBackAi(entity);
