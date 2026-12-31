@@ -26,15 +26,15 @@ public final class ESReloadNetwork {
     }
 
     /**
-     * Drops the trees in the player's level; the next tick rebuilds them from whatever the library holds now. What was
-     * derived from more than its own asset is derived again ({@code ESAssets.reloaded}), as on the server.
+     * The next tick builds the trees in the player's level anew, from whatever the library holds now. What was derived
+     * from more than its own asset is derived again ({@code ESAssets.reloaded}), as on the server.
      */
     private static void reload(ESReloadPrefabsPayload payload, IPayloadContext context) {
         ESAssets.reloaded();
         ESPreload.reloaded(true);
         Player player = context.player();
         if (player != null) {
-            ESLevelRuntime.reloadPrefabs(player.level());
+            ESLevelRuntime.reloadPrefabsAtNextTick(player.level());
         }
     }
 }

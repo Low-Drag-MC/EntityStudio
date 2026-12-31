@@ -14,8 +14,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
+import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.Arrays;
 import java.util.List;
@@ -836,6 +838,44 @@ public final class StudioEntityGameTest {
         assertTrue(helper, "⭐ still wanted", handle.wantsResync());
         assertTrue(helper, "⭐ and asked for, with the same trees", handle.requestResync());
         assertTrue(helper, "once", !handle.wantsResync());
+        helper.succeed();
+    }
+
+    /**
+     * State that comes while a reload waits for the body's tick is the new trees': they are of the same shape as the old
+     * ones, which would take it with them, and it is said once.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void stateThatComesBeforeAReloadIsDoneIsTheNewTrees(GameTestHelper helper) {
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        ESComponents.register("state_probe", PrefabInstanceGameTest.StateProbe::new);
+        MoverPrefabs.giveBody(body, () -> {
+            var probe = new PrefabInstanceGameTest.StateProbe();
+            probe.value = "prefab";
+            ESObject root = new ESObject("probed");
+            root.addComponent(probe);
+            return root;
+        });
+        ESEntityRuntime handle = ESEntityRuntime.of(body);
+        var before = ESEntityRuntime.find(body, PrefabInstanceGameTest.StateProbe.class);
+        assertTrue(helper, "a tree that replicates", before != null);
+        before.value = "told";
+        byte[] state = ESStateSync.wholeState(handle);
+        before.value = "old";
+
+        handle.reloadAtNextTick();
+        assertTrue(
+                helper,
+                "⭐ the old tree does not take it",
+                !ESStateReceiver.applyWhole(handle, state, ProxyTimeline.NONE) && before.value.equals("old"));
+        handle.receive(state);
+        ESGameTestHelpers.tick(body);
+        var after = ESEntityRuntime.find(body, PrefabInstanceGameTest.StateProbe.class);
+        assertTrue(
+                helper, "built anew from its prefab", after != null && after != before && after.value.equals("prefab"));
+        assertTrue(helper, "what waited applies", !ESStateReceiver.drain(handle));
+        assertEq(helper, "⭐ to the new tree", "told", after.value);
         helper.succeed();
     }
 

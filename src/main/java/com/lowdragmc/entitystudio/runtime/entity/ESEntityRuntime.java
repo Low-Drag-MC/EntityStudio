@@ -727,6 +727,12 @@ public final class ESEntityRuntime {
      * @return how many components were ticked, for {@code StudioProfiler}
      */
     int sync(ESMounts mounts) {
+        if (reloads) {
+            releaseForReload();
+            if (entity.isRemoved()) {
+                return 0; // by a listener told of the release
+            }
+        }
         List<ESMount> built = build(mounts, false);
         if (notInPlay) {
             built = endStandBy(mounts, built);
@@ -846,8 +852,14 @@ public final class ESEntityRuntime {
         return true;
     }
 
-    /** Whether any of its trees stands by: what is addressed to them waits for the body's tick. */
+    /**
+     * Whether any of its trees stands by, or is to be built anew by the body's tick: what is addressed to them waits
+     * for that tick.
+     */
     public boolean isStandingBy() {
+        if (reloads) {
+            return true;
+        }
         for (PrefabInstance tree : instanceTrees) {
             if (tree.isStandingBy()) {
                 return true;
@@ -1018,6 +1030,9 @@ public final class ESEntityRuntime {
      * prefab. Asked by a frozen world, whose ticks do not run, of a body that arrived or was reloaded in it.
      */
     public boolean waitsToBeBuilt(ESMounts mounts) {
+        if (reloads) {
+            return true;
+        }
         for (ESMount declared : mounts.mounts()) {
             ESMount mount = effective(declared);
             if (mount.buildsLike(builtFrom.get(mount.id()))) {
@@ -1500,7 +1515,23 @@ public final class ESEntityRuntime {
         releaseTrees(EntityLifecycle.MountReleaseReason.RELOADED, EndPlayReason.REPLACED);
     }
 
+    /** {@link #reloadAtNextTick} asked, and not done yet. */
+    private boolean reloads;
+
+    /**
+     * {@link #releaseForReload} at the start of the body's next tick, which builds the new trees too: until then the
+     * old ones are drawn, and what is addressed to them waits for the new ones ({@link #isStandingBy()}).
+     */
+    public void reloadAtNextTick() {
+        reloads = true;
+    }
+
+    boolean isToReload() {
+        return reloads;
+    }
+
     private void releaseTrees(EntityLifecycle.MountReleaseReason reason, EndPlayReason treeReason) {
+        reloads = false;
         // a listener may end the entity in the middle of a reload, which comes back in here
         boolean outer = releasingAll;
         releasingAll = true;

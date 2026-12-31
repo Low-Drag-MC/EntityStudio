@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.Begun;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -195,6 +196,10 @@ final class ClientSequenceTracks {
         /** {@link FXHelper#generation} when the effects alive were last known to show their FX as it is now. */
         private int seenFx = FXHelper.generation();
 
+        /** The tree the effects alive hang from; null on a body without one. */
+        @Nullable
+        private PrefabInstance hungFrom;
+
         @Override
         public void sought(float time) {
             begun.sought(time);
@@ -237,7 +242,7 @@ final class ClientSequenceTracks {
             if (!played && begun.arrivedAt(time)) {
                 put = true;
             }
-            if (savedSince()) {
+            if (savedSince() || bodyBuiltAnew()) {
                 put = true;
             }
             if (!put) {
@@ -349,6 +354,17 @@ final class ClientSequenceTracks {
             return handle instanceof PhotonFxInstance effect && effect.isSuperseded();
         }
 
+        /** Whether another tree has taken the place of theirs (its prefab was saved), which took the effects with it. */
+        private boolean bodyBuiltAnew() {
+            if (hungFrom == null
+                    || hungFrom.endingFor() != EndPlayReason.REPLACED
+                    || rootOf(context.target()) == null) {
+                return false;
+            }
+            hungFrom = null;
+            return true;
+        }
+
         /**
          * Runs a just-spawned effect on to where it would be had the sequence played from the section's start to
          * {@code time}, applying the section's property drives as it goes.
@@ -426,6 +442,7 @@ final class ClientSequenceTracks {
                     section.attached(),
                     "");
             if (handle != null) {
+                hungFrom = root.tree();
                 handle.setForcedDeath(section.destroyAtEnd());
                 handle.setPlayRate(paused ? 0f : section.playRate());
             }

@@ -509,6 +509,10 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         public void evaluate(float time, float previous, boolean played) {
             Section section = track.sectionAt(context.within(time));
             if (section != current) {
+                if (steering == Steering.OWNER && isToBeBuiltAnew()) {
+                    // its trees go at the body's next tick: begun on them it would go too, before it has moved the body
+                    return;
+                }
                 stop();
                 current = section;
                 retried = Float.NaN;
@@ -568,6 +572,13 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (live.playRate() != rate) {
                 playing.setPlayRateOf(instance, rate);
             }
+        }
+
+        private boolean isToBeBuiltAnew() {
+            SequenceTarget target = context.target();
+            Entity body = target == null ? null : target.entity();
+            ESEntityRuntime trees = body == null ? null : ESEntityRuntime.of(body);
+            return trees != null && trees.isStandingBy();
         }
 
         /**

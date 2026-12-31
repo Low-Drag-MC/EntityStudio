@@ -1023,6 +1023,25 @@ public final class LifecycleEventsGameTest {
         helper.succeed();
     }
 
+    /** As above, of a reload that waits for the entity's tick, as a client's does: that tick builds it nothing. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEntityEndedByTheReloadOfItsTickIsBuiltNothing(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance tree = mounted(helper, pig, FIRST);
+        ESEntityRuntime runtime = tree.entity();
+        Body.of(pig).onMountReleased(released -> pig.discard());
+
+        runtime.reloadAtNextTick();
+        assertTrue(helper, "its tree stays until then", !tree.isDestroyed() && !pig.isRemoved());
+        ESLevelRuntime.tick(pig);
+
+        assertTrue(helper, "the entity ended as it heard", pig.isRemoved() && tree.isDestroyed());
+        assertTrue(helper, "⭐ with no tree in that one's place", runtime.isEmpty());
+        helper.succeed();
+    }
+
     // ---- registered ----
 
     /** Each is a script's to pick, and each reason a script can compare with. */

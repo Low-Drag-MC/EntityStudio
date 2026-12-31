@@ -8,20 +8,30 @@ import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
@@ -143,6 +153,12 @@ public class SequencePreviewScenario implements UIScenario {
         s.setGameMode(GameType.CREATIVE);
         effects(s);
         poses(s);
+        s.step("the preview over", ctx -> PacketDistributor.sendToServer(new SequencePreviews.Close()))
+                .timeoutMs(15_000)
+                .waitUntil(
+                        "nothing of it is left",
+                        ctx -> shown(ctx.mc()) == null && drawn(ctx.mc()).isEmpty());
+        saved(s);
     }
 
     // ------------------------------------------------------------------------------------------- effects and bodies
@@ -354,13 +370,9 @@ public class SequencePreviewScenario implements UIScenario {
                         .orElse(null);
     }
 
-    private static Picture look(Minecraft mc) {
-        SequencePlayer shown = shown(mc);
+    /** How many of each of {@link #EFFECTS} are drawn, by its number of blocks over {@code ground}. */
+    private static int[] counted(Minecraft mc, double ground) {
         int[] effects = new int[BRAZIER_BURST + 1];
-        if (shown == null) {
-            return new Picture(-1, -1, true, effects, -1);
-        }
-        double ground = shown.origin().position().y;
         Vector3f at = new Vector3f();
         for (PhotonFxExecutor effect : drawn(mc)) {
             at.set(effect.getRuntime().root.transform().position());
@@ -370,6 +382,15 @@ public class SequencePreviewScenario implements UIScenario {
                 }
             }
         }
+        return effects;
+    }
+
+    private static Picture look(Minecraft mc) {
+        SequencePlayer shown = shown(mc);
+        if (shown == null) {
+            return new Picture(-1, -1, true, new int[BRAZIER_BURST + 1], -1);
+        }
+        int[] effects = counted(mc, shown.origin().position().y);
         Entity brazier = shown.entity(BRAZIER);
         boolean isThere = brazier != null && !brazier.isRemoved() && ESEntityRuntime.bodyTree(brazier) != null;
         return new Picture(
@@ -469,5 +490,158 @@ public class SequencePreviewScenario implements UIScenario {
             most = Math.max(most, a[i].distance(b[i]));
         }
         return most;
+    }
+
+    // ------------------------------------------------------------------------------------------- prefabs saved
+
+    private static final String BODY = "es.sequence_preview_body";
+    private static final String TREE = "es.sequence_preview_tree";
+    private static final String PROP = "prop";
+
+    /**
+     * The prefabs saved while a sequence is played, and as one begins: that client is told of the save and of the
+     * playing at once, while the trees to be built anew still stand. A playing's effects and animations are on the new
+     * ones.
+     */
+    private void saved(ScenarioBuilder s) {
+        s.teardownServer("the body away, and the player's own back", sc -> {
+            Integer id = sc.get(BODY);
+            Entity body = id == null ? null : sc.level().getEntity(id);
+            if (body != null) {
+                body.discard();
+            }
+            IESEntity.of(sc.player()).removeESMount(ESMount.BODY);
+        });
+        s.group("the prefabs saved while a sequence plays", g -> {
+            g.server("a body of one", sc -> {
+                StudioEntity body = ESEntities.STUDIO_ENTITY.get().create(sc.level());
+                body.setPos(sc.player().position().add(0, 0, 3));
+                IESEntity.of(body).addESMount(ESMount.body(LOOK));
+                sc.level().addFreshEntity(body);
+                sc.put(BODY, body.getId());
+            });
+            g.timeoutMs(15_000)
+                    .waitUntil("it is here", ctx -> tree(body(ctx)) != null)
+                    .step("its tree", ctx -> ctx.put(TREE, tree(body(ctx))));
+            g.server("saved, and a sequence begun on it", sc -> {
+                save(sc);
+                Sequences.play(sc.player().serverLevel(), onABody())
+                        .bind(GATE, sc.level().getEntity(sc.<Integer>get(BODY)))
+                        .origin(sc.player())
+                        .start();
+            });
+            g.timeoutMs(15_000)
+                    .waitUntil("⭐ its effects are on the tree built anew", SequencePreviewScenario::onANewTree)
+                    .waitMs(300)
+                    .check("⭐ and stay", SequencePreviewScenario::hasItsEffects)
+                    .step("its tree", ctx -> ctx.put(TREE, tree(body(ctx))));
+            g.server("saved as it plays", SequencePreviewScenario::save);
+            g.timeoutMs(15_000)
+                    .waitUntil("⭐ they are on the next one too", SequencePreviewScenario::onANewTree)
+                    .screenshot("30_saved_as_it_plays");
+            g.step("a body of this client's own, to be kept", ctx -> {
+                PrefabInstance prop = playing(ctx).target(PROP).local();
+                ctx.require("it is there", prop != null && !prop.isDestroyed());
+                ctx.put(TREE, prop);
+            });
+            EsUiTest.esCommand(g, "sequence stop");
+            g.timeoutMs(15_000)
+                    .waitUntil("over here too", ctx -> playing(ctx) == null)
+                    .check("⭐ is gone all the same: nobody would take it away", ctx -> ctx.<PrefabInstance>get(TREE)
+                            .isDestroyed());
+        });
+
+        s.group("the prefabs saved as a sequence begins on the player", g -> {
+            g.server("the character on", sc -> IESEntity.of(sc.player()).addESMount(ESMount.body(WALKER_REF)));
+            g.timeoutMs(15_000)
+                    .waitUntil("here too, moved by its own client", ctx -> {
+                        MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
+                        return EsUiTest.blueprintOf(ctx.mc().player) != null
+                                && mover != null
+                                && mover.role() == MovementRole.AUTONOMOUS;
+                    })
+                    .step("its tree", ctx -> ctx.put(TREE, tree(ctx.mc().player)));
+            g.server("saved, and an animation begun on it", sc -> {
+                String clip = EsUiTest.firstRef(ClipResource.INSTANCE, ClipSet.MC_MAN.attack());
+                save(sc);
+                Sequences.play(
+                                sc.player().serverLevel(),
+                                Sequence.builder()
+                                        .duration(DURATION)
+                                        .role(
+                                                MOVER,
+                                                body -> body.animation(
+                                                        MontageSlotTrack.DEFAULT_SLOT,
+                                                        sections -> sections.section(
+                                                                AnimationTrack.Section.clip(clip, 0f, DURATION))))
+                                        .build())
+                        .bind(MOVER, sc.player())
+                        .start();
+            });
+            g.timeoutMs(5_000).waitUntil("⭐ this client plays it on the tree built anew, ahead of the server", ctx -> {
+                AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return tree(ctx.mc().player) != ctx.get(TREE)
+                        && blueprint != null
+                        && blueprint.montages().instances().stream().anyMatch(each -> each.predictionKey() != 0);
+            });
+            EsUiTest.esCommand(g, "sequence stop");
+            g.timeoutMs(15_000).waitUntil("over here too", ctx -> playing(ctx) == null);
+        });
+    }
+
+    /** As the editor's save is told: every tree built anew, on both sides. */
+    private static void save(ServerContext sc) {
+        sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es reload");
+    }
+
+    private static Sequence onABody() {
+        Sequence made = Sequence.builder()
+                .duration(DURATION)
+                .role(GATE, body -> body.fx(FxTrack.Section.of(0f, DURATION, SequenceDemo.HIT_EFFECT)
+                                .offset(0f, GATE_STRETCH, 0f))
+                        .fx(FxTrack.Section.burst(0f, SequenceDemo.HIT_EFFECT).offset(0f, GATE_BURST, 0f)))
+                .spawnOnClient(PROP, LOOK.toString(), tracks -> {})
+                .build();
+        List<SequenceBinding> kept = made.bindings().stream()
+                .map(each -> new SequenceBinding(
+                        each.id(),
+                        each.name(),
+                        each.kind(),
+                        each.prefab(),
+                        each.clientOnly(),
+                        true,
+                        each.disabled(),
+                        each.settings(),
+                        each.tracks()))
+                .toList();
+        return new Sequence(made.duration(), made.frameRate(), kept, made.tracks(), made.director(), made.preview());
+    }
+
+    @Nullable
+    private static SequencePlayer playing(TestContext ctx) {
+        return Sequences.playing(ctx.mc().level).stream().findFirst().orElse(null);
+    }
+
+    @Nullable
+    private static Entity body(TestContext ctx) {
+        return ctx.mc().level.getEntity(ctx.<Integer>get(BODY));
+    }
+
+    @Nullable
+    private static PrefabInstance tree(@Nullable Entity body) {
+        return ESEntityRuntime.bodyTree(body);
+    }
+
+    private static boolean onANewTree(TestContext ctx) {
+        PrefabInstance now = tree(body(ctx));
+        return now != null && now != ctx.get(TREE) && playing(ctx) != null && hasItsEffects(ctx);
+    }
+
+    private static boolean hasItsEffects(TestContext ctx) {
+        int[] effects = counted(ctx.mc(), body(ctx).getY());
+        return effects[GATE_STRETCH] == 1 && effects[GATE_BURST] == 1;
     }
 }

@@ -908,4 +908,12 @@ public final class ESLevelRuntime {
         FarBodies.reloaded(level);
         return reloaded;
     }
+
+    /**
+     * {@link #reloadPrefabs} for a client, which draws between its ticks: each body keeps its trees until the tick that
+     * builds them anew, or the pictures up to then would be without them.
+     */
+    static void reloadPrefabsAtNextTick(Level level) {
+        tracked(level).forEach(ESEntityRuntime::reloadAtNextTick);
+    }
 }

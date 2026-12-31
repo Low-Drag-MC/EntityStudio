@@ -130,6 +130,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -645,6 +646,7 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the editor back on the Game view",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx));
+        builtAnewInEveryPicture(s);
 
         // narrow, as a 1080p screen at a big GUI scale leaves it: the selectors shrink, nothing slides out of the bar
         s.step("make the GUI bigger, the Game view narrow", ctx -> {
@@ -2647,6 +2649,55 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the editor back, home, after the paused stop",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && ESEditor.current() != null);
+    }
+
+    /**
+     * A sandbox building its prefabs anew, as saving one does: every picture has the body, the ones drawn between the
+     * word of it and the tick that builds it among them.
+     */
+    private static void builtAnewInEveryPicture(ScenarioBuilder s) {
+        s.step("look at the body in every picture", ctx -> {
+                    ctx.require("its trees are there", placedRoot(ctx) != null);
+                    ctx.put(BUILT, placedRoot(ctx));
+                    // waiting to be built, and without its trees
+                    int[] pictures = new int[2];
+                    ctx.put(FRAMES, pictures);
+                    Consumer<RenderFrameEvent.Pre> look = event -> {
+                        StudioLivingEntity body = placed(ctx);
+                        if (body != null && ESEntityRuntime.waitsToBeBuilt(body)) {
+                            pictures[0]++;
+                        }
+                        if (placedRoot(ctx) == null) {
+                            pictures[1]++;
+                        }
+                    };
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderFrameEvent.Pre.class, look);
+                    ctx.put(LISTENERS, List.of(look));
+                    ClientSimulation.requestReload();
+                })
+                .timeoutMs(20_000)
+                .waitUntil("built anew, and drawn while it waited for that", ctx -> {
+                    ESObject root = placedRoot(ctx);
+                    if (root == null || root == ctx.get(BUILT)) {
+                        return false;
+                    }
+                    if (ctx.<int[]>get(FRAMES)[0] > 0) {
+                        return true;
+                    }
+                    // the tick came before a picture was drawn: once more
+                    ctx.put(BUILT, root);
+                    ClientSimulation.requestReload();
+                    return false;
+                })
+                .check("⭐ never drawn without its trees", ctx -> ctx.<int[]>get(FRAMES)[1] == 0)
+                .step("look no more", SimulationScenario::unlisten);
+    }
+
+    @Nullable
+    private static ESObject placedRoot(TestContext ctx) {
+        StudioLivingEntity body = placed(ctx);
+        var tree = ESEntityRuntime.bodyTree(body);
+        return tree == null ? null : tree.root();
     }
 
     /**

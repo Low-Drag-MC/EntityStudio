@@ -57,7 +57,7 @@ public final class ESStateReceiver {
             ESEntityRuntime handle = ESLevelRuntime.forIncomingState(entity);
             if (handle.hasPendingMessages() || !applyOne(handle, in, start, end, frame, owed)) {
                 // something older is still waiting (a delta means something only after the ones before it), or this
-                // side does not describe the same tree yet
+                // side has not the trees it is about yet
                 handle.receive(frame, Arrays.copyOfRange(message, start, end));
             }
         }
@@ -121,13 +121,16 @@ public final class ESStateReceiver {
      * Reads one entity's part, if this side is describing the same tree.
      *
      * @param frame the server frame it is true at
-     * @return false when it was not applied at all — either the shape disagrees or a slot is missing
+     * @return false when it was not applied at all — the shape disagrees, a slot is missing, or the trees are about to be
+     *     built anew and would take it with them
      */
     private static boolean applyOne(
             ESEntityRuntime handle, ESStateBytes in, int start, int end, long frame, ESStateWire.OnReps owed) {
         in.readerIndex(start);
         short shape = (short) in.i16();
-        if (shape != handle.shapeHash() || handle.replicating().isEmpty()) {
+        if (handle.isToReload()
+                || shape != handle.shapeHash()
+                || handle.replicating().isEmpty()) {
             in.readerIndex(end);
             return false;
         }
