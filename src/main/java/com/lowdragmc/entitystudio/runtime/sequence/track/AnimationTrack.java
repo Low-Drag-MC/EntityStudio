@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -482,12 +483,22 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
          */
         private long awaited = -1;
 
+        /** A claim on a section still to come here: the client's clock is ahead when a server tick comes late. */
+        @Nullable
+        private SequencePayloads.Claim early;
+
         /**
          * On the body's own client: the server's own play the current section is left to. It may still be here as the
          * next section begins, which can play the same animation, and is not the server's play of that one.
          */
         @Nullable
         private MontageInstance followed;
+
+        /**
+         * On the body's own client: the key each section plays under, every time it begins. A client ahead can be put
+         * back before a section it has claimed, and the server goes by that claim.
+         */
+        private final Map<Section, Integer> keys = new HashMap<>();
 
         @Nullable
         private Consumer<SequencePayloads.Claim> hearing;
@@ -546,11 +557,13 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 current = section;
                 retried = Float.NaN;
                 awaited = -1;
+                SequencePayloads.Claim kept = early;
+                early = null;
                 if (section != null) {
                     switch (steering) {
                         case AUTHORITY -> begin(section, section.positionAt(time), false, 0);
                         case OWNER -> {
-                            int key = MontagePlayer.nextPredictionKey();
+                            int key = keys.computeIfAbsent(section, each -> MontagePlayer.nextPredictionKey());
                             float at = section.positionAt(time);
                             if (begin(section, at, false, key)) {
                                 context.claim(index, track.sections.indexOf(section), key, at);
@@ -559,6 +572,9 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                         case CLAIMED -> awaited = context.level().getGameTime();
                         case FOLLOWER -> {}
                     }
+                }
+                if (kept != null) {
+                    claimed(kept);
                 }
                 return;
             }
@@ -714,10 +730,15 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
          * play over there, and one put in its place here would leave that client with neither.
          */
         private void claimed(SequencePayloads.Claim claim) {
-            if (awaited < 0
-                    || current == null
-                    || claim.track() != index
-                    || claim.section() != track.sections.indexOf(current)) {
+            if (claim.track() != index || claim.section() < 0 || claim.section() >= track.sections.size()) {
+                return;
+            }
+            Section section = track.sections.get(claim.section());
+            if (section.start > context.within(context.player().time())) {
+                early = claim;
+                return;
+            }
+            if (awaited < 0 || !section.equals(current)) {
                 return;
             }
             float now = current.positionAt(context.player().time());
@@ -892,6 +913,11 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             }
             warped = null;
             warpedNames.clear();
+        }
+
+        @Override
+        public void sought(float time) {
+            early = null;
         }
 
         @Override

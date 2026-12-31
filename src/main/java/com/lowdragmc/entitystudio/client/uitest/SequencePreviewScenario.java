@@ -591,6 +591,7 @@ public class SequencePreviewScenario implements UIScenario {
     private static final String STANDER_TREE = "es.sequence_preview_stander_tree";
     private static final String KEY = "es.sequence_preview_key";
     private static final String REACHED = "es.sequence_preview_reached";
+    private static final String PLAYBACK = "es.sequence_preview_playback";
     private static final String PROP = "prop";
 
     /**
@@ -658,6 +659,45 @@ public class SequencePreviewScenario implements UIScenario {
             g.timeoutMs(5_000).waitUntil("here too", ctx -> playing(ctx) != null);
             g.server("they get off", sc -> sc.player().stopRiding());
             nextSectionIsOnTime(g);
+        });
+
+        s.group("a sequence paused as this client is ahead of it, in a section the server has yet to begin", g -> {
+            g.server("begun on the player", sc -> playInTwoSections(sc, SOON));
+            g.timeoutMs(15_000)
+                    .waitUntil("this client's", ctx -> isPlayedOnceByItsClient(ctx.mc().player))
+                    .step("its playback", ctx -> ctx.put(PLAYBACK, playing(ctx)))
+                    .waitUntilServer(
+                            "near the end of the first section",
+                            sc -> Sequences.playing(sc.level()).getFirst().time() > SOON - 0.4f);
+            g.server("a tick that takes half a second, and the pause", sc -> {
+                SequencePlayer playing = Sequences.playing(sc.level()).getFirst();
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                sc.put(REACHED, sc.<SequencePlayer>get(PLAYBACK).time());
+                playing.pause();
+            });
+            g.timeoutMs(5_000)
+                    .check("this client was in the next by then", ctx -> ctx.<Float>get(REACHED) > SOON)
+                    .waitUntil(
+                            "put back before it",
+                            ctx -> playing(ctx).status() == SequencePlayer.Status.PAUSED
+                                    && playing(ctx).time() < SOON);
+            g.server("on again", sc -> Sequences.playing(sc.level()).getFirst().resume());
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "half a second into the next", ctx -> playing(ctx).time() > SOON + 0.5f)
+                    .step("this client plays it", ctx -> {
+                        MontageInstance played = onlyOneOn(ctx.mc().player);
+                        ctx.require("under a key of its own", played != null && played.predictionKey() != 0);
+                        ctx.put(KEY, played.predictionKey());
+                    })
+                    .checkServer(
+                            "⭐ and the server, under the same key", sc -> isPlayedOnceUnder(sc.player(), sc.get(KEY)));
+            EsUiTest.esCommand(g, "sequence stop");
+            g.timeoutMs(15_000).waitUntil("over here too", ctx -> playing(ctx) == null);
         });
 
         s.group("the prefabs saved as a sequence begins on the player", g -> {

@@ -1646,14 +1646,17 @@ public final class SequenceGameTest {
                         : "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true) : null),
                 root -> root.addComponent(new CharacterMovementComponent()));
         Sequence sequence = Sequence.builder()
-                .duration(50f)
+                .duration(60f)
                 .role(
                         "body",
                         tracks -> tracks.animation("", sections -> {
-                            for (int i = 0; i < 5; i++) {
+                            for (int i = 0; i < 6; i++) {
                                 sections.section(AnimationTrack.Section.clip("swing", 10f * i, 10f)
                                         .withBlend(0f, 0f));
                             }
+                            // laid over the last, which goes on after it
+                            sections.section(AnimationTrack.Section.clip("swing", 50.1f, 0.1f)
+                                    .withBlend(0f, 0f));
                         }))
                 .build();
         SequencePlayer playing =
@@ -1700,6 +1703,28 @@ public final class SequenceGameTest {
                 .thenExecute(() -> {
                     assertEq(helper, "⭐ claimed meanwhile, it plays on the next tree", List.of(75), keys.get());
                     steer(player, 3);
+                    playing.seek(9.9f);
+                    claim.accept(1, 76);
+                    assertEq(helper, "claimed before it begins here: not yet", List.of(), keys.get());
+                })
+                .thenIdle(4)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ theirs as soon as it does", List.of(76), keys.get());
+                    claim.accept(2, 77);
+                    steer(player, 4);
+                    playing.seek(20f);
+                    assertEq(helper, "⭐ one from before a seek is not", List.of(), keys.get());
+                    playing.seek(49.95f);
+                    claim.accept(5, 78);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    assertEq(helper, "claimed before it begins here", List.of(78), keys.get());
+                    steer(player, 5);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ waited for as it comes back: it is claimed anew", List.of(), keys.get());
                     player.startRiding(helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 2, 2)), true);
                     playing.seek(0f);
                     assertEq(helper, "⭐ riding, they no longer steer it: not waited for", List.of(0), keys.get());
