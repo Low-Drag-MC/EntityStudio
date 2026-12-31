@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -350,11 +351,16 @@ public final class SequencePreviews {
     }
 
     /**
-     * Drawn by what its mover or its physics sends, which only their own ticks send: a client's copy of one held still
-     * takes no move of the server's. So held on the server alone (its client draws it from those, and still animates),
-     * and ticked once after the preview moves it ({@link #letDrivenTickOnce}).
+     * Drawn by what its mover, its physics or its prefabs send, which only their own ticks send, and take in on the
+     * client: a client's copy of one held still takes no move of the server's, nor the animation the sequence plays on
+     * it. So held on the server alone (its client draws it from those, and still animates), and ticked once after the
+     * preview moves it ({@link #letSendOnce}).
      */
-    public static boolean drawnByItsOwn(Entity entity) {
+    public static boolean heldOnServerAlone(Entity root) {
+        return movesItself(root) || root.getSelfAndPassengers().anyMatch(ESEntityTicker::hasTrees);
+    }
+
+    private static boolean movesItself(Entity entity) {
         return DrivenEntities.isDriven(entity) || RigidBodies.drivesEntity(entity);
     }
 
@@ -369,12 +375,31 @@ public final class SequencePreviews {
     }
 
     /**
-     * After the preview moved what it holds (shown again, steered): one its mover or physics draws ticks once, so they
-     * send the move; held again at the end of that tick ({@link #onServerTick}). One tick of its own — a fall of a hair
-     * — for the picture to agree with the server.
+     * After {@code player}'s preview moved what it holds (shown again, steered), for its clients to be sent it. One its
+     * mover or physics draws ticks once, held again at the end of that tick ({@link #onServerTick}): one tick of its own
+     * — a fall of a hair — for the picture to agree with the server. Of any other only its prefabs tick: a whole tick
+     * would let a mob whose AI the sequence leaves alone walk off.
      */
-    private static void letDrivenTickOnce() {
-        HELD.removeIf(SequencePreviews::drawnByItsOwn);
+    private static void letSendOnce(ServerPlayer player) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || session.playing == null) {
+            return;
+        }
+        Set<Entity> roots = new LinkedHashSet<>();
+        session.playing.bodies().forEach(body -> roots.add(body.getRootVehicle()));
+        roots.retainAll(HELD);
+        for (Entity root : roots) {
+            if (movesItself(root)) {
+                HELD.remove(root);
+                continue;
+            }
+            for (Entity each : root.getSelfAndPassengers().toList()) {
+                // a player's own ticks go on
+                if (!(each instanceof Player) && ESEntityTicker.hasTrees(each)) {
+                    ESEntityTicker.tickTrees(each);
+                }
+            }
+        }
     }
 
     /** A preview pauses itself at its end, and its bodies change as it plays (a spawn, a rebind). */
@@ -384,7 +409,7 @@ public final class SequencePreviews {
             noteHeld();
         }
         if (!WAITING.isEmpty()) {
-            // after that: a body letDrivenTickOnce lets go has the next tick to send its move in
+            // after that: a body letSendOnce lets go has the next tick to send its move in
             showWaiting(event.getServer());
         }
     }
@@ -838,11 +863,12 @@ public final class SequencePreviews {
             @Nullable Placed place) {
         doing++;
         try {
-            return showNow(player, shown, time, playing, cast, place);
+            SequencePlayer started = showNow(player, shown, time, playing, cast, place);
+            noteHeld();
+            letSendOnce(player);
+            return started;
         } finally {
             doing--;
-            noteHeld();
-            letDrivenTickOnce();
         }
     }
 
@@ -1154,10 +1180,10 @@ public final class SequencePreviews {
             if (steer.playing()) {
                 playing.resume();
             }
+            noteHeld();
+            letSendOnce(player);
         } finally {
             doing--;
-            noteHeld();
-            letDrivenTickOnce();
         }
     }
 

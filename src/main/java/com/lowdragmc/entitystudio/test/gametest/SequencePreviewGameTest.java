@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
@@ -14,8 +18,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -35,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
@@ -887,6 +895,59 @@ public final class SequencePreviewGameTest {
                             !level.tickRateManager().isEntityFrozen(body));
                     body.discard();
                     helper.getLevel().getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * What a preview plays on a body it holds still reaches its clients, though the body does not tick: the animation at
+     * the playhead, shown there and moved to.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatAHeldPreviewPlaysOnABodyWithoutAMoverIsSent(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Pig body = pig(helper, 1, 1);
+        AnimationBlueprintComponent blueprint = giveBlueprint(
+                body,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> "swing".equals(ref)
+                        ? constX("swing", "spine", 7f, 2f, false)
+                        : "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true) : null));
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role(
+                        "body",
+                        tracks -> tracks.animation(
+                                "", sections -> sections.section(AnimationTrack.Section.clip("swing", 0f, 2f))))
+                .build();
+        Map<UUID, UUID> cast = Map.of(sequence.binding("body").id(), body.getUUID());
+        TickRateManager ticks = helper.getLevel().tickRateManager();
+        int[] ticked = new int[1];
+        helper.startSequence()
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    assertTrue(helper, "nothing drives it", !DrivenEntities.isDriven(body));
+                    assertTrue(helper, "nothing left to send", ESStateSync.queued(body) == null);
+                    SequencePreviews.show(player, sequence, 0.5f, false, cast);
+                    ticked[0] = body.tickCount;
+                    assertEq(
+                            helper,
+                            "its clip plays, at the playhead",
+                            0.5f,
+                            blueprint.montages().instances().getFirst().position(),
+                            1e-3f);
+                    assertTrue(helper, "⭐ and is sent", ESStateSync.queued(body) != null);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    assertTrue(helper, "held still", ticks.isEntityFrozen(body));
+                    assertEq(helper, "⭐ the body itself not ticked", ticked[0], body.tickCount);
+                    assertTrue(helper, "sent, and nothing more to send", ESStateSync.queued(body) == null);
+                    SequencePreviews.show(player, sequence, 1f, false, cast);
+                    assertTrue(helper, "⭐ sent again as the playhead moves", ESStateSync.queued(body) != null);
+                    SequencePreviews.close(player);
+                    leave(helper, player, body);
                 })
                 .thenSucceed();
     }

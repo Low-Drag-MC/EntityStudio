@@ -138,8 +138,7 @@ public final class ClientSequences {
         }
         Entity root = entity.getRootVehicle();
         if (PAUSED_ON.contains(root)) {
-            // one its mover or physics draws is drawn from what they send, on its own ticks: held on the server alone
-            return !SequencePreviews.drawnByItsOwn(root);
+            return !SequencePreviews.heldOnServerAlone(root);
         }
         Set<UUID> still = SequencePreviews.stillShown();
         return !still.isEmpty() && still.contains(entity.getUUID()) && !PLAYED_ON.contains(root);

@@ -65,7 +65,7 @@ public final class ESEntityTicker {
      * The fast path out for the many entities that carry nothing, but not on "has content" alone: the tick also tears
      * the trees down, and an entity whose last mount was just removed has no content and still a tree.
      */
-    private static boolean hasTrees(Entity entity) {
+    public static boolean hasTrees(Entity entity) {
         return entity instanceof IESEntity studio && (studio.hasESContent() || ESLevelRuntime.isTracked(entity));
     }
 

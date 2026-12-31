@@ -3933,17 +3933,12 @@ public class SequenceEditorScenario implements UIScenario {
                 }
             });
             g.step("pause", ctx -> view(ctx).preview().pause());
-            g.timeoutMs(20_000).waitUntil("⭐ paused, a stand-in is held still on this client too", ctx -> {
-                SequencePlayer shown = shown(ctx);
-                if (shown == null || !shown.isPaused()) {
-                    return false;
-                }
-                for (SequenceDocument.Slot slot : view(ctx).state().document.slots()) {
-                    Entity body = slot.kind == SequenceBinding.Kind.ROLE && !slot.prefab.isEmpty()
-                            ? shown.entity(slot.name)
-                            : null;
-                    if (body != null && ctx.mc().level.tickRateManager().isEntityFrozen(body)) {
-                        return true;
+            g.timeoutMs(20_000).waitUntilServer("⭐ paused, what it plays on is held still", sc -> {
+                var ticks = sc.player().level().tickRateManager();
+                for (SequencePlayer playing : Sequences.playing(sc.player().level())) {
+                    if (playing.isPreview() && playing.isPaused()) {
+                        return !playing.bodies().isEmpty()
+                                && playing.bodies().stream().allMatch(ticks::isEntityFrozen);
                     }
                 }
                 return false;
