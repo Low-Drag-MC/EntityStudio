@@ -653,10 +653,7 @@ public class SequencePreviewScenario implements UIScenario {
             });
             nextSectionIsOnTime(g);
             g.server("they ride", sc -> sc.player().startRiding(sc.level().getEntity(sc.<Integer>get(BODY)), true));
-            g.timeoutMs(5_000)
-                    .waitUntil("here too", ctx -> ctx.mc().player.isPassenger())
-                    // for the server to no longer hear this client move them
-                    .serverTicks(15);
+            g.timeoutMs(5_000).waitUntil("here too", ctx -> ctx.mc().player.isPassenger());
             g.server("a sequence begun meanwhile", sc -> playInTwoSections(sc, SOON));
             g.timeoutMs(5_000).waitUntil("here too", ctx -> playing(ctx) != null);
             g.server("they get off", sc -> sc.player().stopRiding());
