@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -705,6 +706,35 @@ public class SequencePreviewScenario implements UIScenario {
             EsUiTest.esCommand(g, "sequence stop");
             g.timeoutMs(15_000).waitUntil("over here too", ctx -> playing(ctx) == null);
         });
+
+        s.group("the prefabs saved as the player looks through a shot", g -> {
+            g.server("a sequence with one", sc -> Sequences.play(sc.player().serverLevel(), filmed(0))
+                    .origin(sc.player())
+                    .viewers(sc.player())
+                    .start());
+            g.timeoutMs(15_000)
+                    .waitUntil(
+                            "looked through, their walk and view ignored",
+                            ctx -> SequenceEye.isHeld() && isInputIgnored(ctx, 1))
+                    .step("their tree", ctx -> ctx.put(TREE, tree(ctx.mc().player)));
+            g.server("saved meanwhile", SequencePreviewScenario::save);
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ ignored on the next tree too",
+                            ctx -> tree(ctx.mc().player) != ctx.get(TREE) && isInputIgnored(ctx, 1));
+            EsUiTest.esCommand(g, "sequence stop");
+            g.timeoutMs(15_000)
+                    .waitUntil(
+                            "⭐ given back with the view",
+                            ctx -> playing(ctx) == null && !SequenceEye.isHeld() && isInputIgnored(ctx, 0));
+        });
+    }
+
+    private static boolean isInputIgnored(TestContext ctx, int times) {
+        ControllerComponent controller = ESEntityRuntime.drivingController(ctx.mc().player);
+        return controller != null
+                && controller.ignoreMoveInputCount() == times
+                && controller.ignoreLookInputCount() == times;
     }
 
     /** What plays on {@code body}, not on its way out; null for nothing or several. */

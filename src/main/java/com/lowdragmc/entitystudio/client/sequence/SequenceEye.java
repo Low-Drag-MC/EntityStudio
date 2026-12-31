@@ -191,19 +191,39 @@ public final class SequenceEye {
             Minecraft minecraft = Minecraft.getInstance();
             before = minecraft.getCameraEntity();
             beforeType = minecraft.options.getCameraType();
-            // a body of ours the player steers reads input through its controller, so its move and look input are
-            // locked there too; one count taken here, given back in release
-            locked = minecraft.player == null ? null : ESEntityRuntime.drivingController(minecraft.player);
-            if (locked != null) {
-                locked.setIgnoreMoveInput(true);
-                locked.setIgnoreLookInput(true);
-            }
         }
         holder = by;
+        lockInput();
     }
 
     @Nullable
     private static ControllerComponent locked;
+
+    /**
+     * A body of ours the player steers reads input through its controller, so its move and look input are locked there
+     * too: one count of each, given back in {@link #release}. Another's while the view is held: its prefab was saved.
+     */
+    private static void lockInput() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        ControllerComponent driving = player == null ? null : ESEntityRuntime.drivingController(player);
+        if (driving == locked) {
+            return;
+        }
+        unlockInput();
+        if (driving != null) {
+            driving.setIgnoreMoveInput(true);
+            driving.setIgnoreLookInput(true);
+        }
+        locked = driving;
+    }
+
+    private static void unlockInput() {
+        if (locked != null && !locked.isDestroyed()) {
+            locked.setIgnoreMoveInput(false);
+            locked.setIgnoreLookInput(false);
+        }
+        locked = null;
+    }
 
     /**
      * Keeps shots off this client's view: the player looks through their own eyes and walks around the sequence as it
@@ -275,11 +295,7 @@ public final class SequenceEye {
         before = null;
         beforeType = null;
         ViewScreen.hideHud(SequenceEye.class, false);
-        if (locked != null) {
-            locked.setIgnoreMoveInput(false);
-            locked.setIgnoreLookInput(false);
-            locked = null;
-        }
+        unlockInput();
         if (minecraft.level == null) {
             return;
         }
