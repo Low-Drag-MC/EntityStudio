@@ -525,6 +525,12 @@ configurations.configureEach {
     exclude group: 'mezz.jei'
 }
 
+// Gradle orders 2.2.54.a below 2.2.54, so the LDLib2 that KilaGraph names would win over a later one whose version ends in
+// a letter, and quietly: compiled against one, run with the other. What gradle.properties says is what is used.
+configurations.configureEach {
+    resolutionStrategy.force "com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}"
+}
+
 dependencies {
     implementation "net.neoforged:neoforge:${neo_version}"
 
