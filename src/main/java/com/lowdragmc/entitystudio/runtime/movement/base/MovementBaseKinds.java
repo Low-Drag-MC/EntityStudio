@@ -42,8 +42,6 @@ public final class MovementBaseKinds {
     public static void bootstrap() {
         register(EntityBaseKind.INSTANCE);
         MineBox3DBodyKind.bootstrap();
-        // with no ships to find as well: the kinds' order is the same on two ends of which one has a mod with them
-        register(ShipBaseKind.INSTANCE);
     }
 
     public static List<MovementBaseKind> all() {

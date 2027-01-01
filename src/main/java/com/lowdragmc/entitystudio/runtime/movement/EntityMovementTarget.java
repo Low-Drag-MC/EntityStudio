@@ -11,8 +11,6 @@ import com.lowdragmc.entitystudio.mixin.PlayerInvoker;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles;
 import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DPushes;
-import com.lowdragmc.entitystudio.runtime.movement.base.ShipObstacles;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
@@ -39,14 +37,13 @@ import org.joml.Vector3fc;
  * A Minecraft entity, as something the solver can push.
  *
  * <p>For a body standing the world's way up, the sweep is {@code Entity.move(MoverType.SELF, …)} and nothing else; a
- * body turned onto a wall, or beside a ship, has its own ({@link #sweep(Vector3f, Vector3fc, SweepResult)}, doc 43 R9.4),
- * since vanilla's can only step up +y and meets only boxes along the world's axes. That is why this project rewrites the
- * velocity integrator and not the collider: everything vanilla does inside {@code move} (swept collision, step-up,
- * slipperiness, cobwebs, honey, {@code checkInsideBlocks}, pressure plates, footstep sounds, {@code GameEvent}s, fall
- * damage, portals, the world border) keeps working unmodified, with nothing to reproduce or maintain here. Unreal owns its
- * sweep because it owns its physics; we would only be re-implementing something that works and then owning its bugs. Fall
- * damage has one exception: a server player's {@code checkFallDamage} is empty, and its fall is counted by
- * {@code ServerPlayerBookkeeping} instead.
+ * body turned onto a wall has its own ({@link #sweep(Vector3f, Vector3fc, SweepResult)}, doc 43 R9.4), since vanilla's
+ * can only step up +y. That is why this project rewrites the velocity integrator and not the collider: everything
+ * vanilla does inside {@code move} (swept collision, step-up, slipperiness, cobwebs, honey, {@code checkInsideBlocks},
+ * pressure plates, footstep sounds, {@code GameEvent}s, fall damage, portals, the world border) keeps working
+ * unmodified, with nothing to reproduce or maintain here. Unreal owns its sweep because it owns its physics; we would
+ * only be re-implementing something that works and then owning its bugs. Fall damage has one exception: a server
+ * player's {@code checkFallDamage} is empty, and its fall is counted by {@code ServerPlayerBookkeeping} instead.
  *
  * <p>What comes back is read from the entity afterwards, not predicted, because vanilla may have done something we did
  * not ask for: stepped up a slab, been shoved out of a wall, been stopped by a boat.
@@ -69,15 +66,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     private double beforeY;
     private double beforeZ;
 
-    /** Whether the last move was swept by {@code OrientedMover}: {@code Entity.move} knows nothing of where it ended. */
-    private boolean sweptHere;
-
     public EntityMovementTarget(Entity entity) {
         this.entity = entity;
-    }
-
-    boolean sweptHere() {
-        return sweptHere;
     }
 
     public Entity entity() {
@@ -86,11 +76,6 @@ public final class EntityMovementTarget implements IMovementTarget {
 
     @Override
     public void sweep(Vector3f delta, SweepResult out) {
-        if (besideAShip(delta)) {
-            sweepHere(delta, MovementUtils.WORLD_UP, out);
-            return;
-        }
-        sweptHere = false;
         out.reset();
         beforeX = entity.getX();
         beforeY = entity.getY();
@@ -117,10 +102,10 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * {@inheritDoc}
      *
-     * <p>The world's up is {@code Entity.move}, unchanged, but beside a ship ({@link ShipObstacles}). Any other up is
-     * swept here with the body's box stood along it ({@code OrientedMover}, doc 43 R9.4), against what
-     * {@code Entity.move} collides with (the blocks' collision shapes as the body sees them, the entities vanilla lets a
-     * body stand on, the world border), and answers in the same shape, about the body's up.
+     * <p>The world's up is {@code Entity.move}, unchanged. Any other up is swept here with the body's box stood along
+     * it ({@code OrientedMover}, doc 43 R9.4), against what {@code Entity.move} collides with (the blocks' collision
+     * shapes as the body sees them, the entities vanilla lets a body stand on, the world border), and answers in the
+     * same shape, about the body's up.
      *
      * <p>Also what {@code Entity.move} does besides colliding, against the body's up (doc 43 R9.5): the slowdown a
      * cobweb or a berry bush leaves for the next move, per axis of the body's frame; fall distance counted along -up
@@ -135,25 +120,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
         if (MovementUtils.isWorldUp(up)) {
             sweep(delta, out);
-        } else {
-            sweepHere(delta, up, out);
+            return;
         }
-    }
-
-    /** Whether a ship's blocks are where a body standing the world's way up could touch them in this move. */
-    private boolean besideAShip(Vector3f delta) {
-        return Ships.any()
-                && !entity.noPhysics
-                && ShipObstacles.any(
-                        entity,
-                        entity.getBoundingBox()
-                                .expandTowards(delta.x, delta.y, delta.z)
-                                .inflate(entity.maxUpStep() + 1.0E-3));
-    }
-
-    /** The move swept by {@code OrientedMover}, whichever way up the body stands. */
-    private void sweepHere(Vector3f delta, Vector3fc up, SweepResult out) {
-        sweptHere = true;
         out.reset();
         double x0 = entity.getX();
         double y0 = entity.getY();
@@ -308,9 +276,7 @@ public final class EntityMovementTarget implements IMovementTarget {
     /** {@inheritDoc} Vanilla's own question, about the box the entity wears. */
     @Override
     public boolean isFree(Vector3f offset) {
-        return !entity.noPhysics
-                && entity.isFree(offset.x, offset.y, offset.z)
-                && !ShipObstacles.blocked(entity, entity.getBoundingBox().move(offset.x, offset.y, offset.z));
+        return !entity.noPhysics && entity.isFree(offset.x, offset.y, offset.z);
     }
 
     @Override
@@ -457,11 +423,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     private void touchWhatItStandsIn(
             EntityInvoker vanilla, Vector3fc up, OrientedMover.Result result, Vector3f asked, boolean stepOn) {
         // the block a fifth of a block under the feet along -up: vanilla's getOnPosLegacy, turned
-        BlockPos under = Ships.blockAt(
-                entity.level(),
-                entity.getX() - up.x() * 0.2,
-                entity.getY() - up.y() * 0.2,
-                entity.getZ() - up.z() * 0.2);
+        BlockPos under = BlockPos.containing(
+                entity.getX() - up.x() * 0.2, entity.getY() - up.y() * 0.2, entity.getZ() - up.z() * 0.2);
         BlockState state = entity.level().getBlockState(under);
         double alongUp = result.mx * up.x() + result.my * up.y() + result.mz * up.z();
         vanilla.entitystudio$checkFallDamage(alongUp, result.onGround, state, under);
@@ -504,11 +467,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.flyDist +=
                 (float) (Math.sqrt(result.mx * result.mx + result.my * result.my + result.mz * result.mz) * 0.6);
         // getOnPos, turned: the block the feet are on
-        BlockPos on = Ships.blockAt(
-                entity.level(),
-                entity.getX() - up.x() * 1.0E-5,
-                entity.getY() - up.y() * 1.0E-5,
-                entity.getZ() - up.z() * 1.0E-5);
+        BlockPos on = BlockPos.containing(
+                entity.getX() - up.x() * 1.0E-5, entity.getY() - up.y() * 1.0E-5, entity.getZ() - up.z() * 1.0E-5);
         BlockState onState = entity.level().getBlockState(on);
         double climbed = vanilla.entitystudio$isStateClimbable(onState) ? moved.y : 0.0;
         entity.walkDist += (float) Math.sqrt(moved.x * moved.x + moved.z * moved.z) * 0.6F;
@@ -625,8 +585,7 @@ public final class EntityMovementTarget implements IMovementTarget {
      * Everything a turned body could touch this move, relative to where it stands. The region its box can reach (the
      * box, the move, and a step's margin on every side), and in it what {@code Entity.collide} would collide with:
      * {@code getBlockCollisions} (block shapes as this entity sees them; scaffolding, powder snow and the rest decide per
-     * entity), {@code getEntityCollisions} (a boat, a shulker) and the world border when it is close; and the blocks of
-     * the ships there.
+     * entity), {@code getEntityCollisions} (a boat, a shulker) and the world border when it is close.
      */
     private void collectObstacles(OrientedBox box, Vector3f delta, double stepHeight, double x0, double y0, double z0) {
         var obstacles = OBSTACLES.get();
@@ -650,7 +609,6 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (border.isInsideCloseToBorder(entity, region)) {
             addShape(border.getCollisionShape(), x0, y0, z0);
         }
-        ShipObstacles.collect(entity, region, x0, y0, z0, carriedWith, obstacles);
         // and the rigid bodies, swept as exactly (doc 58 §16)
         obstacles.setExtra(MineBox3DObstacles.at(level, x0, y0, z0, carriedWith, entity));
     }
@@ -667,8 +625,7 @@ public final class EntityMovementTarget implements IMovementTarget {
      *
      * <p>The world's up is {@code Entity.move}, which passes through a base it is carried with already (a block base moved
      * first is not in the way of a body that was on it; MineBox3D lets its carrying body be). A turned body's is swept here
-     * through the base and touches nothing: the entity's motion and contact flags are its mode's, not the carry's. So is
-     * the world's up beside a ship.
+     * through the base and touches nothing: the entity's motion and contact flags are its mode's, not the carry's.
      *
      * <p>The world's up keeps the mode's contact flags too. {@code Entity.move} sets {@code onGround} from the move's own
      * fall, and a carry across a deck has none: the carry after the level's tick, the last move of the tick, left a body
@@ -678,7 +635,7 @@ public final class EntityMovementTarget implements IMovementTarget {
      */
     @Override
     public void sweepCarry(Vector3f delta, Vector3fc up, @Nullable MovementBase base, SweepResult out) {
-        if (MovementUtils.isWorldUp(up) && !besideAShip(delta)) {
+        if (MovementUtils.isWorldUp(up)) {
             boolean onGround = entity.onGround();
             boolean horizontal = entity.horizontalCollision;
             boolean minor = entity.minorHorizontalCollision;
@@ -698,7 +655,6 @@ public final class EntityMovementTarget implements IMovementTarget {
             entity.flyDist = flown;
             return;
         }
-        sweptHere = true;
         out.reset();
         double x0 = entity.getX();
         double y0 = entity.getY();
@@ -856,7 +812,7 @@ public final class EntityMovementTarget implements IMovementTarget {
             double candidateY = y + step * RESOLVE_STEP_HEIGHT;
             AABB at = new AABB(
                     x - halfWidth, candidateY, z - halfWidth, x + halfWidth, candidateY + height, z + halfWidth);
-            if (ShipObstacles.noCollision(entity, at)) {
+            if (entity.level().noCollision(entity, at)) {
                 teleportTo(x, candidateY, z);
                 return true;
             }

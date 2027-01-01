@@ -6,7 +6,6 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -127,9 +126,7 @@ public class ProjectileUtilMixin {
             Predicate<Entity> filter,
             float inflationAmount,
             CallbackInfoReturnable<EntityHitResult> callback) {
-        // it ends at the block it met, which for a ship's is where that stands among the ship's
-        Vec3 end = Ships.inWorld(level, endVec);
-        entitystudio$refine(projectile, startVec, end, filter, callback, inflationAmount);
+        entitystudio$refine(projectile, startVec, endVec, filter, callback, inflationAmount);
     }
 
     /**

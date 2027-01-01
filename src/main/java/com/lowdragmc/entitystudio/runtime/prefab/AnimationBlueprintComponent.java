@@ -4650,9 +4650,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             groundProbe =
                     host != null ? new BlockColumnProbe(host) : new BlockColumnProbe(level, () -> tree.levelOrigin(1f));
         }
-        if (groundProbe instanceof BlockColumnProbe blocks) {
-            blocks.seeShips(FrameTime.partialTicks());
-        }
         return groundProbe;
     }
 

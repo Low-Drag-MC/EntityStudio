@@ -4,9 +4,6 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
-import com.lowdragmc.entitystudio.runtime.ship.Ship;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -16,13 +13,11 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Where a chain is made fast to the ground: to a block, or to a collider of the level's or a ship, which it then moves
- * along with.
+ * Where a chain is made fast to the ground: to a block, or to a collider of the level's, which it then moves along with.
  */
 final class Stake {
 
@@ -33,7 +28,7 @@ final class Stake {
     /** Ground steeper than this holds none, by how much of its normal points up. */
     private static final float STEEPEST = 0.35f;
 
-    /** In the level; in a collider, from its middle and turned and scaled as it is; in a ship, among its blocks. */
+    /** In the level; in a collider, from its middle and turned and scaled as it is. */
     private final Vec3 at;
 
     private final Vector3f up;
@@ -48,10 +43,6 @@ final class Stake {
     @Nullable
     private final VoxelShape shape;
 
-    /** The ship the block is one of. */
-    @Nullable
-    private final Ship ship;
-
     /** What it is drawn as, once it is. */
     @Nullable
     TileParticle particle;
@@ -61,19 +52,17 @@ final class Stake {
             Vector3f up,
             @Nullable ColliderComponent in,
             @Nullable BlockPos block,
-            @Nullable VoxelShape shape,
-            @Nullable Ship ship) {
+            @Nullable VoxelShape shape) {
         this.at = at;
         this.up = up;
         this.in = in;
         this.block = block;
         this.shape = shape;
-        this.ship = ship;
     }
 
     /** One in a floor that is flat and stays there. */
     static Stake onFloor(Vec3 at) {
-        return new Stake(at, new Vector3f(0f, 1f, 0f), null, null, null, null);
+        return new Stake(at, new Vector3f(0f, 1f, 0f), null, null, null);
     }
 
     /**
@@ -109,19 +98,13 @@ final class Stake {
         Vec3 out = floor.location().add(new Vec3(up).scale(OUT));
         if (in == null) {
             BlockPos block = floor.blockPos();
-            VoxelShape shape = block == null ? null : shapeOf(level, block);
-            Ship ship = block == null ? null : Ships.holding(level, Vec3.atCenterOf(block));
-            if (ship == null) {
-                return new Stake(out, up, null, block, shape, null);
-            }
-            Quaternionf among = new Quaternionf(ship.pose().rotation(new Quaterniond())).conjugate();
-            return new Stake(Ships.toBlocks(ship.pose(), out), among.transform(up), null, block, shape, ship);
+            return new Stake(out, up, null, block, block == null ? null : shapeOf(level, block));
         }
         Quaternionf back = in.worldRotation().conjugate(new Quaternionf());
         Vector3f at = back.transform(out.subtract(in.worldPositionAbsolute()).toVector3f());
         Vector3f scale = in.worldScale(new Vector3f());
         at.set(unscaled(at.x, scale.x), unscaled(at.y, scale.y), unscaled(at.z, scale.z));
-        return new Stake(new Vec3(at), back.transform(up), in, null, null, null);
+        return new Stake(new Vec3(at), back.transform(up), in, null, null);
     }
 
     private static float unscaled(float far, float scale) {
@@ -147,9 +130,6 @@ final class Stake {
         if (block == null || shape == null || level == null) {
             return true;
         }
-        if (ship != null && !ship.isThere()) {
-            return false;
-        }
         VoxelShape now = shapeOf(level, block);
         return now == shape || !Shapes.joinIsNotEmpty(now, shape, BooleanOp.NOT_SAME);
     }
@@ -159,9 +139,6 @@ final class Stake {
     }
 
     Vec3 at() {
-        if (ship != null) {
-            return Ships.toWorld(ship.drawnPose(FrameTime.partialTicks()), at);
-        }
         if (in == null) {
             return at;
         }
@@ -171,10 +148,6 @@ final class Stake {
 
     /** The way out of the ground there, 1 long. */
     Vector3f up(Vector3f dest) {
-        if (ship != null) {
-            return new Quaternionf(ship.drawnPose(FrameTime.partialTicks()).rotation(new Quaterniond()))
-                    .transform(up, dest);
-        }
         return in == null ? dest.set(up) : in.worldRotation().transform(up, dest);
     }
 }

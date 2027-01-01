@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -179,7 +178,7 @@ public final class GameSelection {
         var wall = level.clip(
                 new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
         if (wall.getType() != HitResult.Type.MISS) {
-            to = Ships.inWorld(level, wall.getLocation());
+            to = wall.getLocation();
         }
         // in first person the ray starts inside the viewer's own box
         Entity viewer = minecraft.options.getCameraType().isFirstPerson() ? minecraft.getCameraEntity() : null;
@@ -232,7 +231,7 @@ public final class GameSelection {
         if (wall.getType() != HitResult.Type.MISS) {
             // off the face it met, so a side is not inside its block: the server sets it down on the floor from there
             var out = wall.getDirection().getNormal();
-            return Ships.inWorld(level, wall.getLocation().add(out.getX() * 0.5, out.getY() * 0.5, out.getZ() * 0.5));
+            return wall.getLocation().add(out.getX() * 0.5, out.getY() * 0.5, out.getZ() * 0.5);
         }
         return from.add(to.subtract(from).normalize().scale(DROP_DISTANCE));
     }
@@ -255,7 +254,7 @@ public final class GameSelection {
         if (floor.getType() == HitResult.Type.MISS || floor.isInside()) {
             return null;
         }
-        return new Vec3(body.getX(), Ships.inWorld(body.level(), floor.getLocation()).y, body.getZ());
+        return new Vec3(body.getX(), floor.getLocation().y, body.getZ());
     }
 
     /**

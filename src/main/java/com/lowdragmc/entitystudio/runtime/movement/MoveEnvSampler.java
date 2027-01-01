@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.mixin.EntityInvoker;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
@@ -121,7 +120,7 @@ public final class MoveEnvSampler {
         boolean upright = MovementUtils.isWorldUp(up);
         // a turned body's feet are in the block a hair up its up: blockPosition() floors them, which for an up
         // pointing partly down an axis is the block it stands on (on a ceiling, the ceiling)
-        BlockPos feet = alongUp(entity, up, upright ? 0.0 : 1.0E-5);
+        BlockPos feet = upright ? entity.blockPosition() : alongUp(entity, up, 1.0E-5);
         BlockState at = entity.level().getBlockState(feet);
         if (entity instanceof LivingEntity living) {
             // through NeoForge's ladder hook either way, so the trapdoor-as-ladder rule applies
@@ -351,8 +350,7 @@ public final class MoveEnvSampler {
 
     /** The block {@code distance} up the body's up from its feet (down it, for a negative one). */
     private static BlockPos alongUp(Entity entity, Vector3fc up, double distance) {
-        return Ships.blockAt(
-                entity.level(),
+        return BlockPos.containing(
                 entity.getX() + up.x() * distance,
                 entity.getY() + up.y() * distance,
                 entity.getZ() + up.z() * distance);

@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -21,7 +20,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -441,52 +439,15 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
     /**
      * Blocks — a ray along its line, a sweep with its shape ({@link #sweepBlocks}) — through {@link LoadedBlocks},
-     * so a query never loads a chunk and never looks further than {@link LoadedBlocks#MAX_REACH}. The world's own, and
-     * each ship's as another body of them: a hit on one names the block where it stands, among the ship's.
+     * so a query never loads a chunk and never looks further than {@link LoadedBlocks#MAX_REACH}.
      */
     private void collectBlocks(List<HitResult> out, double length) {
         ChannelResponse response = worldResponse();
         if (response == ChannelResponse.IGNORE) {
             return;
         }
-        boolean blocking = response == ChannelResponse.BLOCK;
-        collectBlocks(out, length, blocking);
-        for (ShipLine line : ShipLine.through(level, from, to, shape == null ? 0.0 : shape.boundingRadius())) {
-            collectAboard(line, out, length, blocking);
-        }
-    }
-
-    /** What the query meets of a ship: the same query among the ship's blocks, each answer put back in the world. */
-    private void collectAboard(ShipLine line, List<HitResult> out, double length, boolean blocking) {
-        Quaternionf turn = new Quaternionf(line.pose().rotation(new Quaterniond()));
-        TraceQuery aboard = new TraceQuery(
-                level, shape, new Quaternionf(turn).conjugate().mul(rotation), line.from(), line.to(), null);
-        List<HitResult> met = new ArrayList<>(1);
-        aboard.collectBlocks(met, line.from().distanceTo(line.to()), blocking);
-        for (HitResult each : met) {
-            double distance = line.before() + each.distance();
-            out.add(new HitResult(
-                    null,
-                    null,
-                    each.blockPos(),
-                    each.face(),
-                    CollisionChannels.WORLD_ID,
-                    Ships.toWorld(line.pose(), each.location()),
-                    Ships.toWorld(line.pose(), each.impactPoint()),
-                    turn.transform(new Vector3f(each.normal())),
-                    turn.transform(new Vector3f(each.impactNormal())),
-                    length < NO_LENGTH ? 0f : (float) Math.min(1.0, distance / length),
-                    distance,
-                    from,
-                    to,
-                    blocking,
-                    each.startPenetrating(),
-                    myVolume));
-        }
-    }
-
-    private void collectBlocks(List<HitResult> out, double length, boolean blocking) {
         LoadedBlocks blocks = new LoadedBlocks(level);
+        boolean blocking = response == ChannelResponse.BLOCK;
         if (shape != null) {
             sweepBlocks(out, length, blocks, blocking);
             return;

@@ -1,8 +1,5 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniondc;
-
 /**
  * Where a swept box first touched something — the parts of Unreal's {@code FHitResult} a
  * ground move reads: how far along the sweep ({@link #time}), which way the surface faces
@@ -29,9 +26,6 @@ public final class SweepHit {
     public boolean exactNormal;
     /** Whether the mover may step up onto what was touched — Unreal's {@code CanStepUpOnHitSurface}; a block always. */
     public boolean canStepUpOn = true;
-    /** What turned the box that was touched, whose faces lie along its own axes ({@link TurnedBoxes}); null for a block's. */
-    @Nullable
-    public Quaterniondc turn;
 
     public SweepHit set(SweepHit other) {
         time = other.time;
@@ -42,7 +36,6 @@ public final class SweepHit {
         depth = other.depth;
         exactNormal = other.exactNormal;
         canStepUpOn = other.canStepUpOn;
-        turn = other.turn;
         return this;
     }
 
@@ -55,6 +48,5 @@ public final class SweepHit {
         depth = 0.0;
         exactNormal = false;
         canStepUpOn = true;
-        turn = null;
     }
 }

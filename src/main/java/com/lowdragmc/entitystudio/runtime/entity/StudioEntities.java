@@ -2,15 +2,12 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.ship.Ship;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -53,7 +50,7 @@ public final class StudioEntities {
     /**
      * Spawns {@code prefab} at {@code position}, its root turned by {@code rotation} in the level as a tree put there by
      * itself is (zero faces north, doc 84), and runs {@code beforeBeginPlay} on its tree before anything of it has
-     * ticked. A position among a ship's blocks puts it on the ship there, turned as the ship is.
+     * ticked.
      *
      * @return the body, or null for a prefab this server has not got — nothing is left standing then
      */
@@ -75,10 +72,6 @@ public final class StudioEntities {
         // its tilt, which the body holds for itself (StudioEntity.esLocalOrientation)
         body.moveTo(position.x, position.y, position.z, (float) -Math.toDegrees(heading), 0f);
         body.setTilt(new Quaternionf().rotationY(-heading).mul(own));
-        Ship ship = Ships.holding(level, position);
-        if (ship != null) {
-            body.cargo().put(ship, position, new Quaterniond(own));
-        }
         body.setServerOnly(options.serverOnly());
         body.setSaved(options.saved());
         return finish(level, body, prefab, beforeBeginPlay) ? body : null;
@@ -103,14 +96,7 @@ public final class StudioEntities {
         if (body == null) {
             return null;
         }
-        Quaternionf own = Orientation.asBody(rotation, new Quaternionf());
-        Ship ship = Ships.holding(level, position);
-        if (ship != null) {
-            // among a ship's blocks: where that is, and turned as the ship is
-            position = Ships.toWorld(ship.pose(), position);
-            own.premul(new Quaternionf(ship.pose().rotation(new Quaterniond())));
-        }
-        float yaw = (float) -Math.toDegrees(heading(own));
+        float yaw = (float) -Math.toDegrees(heading(Orientation.asBody(rotation, new Quaternionf())));
         body.moveTo(position.x, position.y, position.z, yaw, 0f);
         // its body and head that way too, as vanilla's own spawning does (EntityType.create)
         body.setYBodyRot(yaw);
@@ -152,7 +138,7 @@ public final class StudioEntities {
      * The turn about up that a body's own rotation (+Z ahead) faces along — measured off where it sends the forward
      * axis, or, for a rotation that points that axis straight up or down, where it sends the right one.
      */
-    public static float heading(Quaternionf rotation) {
+    static float heading(Quaternionf rotation) {
         Vector3f ahead = rotation.transform(new Vector3f(0f, 0f, 1f));
         if (ahead.x * ahead.x + ahead.z * ahead.z > 1e-6f) {
             return (float) Math.atan2(ahead.x, ahead.z);

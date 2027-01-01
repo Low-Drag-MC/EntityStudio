@@ -20,7 +20,6 @@ import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
@@ -174,7 +173,7 @@ public final class ESCameraDriver {
         viewer.frame = frame;
         viewer.live = true;
         viewer.lagSeconds = lagSeconds;
-        viewer.sweep = sweep(vanilla.getEntity().level(), host, partialTicks);
+        viewer.sweep = sweep(vanilla.getEntity().level(), host);
         return viewer;
     }
 
@@ -708,7 +707,7 @@ public final class ESCameraDriver {
      * which is the line Unreal sweeps ({@code USpringArmComponent::UpdateDesiredArmLocation}). Then no further than the
      * models' colliders let it ({@link #clearOfModels}).
      */
-    private static CameraViewer.Sweep sweep(Level level, Entity entity, float partialTicks) {
+    private static CameraViewer.Sweep sweep(Level level, Entity entity) {
         return (from, to) -> {
             Vec3 pivot = new Vec3(from.x(), from.y(), from.z());
             double reach = from.distance(to);
@@ -723,8 +722,7 @@ public final class ESCameraDriver {
                         ClipContext.Fluid.NONE,
                         entity));
                 if (hit.getType() != HitResult.Type.MISS) {
-                    Vec3 at = Ships.inFrame(level, hit.getLocation(), partialTicks);
-                    reach = Math.min(reach, at.distanceTo(pivot));
+                    reach = Math.min(reach, hit.getLocation().distanceTo(pivot));
                 }
             }
             return clearOfModels(level, entity, pivot, new Vec3(to.x(), to.y(), to.z()), reach);
@@ -884,7 +882,7 @@ public final class ESCameraDriver {
                 type.isFirstPerson(),
                 type.isMirrored(),
                 partialTicks,
-                sweep(entity.level(), entity, partialTicks),
+                sweep(entity.level(), entity),
                 dest);
     }
 

@@ -54,9 +54,9 @@ import org.joml.Vector3fc;
  * body; a body the server keeps to itself is keyed by its own id, negative, and only a body the server moves can stand
  * on it — clients have no such body.
  *
- * <p>A body standing another way up (on a wall, a ceiling), or beside a ship, is not swept by {@code Entity.move}: what
- * it stands on is swept for along its down ({@link #findUnderFeet}), and its moves meet the bodies through
- * {@link MineBox3DObstacles} (doc 58 §16).
+ * <p>A body standing another way up (on a wall, a ceiling) is not swept by {@code Entity.move}: what it stands on is
+ * swept for along its down ({@link #findUnderTurned}), and its moves meet the bodies through {@link MineBox3DObstacles}
+ * (doc 58 §16).
  */
 public final class MineBox3DBodyKind implements MovementBaseKind {
 
@@ -174,8 +174,8 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
     @Override
     public void find(BaseSearch search) {
         Entity body = search.body();
-        if (!search.movedByMinecraft()) {
-            findUnderFeet(search);
+        if (!search.standsWorldUp()) {
+            findUnderTurned(search);
             return;
         }
         if (!body.onGround()) {
@@ -304,11 +304,11 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
     private static final int TREE_SHIFT = 16, IN_TREE = (1 << TREE_SHIFT) - 1, MAX_TREE = Short.MAX_VALUE;
 
     /**
-     * A body whose move EntityStudio swept, not {@code Entity.move}, has no base MineBox3D kept: its box swept
-     * {@link BaseSearch#REACH} along its down, exactly, and the rigid body met there, facing its up enough to stand on,
-     * is what it stands on.
+     * A body standing another way up — on a wall, a ceiling — is swept by EntityStudio, not {@code Entity.move}, so
+     * MineBox3D keeps no base for it: its box swept {@link BaseSearch#REACH} along its down, exactly, and the rigid body
+     * met there, facing its up enough to stand on, is what it stands on.
      */
-    private void findUnderFeet(BaseSearch search) {
+    private void findUnderTurned(BaseSearch search) {
         Entity body = search.body();
         Vector3fc up = search.up();
         Turned scratch = TURNED.get();
@@ -353,7 +353,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
 
     private static final ThreadLocal<Turned> TURNED = ThreadLocal.withInitial(Turned::new);
 
-    /** What {@link #findUnderFeet} works with, per thread: it is asked every tick of such a body standing. */
+    /** What {@link #findUnderTurned} works with, per thread: it is asked every tick of a turned body standing. */
     private static final class Turned {
         final OrientedBox box = new OrientedBox();
         final Quaternionf frame = new Quaternionf();

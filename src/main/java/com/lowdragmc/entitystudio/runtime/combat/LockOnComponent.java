@@ -17,7 +17,7 @@ import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
-import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
+import com.lowdragmc.entitystudio.runtime.collision.LoadedBlocks;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -51,6 +51,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
@@ -895,7 +898,9 @@ public class LockOnComponent extends ESComponent {
 
     /** A line of blocks from the eyes to the aim point, as the Line Of Sight targeting filter draws it. */
     private boolean inSight(Entity host, Entity body) {
-        return LineOfSight.noBlockBetween(host.level(), host.getEyePosition(), pointOn(body, 1f));
+        Level level = host.level();
+        BlockHitResult wall = new LoadedBlocks(level).clip(host.getEyePosition(), pointOn(body, 1f));
+        return wall == null || wall.getType() == HitResult.Type.MISS;
     }
 
     @Override

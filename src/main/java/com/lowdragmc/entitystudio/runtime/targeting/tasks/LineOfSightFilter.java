@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.targeting.tasks;
 
-import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
+import com.lowdragmc.entitystudio.runtime.collision.LoadedBlocks;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResult;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -31,6 +33,7 @@ public class LineOfSightFilter extends FilterTask {
         Entity source = request.context().sourceActor();
         Vec3 from = source != null ? source.getEyePosition() : request.context().location();
         Vec3 to = actor.getBoundingBox().getCenter();
-        return !LineOfSight.noBlockBetween(level, from, to);
+        BlockHitResult wall = new LoadedBlocks(level).clip(from, to);
+        return wall != null && wall.getType() != HitResult.Type.MISS;
     }
 }

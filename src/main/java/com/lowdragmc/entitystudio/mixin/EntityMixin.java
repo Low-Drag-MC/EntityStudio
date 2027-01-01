@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodies;
-import com.lowdragmc.entitystudio.runtime.ship.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -399,24 +398,16 @@ public abstract class EntityMixin implements IESEntity {
      *
      * <p>Without vanilla's supporting block ({@code mainSupportingBlockPos}): it is found under the world box, which
      * for a turned body is under whatever it happens to be beside.
-     *
-     * <p>And a body a mover drives stands on a ship's block where the world has none.
      */
     @Inject(method = "getOnPos(F)Lnet/minecraft/core/BlockPos;", at = @At("HEAD"), cancellable = true)
     private void entitystudio$standsOnWhatIsUnderItsFeet(float below, CallbackInfoReturnable<BlockPos> callback) {
         Vector3f up = entitystudio$turnedUp();
-        Entity self = (Entity) (Object) this;
         if (up == null) {
-            BlockPos aboard = Ships.any() && DrivenEntities.isDriven(self)
-                    ? Ships.blockAboard(self.level(), self.getX(), self.getY() - below, self.getZ())
-                    : null;
-            if (aboard != null) {
-                callback.setReturnValue(aboard);
-            }
             return;
         }
-        callback.setReturnValue(Ships.blockAt(
-                self.level(), self.getX() - up.x * below, self.getY() - up.y * below, self.getZ() - up.z * below));
+        Entity self = (Entity) (Object) this;
+        callback.setReturnValue(BlockPos.containing(
+                self.getX() - up.x * below, self.getY() - up.y * below, self.getZ() - up.z * below));
     }
 
     /**
