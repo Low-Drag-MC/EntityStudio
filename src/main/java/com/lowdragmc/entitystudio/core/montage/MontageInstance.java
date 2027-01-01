@@ -1105,7 +1105,7 @@ public final class MontageInstance {
             return;
         }
         player.collectQueuedNotifies(this, previousTrackPos, currentTrackPos, placed);
-        if (!updateActiveStateBranchingPoints(currentTrackPos)) {
+        if (!updateActiveStateBranchingPoints(currentTrackPos, !placed && previousTrackPos == currentTrackPos)) {
             return;
         }
         if (marker >= 0) {
@@ -1123,9 +1123,15 @@ public final class MontageInstance {
      * window whose end sits on a section boundary close on its marker and then look open again on
      * the boundary itself — a second BEGIN, and a second END after that.
      *
+     * <p>By that rule a playhead on a window's start is before the window, and one on its end is still inside — while
+     * the marker it reached there has just opened the one and closed the other. Standing on a marker crosses nothing, so
+     * it changes nothing either: a hit-stop, or what a tick has left over once it reached the marker and which is too
+     * little to move a float, would otherwise undo what the marker did, and the next step would do it a second time.
+     *
+     * @param standing whether the playhead did not move, and was not put there either
      * @return false if a handler terminated this instance
      */
-    private boolean updateActiveStateBranchingPoints(float currentTrackPos) {
+    private boolean updateActiveStateBranchingPoints(float currentTrackPos, boolean standing) {
         int[] stateIndices = montage.branchingStateNotifyIndices();
         if (stateIndices.length == 0) {
             return true;
@@ -1135,6 +1141,9 @@ public final class MontageInstance {
         for (int i = stateIndices.length - 1; i >= 0; i--) {
             int index = stateIndices[i];
             NotifyEvent event = montage.notify(index);
+            if (standing && isWindowEdge(index, currentTrackPos)) {
+                continue;
+            }
             if (!isWindowActive(index, currentTrackPos) && sink.isActive(this, event)) {
                 sink.end(this, event, true);
                 if (terminated) {
@@ -1144,6 +1153,9 @@ public final class MontageInstance {
         }
         for (int index : stateIndices) {
             NotifyEvent event = montage.notify(index);
+            if (standing && isWindowEdge(index, currentTrackPos)) {
+                continue;
+            }
             if (isWindowActive(index, currentTrackPos) && !sink.isActive(this, event)) {
                 sink.begin(this, event);
                 if (terminated) {
@@ -1158,6 +1170,12 @@ public final class MontageInstance {
     private boolean isWindowActive(int notifyIndex, float currentTrackPos) {
         return currentTrackPos > montage.triggerTimeOf(notifyIndex)
                 && currentTrackPos <= montage.endTriggerTimeOf(notifyIndex);
+    }
+
+    /** Whether {@code currentTrackPos} is exactly where that window starts or ends: on one of its two markers. */
+    private boolean isWindowEdge(int notifyIndex, float currentTrackPos) {
+        return currentTrackPos == montage.triggerTimeOf(notifyIndex)
+                || currentTrackPos == montage.endTriggerTimeOf(notifyIndex);
     }
 
     /** {@code BranchingPointEventHandler}: the marker the sub-step stopped on, right now. */

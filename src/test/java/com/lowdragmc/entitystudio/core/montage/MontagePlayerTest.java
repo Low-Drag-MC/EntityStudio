@@ -883,6 +883,69 @@ class MontagePlayerTest {
     }
 
     /**
+     * A window is open on {@code (time, endTime]}, so the playhead that stands on its start is not inside it yet, and
+     * the one on its end still is — but the markers there have just opened and closed it. What is left of the tick after
+     * a marker may be too little to move the playhead at all, and that step must not undo what the marker did: the next
+     * tick would do it again, and the window would strike twice. At twenty ticks a second every window that starts or
+     * ends on a twentieth was at risk, hence all of them here.
+     */
+    @Test
+    void aWindowThePlayheadStandsOnAnEdgeOfIsBegunOnce() {
+        Clip clip = clip("attack", 3f);
+        for (int tick = 1; tick <= 50; tick++) {
+            Recorder recorder = new Recorder();
+            MontagePlayer player = player(new Library().with(clip), recorder);
+            player.play(windowed(clip, tick * 0.05f, 0.1f));
+            for (int i = 0; i < 59; i++) {
+                player.advance(0.05f);
+            }
+            assertEquals(List.of(NotifyPhase.BEGIN, NotifyPhase.END), edges(recorder), "a window at tick " + tick);
+        }
+    }
+
+    /** The same edges, and a hit-stop that holds the playhead there: what was opened stays open, and closed closed. */
+    @Test
+    void aWindowHeldOnItsEdgesByARateOfZeroIsBegunOnce() {
+        Clip clip = clip("attack", 3f);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        player.play(windowed(clip, 0.5f, 0.25f));
+        advance(player, 4); // 0.5: on the start
+        assertEquals(List.of(NotifyPhase.BEGIN), edges(recorder));
+        player.setPlayRate(0f, null);
+        advance(player, 3);
+        assertEquals(List.of(NotifyPhase.BEGIN), edges(recorder));
+        player.setPlayRate(1f, null);
+        advance(player, 2); // 0.75: on the end
+        assertEquals(List.of(NotifyPhase.BEGIN, NotifyPhase.END), edges(recorder));
+        player.setPlayRate(0f, null);
+        advance(player, 3);
+        player.setPlayRate(1f, null);
+        advance(player, 2);
+        assertEquals(List.of(NotifyPhase.BEGIN, NotifyPhase.END), edges(recorder));
+    }
+
+    private static Montage windowed(Clip clip, float start, float duration) {
+        return montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(),
+                INSTANT,
+                LINEAR_QUARTER,
+                -1f,
+                false,
+                TestNotifies.state(start, duration, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
+    }
+
+    private static List<NotifyPhase> edges(Recorder recorder) {
+        return recorder.fires.stream()
+                .map(NotifyFire::phase)
+                .filter(phase -> phase != NotifyPhase.TICK)
+                .toList();
+    }
+
+    /**
      * A branching-point window is the montage's to close, not the queue's. On a component the same dispatcher also
      * drains the graph's queue every frame, and that queue never mentions a window the montage opened synchronously —
      * step 2 of {@code dispatch} has to skip it, or every damage window closes on the first frame after it opens. No
