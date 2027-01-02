@@ -170,6 +170,12 @@ KilaGraph and MineBox3D are inside the ES jar (`entitystudio-1.21.1-<version>-al
 
 ## For Mod Developers
 
+The latest versions on Maven:
+
+[![entitystudio](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fmaven.firstdark.dev%2Fsnapshots%2Fcom%2Flowdragmc%2Fentitystudio%2Fentitystudio-1.21.1%2Fmaven-metadata.xml&query=%2F%2Fmetadata%2Fversioning%2Flatest&label=entitystudio&cacheSeconds=300)](https://maven.firstdark.dev/#/snapshots/com/lowdragmc/entitystudio/entitystudio-1.21.1)
+[![ldlib2](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fmaven.firstdark.dev%2Fsnapshots%2Fcom%2Flowdragmc%2Fldlib2%2Fldlib2-neoforge-1.21.1%2Fmaven-metadata.xml&query=%2F%2Fmetadata%2Fversioning%2Flatest&label=ldlib2&cacheSeconds=300)](https://maven.firstdark.dev/#/snapshots/com/lowdragmc/ldlib2/ldlib2-neoforge-1.21.1)
+[![photon](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fmaven.firstdark.dev%2Fsnapshots%2Fcom%2Flowdragmc%2Fphoton%2Fphoton-neoforge-1.21.1%2Fmaven-metadata.xml&query=%2F%2Fmetadata%2Fversioning%2Flatest&label=photon&cacheSeconds=300)](https://maven.firstdark.dev/#/snapshots/com/lowdragmc/photon/photon-neoforge-1.21.1)
+
 ```gradle
 repositories {
     maven { url = "https://maven.firstdark.dev/snapshots" }   // EntityStudio, LDLib2, KilaGraph, Photon, MineBox3D
@@ -177,11 +183,19 @@ repositories {
 }
 
 dependencies {
+    // what EntityStudio is built on: always the `all` jars
+    implementation "com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all"
+    implementation "com.lowdragmc.photon:photon-neoforge-${minecraft_version}:${photon_version}:all"
+
     implementation "com.lowdragmc.entitystudio:entitystudio-${minecraft_version}:${entitystudio_version}"
     // only to turn your own Java methods into script nodes (@ScriptCallable, @ScriptProperty, @ScriptStruct)
     annotationProcessor "com.lowdragmc.entitystudio:entitystudio-script-processor:${entitystudio_version}"
 }
 ```
+
+KilaGraph and MineBox3D come along with EntityStudio, so they need no lines of their own.
+
+Declare all three mods in `neoforge.mods.toml`. Players of your mod install them too.
 
 ```toml
 [[dependencies.${mod_id}]]
@@ -190,9 +204,21 @@ dependencies {
     versionRange = "[21.0.0.6.beta,)"
     ordering = "AFTER"
     side = "BOTH"
-```
 
-LDLib2, KilaGraph and Photon come along as compile dependencies. Players of your mod install EntityStudio, LDLib2 and Photon.
+[[dependencies.${mod_id}]]
+    modId = "ldlib2"
+    type = "required"
+    versionRange = "[2.2.54,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.${mod_id}]]
+    modId = "photon"
+    type = "required"
+    versionRange = "[3.0.0,)"
+    ordering = "AFTER"
+    side = "BOTH"
+```
 
 Put a prefab into the world, or on somebody:
 
