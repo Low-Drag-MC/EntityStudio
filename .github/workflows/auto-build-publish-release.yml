@@ -13,11 +13,6 @@ on:
         required: true
         type: boolean
         default: true
-      publishModrinth:
-        description: 'Whether to publish to Modrinth'
-        required: true
-        type: boolean
-        default: true
       versionType:
         description: 'Version type'
         required: true
@@ -75,7 +70,7 @@ jobs:
         id: check
         run: |
           SHOULD_PUBLISH="false"
-          if [[ "${{ inputs.dryRun }}" == "false" && ("${{ inputs.publishMaven }}" == "true" || "${{ inputs.publishCurseForge }}" == "true" || "${{ inputs.publishModrinth }}" == "true") ]]; then
+          if [[ "${{ inputs.dryRun }}" == "false" && ("${{ inputs.publishMaven }}" == "true" || "${{ inputs.publishCurseForge }}" == "true") ]]; then
             SHOULD_PUBLISH="true"
           fi
           echo "should-publish=$SHOULD_PUBLISH" >> $GITHUB_OUTPUT
@@ -84,10 +79,10 @@ jobs:
       # mc-publish fails on a changelog-file glob that matches nothing — after Maven, which runs beside it, may
       # already have published. Stop here instead.
       - name: Check changelog
-        if: ${{ steps.check.outputs.should-publish == 'true' && (inputs.publishCurseForge || inputs.publishModrinth) }}
+        if: ${{ steps.check.outputs.should-publish == 'true' && inputs.publishCurseForge }}
         run: |
           if ! ls CHANGELOG.* > /dev/null 2>&1; then
-            echo "❌ No CHANGELOG.* in the repository root; CurseForge and Modrinth take the version's notes from it"
+            echo "❌ No CHANGELOG.* in the repository root; CurseForge takes the version's notes from it"
             exit 1
           fi
 
@@ -256,81 +251,10 @@ jobs:
           echo "- Version Type: ${{ inputs.versionType }}" >> $GITHUB_STEP_SUMMARY
           echo "- Status: ✅ Published successfully" >> $GITHUB_STEP_SUMMARY
 
-  publish-modrinth:
-    name: Publish to Modrinth
-    runs-on: ubuntu-latest
-    needs: [validate, build]
-    if: ${{ needs.validate.outputs.should-publish == 'true' && inputs.publishModrinth }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1000
-          fetch-tags: true
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: build-artifacts-Main Build
-          path: build/
-
-      - name: Verify build artifacts
-        run: |
-          if ! ls build/libs/*-all.jar > /dev/null 2>&1; then
-            echo "❌ Build artifacts not found!"
-            echo "Available files in build/:"
-            find build/ -type f -name "*.jar" || echo "No JAR files found"
-            exit 1
-          fi
-          echo "✅ Build artifacts verified:"
-          ls -la build/libs/
-
-      - name: Publish to Modrinth
-        uses: Kir-Antipov/mc-publish@v3.3
-        with:
-          modrinth-id: i6nAqFFA
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-
-          # The FIRST match is the primary_file: the jarJar'd `-all` jar (see the CurseForge job).
-          files: |
-            build/libs/*-all.jar
-            build/libs/*-sources.jar
-
-          name: EntityStudio-1.21.1-${{ needs.validate.outputs.version }}-neoforge
-          version: mc1.21.1-${{ needs.validate.outputs.version }}-neoforge
-          version-type: ${{ inputs.versionType }}
-          changelog-file: CHANGELOG.*
-
-          # Replaces what mc-publish would read from neoforge.mods.toml (see the CurseForge job). Modrinth by
-          # project id: LDLib2's versions are on the `ldlib` project, Photon's on `photon-editor`.
-          dependencies: |
-            ldlib2(required){modrinth:B1CBVXHX}
-            photon(required){modrinth:gzevkJbM}
-            kilagraph(embedded){modrinth:zZO0N3W6}
-
-          loaders: |
-            neoforge
-          game-versions: |
-            1.21.1
-          game-version-filter: none
-          java: |
-            21
-          # Modrinth throws transient 500s (database_error) now and then; give it room to recover.
-          retry-attempts: 5
-          retry-delay: 60000
-          fail-mode: fail
-
-      - name: Modrinth publish summary
-        run: |
-          echo "## Modrinth Publish Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- Version: ${{ needs.validate.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Version Type: ${{ inputs.versionType }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Status: ✅ Published successfully" >> $GITHUB_STEP_SUMMARY
-
   summary:
     name: Build & Publish Summary
     runs-on: ubuntu-latest
-    needs: [validate, build, publish-maven, publish-curseforge, publish-modrinth]
+    needs: [validate, build, publish-maven, publish-curseforge]
     if: always()
     steps:
       - name: Generate final summary
@@ -343,7 +267,6 @@ jobs:
           echo "- **Dry Run**: ${{ inputs.dryRun }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Maven Publish**: ${{ inputs.publishMaven }}" >> $GITHUB_STEP_SUMMARY
           echo "- **CurseForge Publish**: ${{ inputs.publishCurseForge }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Modrinth Publish**: ${{ inputs.publishModrinth }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "## 📊 Job Results" >> $GITHUB_STEP_SUMMARY
 
@@ -351,7 +274,6 @@ jobs:
           BUILD_STATUS="${{ needs.build.result }}"
           MAVEN_STATUS="${{ needs.publish-maven.result }}"
           CURSEFORGE_STATUS="${{ needs.publish-curseforge.result }}"
-          MODRINTH_STATUS="${{ needs.publish-modrinth.result }}"
 
           echo "- **Validation**: $([ "$VALIDATE_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $VALIDATE_STATUS")" >> $GITHUB_STEP_SUMMARY
           echo "- **Build**: $([ "$BUILD_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $BUILD_STATUS")" >> $GITHUB_STEP_SUMMARY
@@ -362,10 +284,6 @@ jobs:
 
           if [[ "${{ inputs.publishCurseForge }}" == "true" && "${{ inputs.dryRun }}" == "false" ]]; then
             echo "- **CurseForge Publish**: $([ "$CURSEFORGE_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $CURSEFORGE_STATUS")" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          if [[ "${{ inputs.publishModrinth }}" == "true" && "${{ inputs.dryRun }}" == "false" ]]; then
-            echo "- **Modrinth Publish**: $([ "$MODRINTH_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $MODRINTH_STATUS")" >> $GITHUB_STEP_SUMMARY
           fi
 
           if [[ "$VALIDATE_STATUS" == "success" && "$BUILD_STATUS" == "success" ]]; then
@@ -398,11 +316,6 @@ jobs:
 
             if [[ "${{ inputs.publishCurseForge }}" == "true" && "${{ needs.publish-curseforge.result }}" != "success" ]]; then
               echo "CurseForge publish failed, marking workflow as failed"
-              exit 1
-            fi
-
-            if [[ "${{ inputs.publishModrinth }}" == "true" && "${{ needs.publish-modrinth.result }}" != "success" ]]; then
-              echo "Modrinth publish failed, marking workflow as failed"
               exit 1
             fi
           fi
